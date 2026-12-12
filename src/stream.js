@@ -28,7 +28,7 @@ export function createStream(ctx) {
   const chunks = new Map(), workerKeys = new Set();
   const workerMB = mb => (mb > 0 ? Math.max(64, Math.round(mb * 0.5)) : 0);
   let worker = null, epoch = 0, jobSeq = 0, inflight = null, rev = 0, covTimer = 0;
-  let S = 250, cell = 0.5, step = 2, coarseStep = 4, gridR = PHONE ? 1 : 2;
+  let S = 250, cell = 0.5, step = 2, coarseStep = 4, farStep = 10, gridR = PHONE ? 1 : 3;
   let gZmin = 0, gZmax = 100, readyCount = 0, fading = false;
   let lastE = NaN, lastN = NaN, velE = 0, velN = 0, lastScan = 0, lastIx = NaN, lastIy = NaN, nudgeAt = -1e9;
   let wasLocked = false, recentring = false;
@@ -75,7 +75,7 @@ export function createStream(ctx) {
     const T = getT();
     const nat = T ? Math.max(0.5, T.cell) : 1;
     S = nat >= 1.5 ? 500 : 250;
-    gridR = PHONE ? 1 : (S >= 500 ? 1 : 2);
+    gridR = PHONE ? 1 : (S >= 500 ? 2 : 3);
     const cands = S === 500 ? [1, 2, 2.5, 5, 10] : [0.5, 1, 2, 2.5, 5];
     cell = cands.find(v => v >= nat * 0.99) || cands[cands.length - 1];
     const N = Math.round(S / cell);
@@ -89,6 +89,10 @@ export function createStream(ctx) {
     let cBest = step;
     for (let s = wantCoarse; s <= N; s++) if (N % s === 0) { cBest = s; break; }
     coarseStep = cBest;
+    const wantFar = Math.min(Math.max(cBest * 2, 4), Math.max(cBest, Math.floor(N / 16)));
+    let fBest = cBest;
+    for (let s = wantFar; s <= N; s++) if (N % s === 0) { fBest = s; break; }
+    farStep = fBest;
   }
 
   function scheduleOverlaySync() {
@@ -291,9 +295,12 @@ export function createStream(ctx) {
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     tex.needsUpdate = true;
 
-    const mat = SNOWMAT(new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, opacity: 0 }));
+    // 100% opaque chunks (zero transparency sorting glitches); distant horizon chunks gently settle up out of atmospheric fog
+    const mat = SNOWMAT(new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
     const m = new THREE.Mesh(g, mat);
-    m.position.set(d.cx - T.cx, 0, -(d.cy - T.cy));
+    const isFar = (d.lod || 0) >= 1;
+    const settleStart = isFar ? 1 : 0;
+    m.position.set(d.cx - T.cx, settleStart ? -5.5 : 0, -(d.cy - T.cy));
     group.add(m);
     group.scale.y = getVex();
     group.visible = true;
@@ -302,11 +309,11 @@ export function createStream(ctx) {
       state: 'ready', x0: d.x0, y0: d.y0, size: d.size, cell: d.cell, N: d.N, nx: d.nx, ny: d.ny,
       vx: d.vx, vy: d.vy, step: d.step, lod: d.lod || 0, lodPending: false, cx: d.cx, cy: d.cy,
       H: d.H, GX: d.GX, GY: d.GY, C: d.C || null, curvScale: d.C ? +$('curvScale').value : 0,
-      rgba: d.rgba, tex, mesh: m, opacity: 0, imgTex: null, imgMeta: null, imgLoading: false,
+      rgba: d.rgba, tex, mesh: m, opacity: 1, settle: settleStart, imgTex: null, imgMeta: null, imgLoading: false,
     });
     readyCount++;
     rev++;
-    fading = true;
+    if (settleStart) fading = true;
     if (d.czmin < gZmin) gZmin = d.czmin;
     if (d.czmax > gZmax) gZmax = d.czmax;
     if ($('colour').value === 'img') loadChunkImagery(ch);
@@ -320,7 +327,7 @@ export function createStream(ctx) {
     if (inflight || !streaming()) return;
     const f = focusEN(); if (!f) return;
     const [E, N] = f, curIx = Math.floor(E / S), curIy = Math.floor(N / S);
-    const lookE = E + velE * 4, lookN = N + velN * 4;
+    const lookE = E + velE * 6, lookN = N + velN * 6;
     let best = null, bestScore = Infinity, isUpgrade = false;
     for (const ch of chunks.values()) {
       const wantLoad = ch.state === 'queued';
@@ -329,14 +336,15 @@ export function createStream(ctx) {
       const cx = (ch.ix + 0.5) * S, cy = (ch.iy + 0.5) * S;
       const cheb = Math.max(Math.abs(ch.ix - curIx), Math.abs(ch.iy - curIy));
       const isCur = cheb === 0;
+      const ringPen = cheb <= 1 ? 0 : cheb === 2 ? 1200 : 2800;
       const sc = isCur && wantLoad ? -1e9
-        : (wantUp ? 4000 : (cheb <= 1 ? 0 : 1200)) + Math.hypot(cx - lookE, cy - lookN) + Math.hypot(cx - E, cy - N) * 0.35;
+        : (wantUp ? 4000 : ringPen) + Math.hypot(cx - lookE, cy - lookN) + Math.hypot(cx - E, cy - N) * 0.35;
       if (sc < bestScore) { bestScore = sc; best = ch; isUpgrade = wantUp; }
     }
     if (!best) return;
     const cheb = Math.max(Math.abs(best.ix - curIx), Math.abs(best.iy - curIy));
-    const jobLod = isUpgrade || cheb <= 1 ? 0 : 1;
-    const jobStep = jobLod === 0 ? step : coarseStep;
+    const jobLod = isUpgrade ? (cheb <= 1 ? 0 : 1) : (cheb <= 1 ? 0 : cheb === 2 ? 1 : 2);
+    const jobStep = jobLod === 0 ? step : jobLod === 1 ? coarseStep : farStep;
     if (!isUpgrade) best.state = 'loading';
     const x0 = best.ix * S, y0 = best.iy * S;
     const padWin = [x0 - cell * 2, y0 - cell * 2, x0 + S + cell * 2, y0 + S + cell * 2];
@@ -392,16 +400,18 @@ export function createStream(ctx) {
       for (let dy = -gridR; dy <= gridR; dy++) {
         for (let dx = -gridR; dx <= gridR; dx++) {
           const ix = curIx + dx, iy = curIy + dy, k = `${ix},${iy}`;
+          const cheb = Math.max(Math.abs(dx), Math.abs(dy));
+          const wantLod = cheb <= 1 ? 0 : cheb === 2 ? 1 : 2;
           const existing = chunks.get(k);
           if (existing) {
-            if (existing.state === 'ready' && existing.lod > 0 && Math.max(Math.abs(dx), Math.abs(dy)) <= 1 && !existing.lodPending) {
+            if (existing.state === 'ready' && existing.lod > wantLod && !existing.lodPending) {
               existing.lodPending = true; changed = true;
             }
             continue;
           }
           const x0 = ix * S, y0 = iy * S;
           const hasCov = tilesIn(x0, y0, x0 + S, y0 + S).length > 0;
-          chunks.set(k, { ix, iy, key: k, epoch, state: hasCov ? 'queued' : 'empty', lod: Math.max(Math.abs(dx), Math.abs(dy)) <= 1 ? 0 : 1 });
+          chunks.set(k, { ix, iy, key: k, epoch, state: hasCov ? 'queued' : 'empty', lod: wantLod });
           if (hasCov) { rev++; changed = true; }
         }
       }
@@ -418,16 +428,16 @@ export function createStream(ctx) {
 
   function frame(dt) {
     if (!streaming()) return;
-    let anyFade = false;
+    let anySettle = false;
     for (const ch of chunks.values()) {
-      if (ch.state === 'ready' && ch.mesh && ch.opacity < 1) {
-        ch.opacity = Math.min(1, ch.opacity + Math.min(dt, 0.05) * 3.6);
-        ch.mesh.material.opacity = ch.opacity;
-        if (ch.opacity >= 1) { ch.mesh.material.transparent = false; ch.mesh.material.needsUpdate = true; }
-        else anyFade = true;
+      if (ch.state === 'ready' && ch.mesh && ch.settle > 0) {
+        ch.settle = Math.max(0, ch.settle - Math.min(dt, 0.05) * 2.4);
+        const e = ch.settle * ch.settle * ch.settle;   // smooth cubic ease-out into exact alignment
+        ch.mesh.position.y = -5.5 * e;
+        if (ch.settle > 0) anySettle = true;
       }
     }
-    fading = anyFade;
+    fading = anySettle;
     const now = performance.now();
     if (now - lastScan < 180) return;
     const dtScan = Math.max(0.05, (now - lastScan) / 1000);

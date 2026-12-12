@@ -944,27 +944,40 @@ function makeArgo({ paint = '#5c625f' } = {}) {
   const paintMat = new THREE.MeshLambertMaterial({ color: paint }), P = 'P', K = '#1f2326', I = '#3a3f43';
   const cage = [], tube = (x0, y0, z0, x1, y1, z1) => { const A = new THREE.Vector3(x0, y0, z0), B = new THREE.Vector3(x1, y1, z1), L = A.distanceTo(B);
     cage.push(new THREE.BoxGeometry(.07, .07, L).applyMatrix4(new THREE.Matrix4().lookAt(A, B, Math.abs(y1 - y0) > L * .9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0))).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); };
-  for (const sx of [-1, 1]) { const x = sx * .84; tube(x, 1.1, -.95, x, 2.25, -.85); tube(x, 1.1, 1.3, x, 2.25, 1.25); tube(x, 2.25, -.85, x, 2.25, 1.25); tube(x, 1.6, -.9, x, 1.6, 1.28); }
-  tube(-.84, 2.25, -.85, .84, 2.25, -.85); tube(-.84, 2.25, 1.25, .84, 2.25, 1.25); tube(-.84, 2.25, .2, .84, 2.25, .2);
+  for (const sx of [-1, 1]) {
+    const x = sx * .84;
+    tube(x, 1.12, -1.62, x, 2.22, -.88);                                                                            // raked front ROPS A-pillar down to front fender corner
+    tube(x, 1.1, -.95, x, 2.25, -.88); tube(x, 1.1, 1.3, x, 2.25, 1.25);                                            // mid & rear ROPS uprights
+    tube(x, 2.25, -.88, x, 2.25, 1.25); tube(x, 1.6, -.9, x, 1.6, 1.28);                                            // top & side rails
+    tube(sx * .78, .96, -1.96, sx * .78, 1.12, -1.78);                                                              // front brush guard corner braces
+  }
+  tube(-.84, 2.25, -.88, .84, 2.25, -.88); tube(-.84, 2.25, 1.25, .84, 2.25, 1.25); tube(-.84, 2.25, .2, .84, 2.25, .2);
+  tube(-.82, 1.06, -1.98, .82, 1.06, -1.98); tube(-.52, .86, -2.04, .52, .86, -2.04);                               // front tubular brush guard & winch bar
+  tube(-.52, .86, -2.04, -.52, 1.06, -1.98); tube(.52, .86, -2.04, .52, 1.06, -1.98);
   g.add(mesh(mergeDispose(cage), new THREE.MeshLambertMaterial({ color: '#17191b' })));
   g.add(paintable([
     [1.84, .1, 3.2, 0, .74, 0, P], [1.6, .3, 3.0, 0, .6, 0, I], ...[-1, 1].map(sx => [.1, .4, 3.2, sx * .9, .99, 0, P]), [1.84, .4, .1, 0, .99, 1.58, P],
-    [1.84, .3, .32, 0, .92, -1.72, P], [1.6, .22, .22, 0, .72, -1.92, P], [1.84, .1, .5, 0, 1.12, -1.45, P], ...[-1, 1].map(sx => [.4, .06, 3.3, sx * .75, .82, 0, P]),
+    [1.84, .34, .42, 0, .94, -1.72, P], [1.64, .24, .26, 0, .78, -1.94, P], [1.84, .14, .72, 0, 1.14, -1.52, P],    // full front tub & upper cowl deck
+    // sculpted raised Argo center hood, louver vents, & raised fender humps (clearly visible in driver POV!)
+    [.86, .12, .68, 0, 1.24, -1.56, P], [.68, .08, .54, 0, 1.29, -1.62, P],
+    ...[-.22, 0, .22].map(x => [.12, .025, .26, x, 1.335, -1.58, '#1b1f23']),                                       // hood cooling louver slots
+    ...[-1, 1].flatMap(sx => [[.38, .12, .66, sx * .68, 1.21, -1.56, P], [.26, .06, .36, sx * .68, 1.27, -1.64, '#24292e']]), // front fender humps + recessed light pods
+    ...[-1, 1].map(sx => [.4, .06, 3.3, sx * .75, .82, 0, P]),
     [.6, .12, .55, 0, .9, -.55, I], [.6, .55, .12, 0, 1.17, -.25, I], ...[-1, 1].flatMap(sx => [[.5, .12, .5, sx * .42, .9, .62, I], [.5, .5, .12, sx * .42, 1.15, .93, I]]),
-    [.72, .18, .22, 0, 1.01, -1.20, K],                                                                             // front dash pod housing
+    [.76, .20, .24, 0, 1.10, -1.20, K],                                                                             // raised front dash pod housing
     ...[-1, 1].map(sx => [.04, .22, .04, sx * .79, 1.85, -.90, '#2a2f34']),                                         // front ROPS cage grab handles
-    [.44, .2, .22, 0, .7, -2.08, K], [.06, .06, .14, 0, .66, -2.22, '#a3abb0'], [.12, .3, .12, .78, 1.55, 1.35, '#d8261d'], [.06, .06, .06, .78, 1.73, 1.35, '#17191b'],
+    [.44, .2, .22, 0, .82, -2.06, K], [.06, .06, .14, 0, .80, -2.18, '#a3abb0'], [.12, .3, .12, .78, 1.55, 1.35, '#d8261d'], [.06, .06, .06, .78, 1.73, 1.35, '#17191b'],
     [.03, .9, .03, -.84, 2.7, 1.25, K], [1.5, .06, .5, 0, 1.24, 1.42, K],
   ], paintMat));
   // animated twin skid-steer levers + live compact digital dash
-  const levGeo = cached('argoLev', () => vox([[.036, .38, .036, 0, .19, 0, K], [.052, .052, .16, 0, .39, 0, '#14171a'], [.03, .03, .04, 0, .39, -.09, '#d8261d']]));
-  const leverL = new THREE.Group(); leverL.position.set(-.26, .88, -.98); leverL.add(mesh(levGeo));
-  const leverR = new THREE.Group(); leverR.position.set(.26, .88, -.98); leverR.add(mesh(levGeo));
+  const levGeo = cached('argoLev2', () => vox([[.036, .42, .036, 0, .21, 0, K], [.054, .054, .18, 0, .43, 0, '#14171a'], [.032, .032, .04, 0, .43, -.10, '#d8261d']]));
+  const leverL = new THREE.Group(); leverL.position.set(-.25, .92, -.98); leverL.add(mesh(levGeo));
+  const leverR = new THREE.Group(); leverR.position.set(.25, .92, -.98); leverR.add(mesh(levGeo));
   g.add(leverL, leverR);
   const ac = document.createElement('canvas'); ac.width = 256; ac.height = 112; const ag = ac.getContext('2d');
   const atex = new THREE.CanvasTexture(ac); atex.colorSpace = THREE.SRGBColorSpace;
   const argoDash = new THREE.Mesh(cached('argoDashG', () => new THREE.PlaneGeometry(.52, .14)), new THREE.MeshBasicMaterial({ map: atex, toneMapped: false }));
-  argoDash.position.set(0, 1.07, -1.086); argoDash.rotation.x = -.32; g.add(argoDash);
+  argoDash.position.set(0, 1.15, -1.076); argoDash.rotation.x = -.32; g.add(argoDash);
   function drawArgoDash(st) {
     const kmh = Math.abs(st.speed || 0) * 3.6, pDeg = Math.round((st.pitch || 0) * 57.2958), rDeg = Math.round((st.roll || 0) * 57.2958);
     const hdg = (((st.hdg || 0) % 360) + 360) % 360;
@@ -992,17 +1005,21 @@ function makeArgo({ paint = '#5c625f' } = {}) {
   const loopR = .34, straight = ARGO_D.half * 2, per = 2 * straight + 2 * Math.PI * loopR, nL = 34;
   const lugs = new THREE.InstancedMesh(cached('lug', () => vox([[.34, .07, .1, 0, 0, 0, '#1c1e20'], [.36, .03, .04, 0, .045, 0, '#2a2d30']])), bodyMatI, nL * 2); lugs.castShadow = true; g.add(lugs);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), pv = new THREE.Vector3();
-  let off = 0;
-  function layLugs() {
-    for (let k = 0; k < nL; k++) { let u = ((k / nL) * per + off) % per; if (u < 0) u += per; let y, z, an;
+  let offL = 0, offR = 0;
+  function placeSide(sideOff, sx, baseIdx) {
+    for (let k = 0; k < nL; k++) {
+      let u = ((k / nL) * per + sideOff) % per; if (u < 0) u += per; let y, z, an;
       if (u < straight) { z = -ARGO_D.half + u; y = .035; an = 0; }
       else if ((u -= straight) < Math.PI * loopR) { an = u / loopR; z = ARGO_D.half + Math.sin(an) * loopR; y = .34 - Math.cos(an) * (loopR - .035); }
       else if ((u -= Math.PI * loopR) < straight) { z = ARGO_D.half - u; y = .645; an = Math.PI; }
       else { u -= straight; an = Math.PI + u / loopR; z = -ARGO_D.half + Math.sin(an) * loopR; y = .34 - Math.cos(an) * (loopR - .035); }
       q.setFromEuler(e.set(-an, 0, 0));
-      m4.compose(pv.set(-ARGO_D.track / 2, y, z), q, one); lugs.setMatrixAt(k, m4);
-      m4.compose(pv.set(ARGO_D.track / 2, y, z), q, one); lugs.setMatrixAt(k + nL, m4);
+      m4.compose(pv.set(sx * ARGO_D.track / 2, y, z), q, one); lugs.setMatrixAt(baseIdx + k, m4);
     }
+  }
+  function layLugs() {
+    placeSide(offL, -1, 0);
+    placeSide(offR, 1, nL);
     lugs.instanceMatrix.needsUpdate = true;
   }
   layLugs();
@@ -1011,9 +1028,14 @@ function makeArgo({ paint = '#5c625f' } = {}) {
   let t = 0, dashT = 0;
   return vehicle(root, -ARGO_D.cgH, seats, doors, paintMat, { wheels, lugs, flag: fl, beacon: { mat: beaMat, at: [[.3, 2.36 - ARGO_D.cgH, -.85]], mesh: bea } }, (dt, st = {}) => {
     const { speed = 0, steer = 0 } = st;
-    t += dt; if (speed) { off -= speed * dt; layLugs(); for (const w of wheels) w.rotation.x -= speed * dt / ARGO_D.wheelR; }
-    const fwd = Math.max(-.18, Math.min(.18, -speed * .025));
-    leverL.rotation.x = fwd + steer * .28; leverR.rotation.x = fwd - steer * .28;
+    t += dt;
+    const turnV = steer * 2.2, vL = speed + turnV, vR = speed - turnV;
+    if (Math.abs(vL) > 1e-4 || Math.abs(vR) > 1e-4) {
+      offL -= vL * dt; offR -= vR * dt; layLugs();
+      for (let i = 0; i < wheels.length; i++) wheels[i].rotation.x -= (i < 4 ? vL : vR) * dt / ARGO_D.wheelR;
+    }
+    const fwd = Math.max(-.20, Math.min(.20, -speed * .028));
+    leverL.rotation.x = fwd - steer * .32; leverR.rotation.x = fwd + steer * .32;
     fl.rotation.y = Math.sin(t * 3.1) * .35 + Math.sin(t * 7.3) * .08; bea.visible = (t * 1.4) % 1 < .5;
     if (st.inCab && (dashT -= dt) <= 0) { dashT = 0.12; drawArgoDash(st); }
   });

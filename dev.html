@@ -3045,9 +3045,10 @@ function stepTruck(s, h, inp) {
   s.N = N; s.airborne = contacts === 0;
   s.Nf += (N - s.Nf) * Math.min(1, h * 20);                                // ~50 ms low-pass of tyre load
 
-  // steering: speed-sensitive lock, rate-limited
-  const target = inp.steer * TRK.steerMax / (1 + Math.abs(s.v) / 15);
-  s.steer += Math.max(-TRK.steerRate * h, Math.min(TRK.steerRate * h, target - s.steer));
+  // steering: speed-sensitive lock for truck, crisp zero-turn skid-steer for tracked Argo
+  const target = driveKind === 'argo' ? inp.steer * TRK.steerMax : inp.steer * TRK.steerMax / (1 + Math.abs(s.v) / 15);
+  const sRate = driveKind === 'argo' ? TRK.steerRate * 1.6 : TRK.steerRate;
+  s.steer += Math.max(-sRate * h, Math.min(sRate * h, target - s.steer));
 
   // longitudinal forces along the body (4×4: all wheels drive)
   const v = s.v, sgn = Math.sign(v), grip = TRK.mu * (s.airborne ? 0 : s.Nf);
@@ -3077,9 +3078,16 @@ function stepTruck(s, h, inp) {
   if (!s.airborne && Math.abs(vNew) < 0.05 && !inp.throttle && !inp.brake && Math.abs(Fgrav) < grip * (1 + mT / TRK.mass)) vNew = 0;
   s.acc = (vNew - v) / h; s.v = vNew;
 
-  // yaw from the steering geometry (only with wheels on the ground)
+  // yaw: true zero-turn skid-steer for tracked Argo (turns smoothly even at standstill), Ackermann steering for truck
   const vh = s.v * Math.cos(s.pitch);
-  if (!s.airborne) s.yaw += vh * Math.tan(s.steer) / TRK.wheelbase * h;
+  if (!s.airborne) {
+    if (driveKind === 'argo') {
+      const sn = s.steer / Math.max(0.01, TRK.steerMax);
+      s.yaw += sn * (1.55 - 0.35 * Math.min(1, Math.abs(vh) / Math.max(1, TRK.vMax))) * h;
+    } else {
+      s.yaw += vh * Math.tan(s.steer) / TRK.wheelbase * h;
+    }
+  }
 
   // move; stop at no-data / loaded-area edge (check ahead of the bumper)
   const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw);
@@ -3131,13 +3139,14 @@ function cycleDriveCam() {
 }
 const CAB_EYE = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cq2 = new THREE.Quaternion(), _ce = new THREE.Euler(0, 0, 0, 'YXZ');
 function driveCamera(s, h, snap) {
-  if (DCAM.view === 'cab' && truckModel) {                         // driver's seat: eyes over the wheel; drag looks around the cab
+  if (DCAM.view === 'cab' && truckModel) {                         // driver's seat: eyes over the wheel / Argo hood; drag looks around the cab
     truckGroup.updateMatrixWorld();
     const htOn = HEADTRACK && HEADTRACK.streaming;
-    const st = truckModel.seats[0].p;
-    CAB_EYE.set(st.x + (htOn ? HEADTRACK.tx : 0), st.y + 0.92 + (htOn ? HEADTRACK.ty : 0), st.z - 0.04 + (htOn ? HEADTRACK.tz : 0));
+    const st = truckModel.seats[0].p, isArgo = driveKind === 'argo';
+    CAB_EYE.set(st.x + (htOn ? HEADTRACK.tx : 0), st.y + (isArgo ? 0.80 : 0.92) + (htOn ? HEADTRACK.ty : 0), st.z + (isArgo ? 0.20 : -0.04) + (htOn ? HEADTRACK.tz : 0));
     truckGroup.localToWorld(CAB_EYE); camera.position.copy(CAB_EYE);
-    if (!htOn && performance.now() - DCAM.lastInput > 2500) { DCAM.yawOff *= Math.exp(-h * 2); DCAM.pitch += (0.06 - DCAM.pitch) * (1 - Math.exp(-h * 2)); }
+    const basePitch = isArgo ? 0.13 : 0.06;
+    if (!htOn && performance.now() - DCAM.lastInput > 2500) { DCAM.yawOff *= Math.exp(-h * 2); DCAM.pitch += (basePitch - DCAM.pitch) * (1 - Math.exp(-h * 2)); }
     bodyQuat(s, _cq);
     _ce.set(-DCAM.pitch + (htOn ? HEADTRACK.pitch : 0), -DCAM.yawOff + (htOn ? HEADTRACK.yaw : 0), htOn ? HEADTRACK.roll : 0, 'YXZ');
     camera.quaternion.copy(_cq).multiply(_cq2.setFromEuler(_ce));
@@ -8245,16 +8254,47 @@ const SIM = (() => {
   const rotY = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)];
   const HAND = new THREE.Vector3(0, -.66, .05);
   function tablet() {
-    const t = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(.26, .018, .18), M(0x2a2e31)); t.add(body);
-    for (const x of [-1, 1]) for (const z of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.05, .026, .05), M(0xe8742a)); c.position.set(x * .118, 0, z * .078); t.add(c); }
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 168; const x = cv.getContext('2d');
-    x.fillStyle = '#0f1a22'; x.fillRect(0, 0, 256, 168); x.fillStyle = '#1f6fb2'; x.fillRect(0, 0, 256, 22);
-    x.fillStyle = '#fff'; x.font = 'bold 13px system-ui'; x.fillText('SI Reader', 8, 15); x.font = '11px system-ui'; x.fillText('A0  B0', 200, 15);
-    x.strokeStyle = 'rgba(255,255,255,.25)'; x.beginPath(); x.moveTo(170, 30); x.lineTo(170, 160); x.stroke();
-    x.strokeStyle = '#5fb3ff'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 12; i++) { const y = 30 + i * 10.5, v = 170 + Math.sin(i * .5) * 18 + (i > 7 ? (i - 7) * 4 : 0); i ? x.lineTo(v, y) : x.moveTo(v, y); } x.stroke();
-    x.fillStyle = '#cfe3f1'; x.font = '10px monospace'; for (let i = 0; i < 9; i++) x.fillText(`${(5 - i * .5).toFixed(1)}  ${String(20 + i * 13).padStart(4)} ${String(-8 + i * 3).padStart(4)}`, 8, 40 + i * 14);
-    const sc = new THREE.Mesh(new THREE.PlaneGeometry(.22, .145), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); sc.rotation.x = -Math.PI / 2; sc.position.y = .0095; t.add(sc);
-    t.position.set(.05, -.66, .08); t.rotation.set(-.42, Math.PI, 0); return t;
+    // vertical portrait rugged field smartphone (matches real RST/DGSI mobile SI reader)
+    const t = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(.108, .016, .192), M(0x1f2428)); t.add(body);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.024, .021, .028), M(0x30363c)); c.position.set(x * .048, 0, z * .088); t.add(c); }
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 264; const x = cv.getContext('2d');
+    x.fillStyle = '#0c161e'; x.fillRect(0, 0, 160, 264);
+    x.fillStyle = '#1b6db0'; x.fillRect(0, 0, 160, 28);
+    x.fillStyle = '#fff'; x.font = 'bold 13px system-ui'; x.fillText('SI Reader', 10, 19);
+    x.fillStyle = '#7ce8ff'; x.font = 'bold 10px monospace'; x.fillText('BT ●', 124, 18);
+    // portrait vertical borehole deflection curve
+    x.strokeStyle = 'rgba(255,255,255,.16)'; x.strokeRect(10, 36, 140, 112);
+    x.beginPath(); x.moveTo(80, 36); x.lineTo(80, 148); x.stroke();
+    x.strokeStyle = '#4fd1c5'; x.lineWidth = 2.5; x.beginPath();
+    for (let i = 0; i <= 10; i++) { const y = 42 + i * 10, vx = 80 + Math.sin(i * .55) * 14 + (i > 5 ? (i - 5) * 5 : 0); i ? x.lineTo(vx, y) : x.moveTo(vx, y); }
+    x.stroke();
+    x.fillStyle = '#9bb2c2'; x.font = 'bold 10px monospace'; x.fillText('DEPTH   A0    B0', 12, 164);
+    x.fillStyle = '#d6e6f0'; x.font = '10px monospace';
+    for (let i = 0; i < 5; i++) x.fillText(`${(5 - i * .5).toFixed(1)}m  ${String(18 + i * 11).padStart(4)}  ${String(-6 + i * 3).padStart(4)}`, 12, 180 + i * 13);
+    x.fillStyle = '#24a85a'; x.fillRect(16, 240, 128, 16);
+    x.fillStyle = '#fff'; x.font = 'bold 10px system-ui'; x.textAlign = 'center'; x.fillText('RECORD 0.5 m', 80, 252);
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(.094, .166), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+    sc.rotation.x = -Math.PI / 2; sc.position.y = .0085; t.add(sc);
+    t.position.set(.04, -.64, .09); t.rotation.set(-.42, Math.PI, 0); return t;
+  }
+  // anodized red circular slotted cable-hold puck (RST/DGSI style) with chamfered silver center bore & V-slot
+  function makeRedPuck() {
+    const p = new THREE.Group();
+    const redAnod = new THREE.MeshStandardMaterial({ color: 0xc91e28, roughness: .28, metalness: .55, side: THREE.DoubleSide });
+    const slotA = .92;   // ~53 deg V-slot cutout
+    const shape = new THREE.Shape();
+    const R = .068, rIn = .012;
+    shape.absarc(0, 0, R, slotA / 2, Math.PI * 2 - slotA / 2, false);
+    shape.lineTo(Math.cos(Math.PI * 2 - slotA / 2) * rIn, Math.sin(Math.PI * 2 - slotA / 2) * rIn);
+    shape.absarc(0, 0, rIn, Math.PI * 2 - slotA / 2, slotA / 2, true);
+    shape.closePath();
+    const discGeo = new THREE.ExtrudeGeometry(shape, { depth: .022, bevelEnabled: true, bevelThickness: .004, bevelSize: .003, bevelSegments: 2, curveSegments: 24 });
+    discGeo.rotateX(Math.PI / 2); discGeo.translate(0, .026, 0);
+    p.add(new THREE.Mesh(discGeo, redAnod));
+    const colGeo = new THREE.CylinderGeometry(.020, .014, .026, 18, 1, true, slotA / 2, Math.PI * 2 - slotA);
+    colGeo.rotateY(Math.PI / 2);
+    const colM = new THREE.Mesh(colGeo, MET); colM.position.y = .014; p.add(colM);
+    return p;
   }
 
 
@@ -8295,12 +8335,14 @@ const SIM = (() => {
     } else if (kind === 'si') {
       s.reel = siReel(); s.reel.rotation.y = th; g.add(s.reel); const [rx, rz] = rotY(.2, 1.15, th); s.reel.position.set(cx + rx, gyAt(P, cx + rx, cz + rz), cz + rz);   // straight ahead, just past the casing
       s.probe = siProbe(); s.probe.rotation.y = Math.PI / 4; g.add(s.probe);
-      // casing-rim pulley assembly so the cable feeds cleanly over the rim and straight down inside the SI casing
-      const pul = new THREE.Group();
-      const clamp = cyl(.052, .04, mats.grey, 14); clamp.position.y = top + .01; pul.add(clamp);
-      const yoke = new THREE.Mesh(new THREE.BoxGeometry(.024, .11, .05), mats.alu); yoke.position.set(0, top + .08, .035); pul.add(yoke);
-      const wheel = cyl(.042, .016, mats.yellow, 18); wheel.rotation.z = Math.PI / 2; wheel.position.set(0, top + .12, .042); pul.add(wheel);
-      pul.rotation.y = th; g.add(pul); s.pul = pul;
+      // red slotted cable-hold puck: rests beside cap during gravity lower, then seats onto casing rim for 0.5 m survey pull-ups
+      s.puck = makeRedPuck(); s.puck.rotation.y = th + Math.PI / 2;
+      const [px0, pz0] = rotY(-.32, -.24, th);
+      s.puckRest = new THREE.Vector3(px0, gyAt(P, px0, pz0) + .002, pz0);
+      s.puckOn = new THREE.Vector3(0, top + .030, 0);
+      s.puck.position.copy(s.puckRest); g.add(s.puck);
+      // yellow 0.5 m cable depth ferrule (seats cleanly into the red puck slot at each reading stop)
+      s.ferrule = cyl(.010, .026, mats.yellow, 12); s.ferrule.visible = false; g.add(s.ferrule);
       const [qx, qz] = rotY(.6, .3, th); s.coil = new THREE.Group(); s.coil.position.set(cx + qx, gyAt(P, cx + qx, cz + qz), cz + qz); g.add(s.coil);
       s.tab = tablet(); ch.armL.add(s.tab); s.bottom = 5; s.d = -.38; s.phase = 'insert';
     } else {
@@ -8314,8 +8356,13 @@ const SIM = (() => {
     // inside the pipe (V)
     const iR = wl ? .046 : .03, dep = wl ? 5 : 6;
     s.inside = interior(iR, dep, wl ? 'wl' : 'si'); s.inside.position.y = top; s.inside.visible = false; g.add(s.inside);
-    s.inRope = rope(new THREE.MeshBasicMaterial({ color: wl ? 0xf4f4ee : 0x18191a, depthTest: false }), wl ? .003 : .004); s.inRope.renderOrder = 23; s.inRope.visible = false; g.add(s.inRope);
-    s.inProbe = wl ? wlProbe() : siProbe(); s.inProbe.rotation.y = Math.PI / 4; s.inProbe.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.depthTest = false; m.renderOrder = 24; } }); s.inProbe.visible = false; g.add(s.inProbe);
+    s.inRope = rope(new THREE.MeshBasicMaterial({ color: wl ? 0xf4f4ee : 0x18191a, depthTest: false }), wl ? .003 : .0045); s.inRope.renderOrder = 23; s.inRope.visible = false; g.add(s.inRope);
+    s.inMarks = [];
+    if (kind === 'si') {
+      const mkM = new THREE.MeshBasicMaterial({ color: 0xf2c200, depthTest: false });
+      for (let i = 0; i < 6; i++) { const m = cyl(.0068, .022, mkM, 10); m.renderOrder = 24; m.visible = false; g.add(m); s.inMarks.push(m); }
+    }
+    s.inProbe = wl ? wlProbe() : siProbe(); s.inProbe.rotation.y = Math.PI / 4; s.inProbe.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.depthTest = false; m.renderOrder = 25; } }); s.inProbe.visible = false; g.add(s.inProbe);
     if (wl) { s.water = new THREE.Mesh(new THREE.CircleGeometry(iR, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2b5d78, transparent: true, opacity: .9, depthTest: false })); s.water.renderOrder = 22; s.water.position.y = top - s.wat; s.water.visible = false; g.add(s.water); }
     st = s;
     camYaw = ang + (kind === 'saa' ? 1.9 : 2.3); camPitch = kind === 'saa' ? .42 : .36; camDist = kind === 'saa' ? 5.2 : 3.1; view = 'crew';
@@ -8427,18 +8474,27 @@ const SIM = (() => {
     // view down the pipe
     const pov = view === 'pov' && s.kind !== 'saa', depth = s.wl ? s.d : Math.max(0, s.d);
     s.ch.root.visible = !pov; s.inside.visible = pov; s.inRope.visible = pov; s.inProbe.visible = pov && depth > 0; if (s.water) s.water.visible = pov;
-    if (s.pul) s.pul.visible = !pov && !(s.d < 0 || s.phase === 'turn');
-    if (s.line && s.kind === 'si') s.line.visible = !pov;
+    // keep the external cable + red puck + ferrule visible in SI POV too so you clearly see the cable emerging out of the casing!
     if (s.line2 && s.kind === 'si') s.line2.visible = false;
     s.inProbe.position.set(0, s.top - depth - (s.wl ? .15 : .68), 0);
     const cableEnd = depth > 0 ? Math.min(s.top - .04, s.top - depth) : s.top - .25;
     seg(s.inRope, B.set(0, s.top + .06, 0), A.set(0, cableEnd, 0), s.inRope.userData.r);
+    if (s.inMarks && s.inMarks.length) {
+      const rem = depth % 0.5;
+      for (let i = 0; i < s.inMarks.length; i++) {
+        const my = s.top - rem - i * 0.5;
+        const showM = pov && depth > 0.1 && my <= s.top + .04 && my >= cableEnd + .04;
+        s.inMarks[i].visible = showM;
+        if (showM) s.inMarks[i].position.set(0, my, 0);
+      }
+    }
     if (s.water) { const sc = s.lit ? 1 + .05 * Math.sin(performance.now() / 80) : 1; s.water.scale.set(sc, 1, sc); }
     const Cc = new THREE.Vector3(g.position.x, g.position.y + s.top, g.position.z);
     if (pov) {
-      camera.fov = 38; camera.near = .02; camera.updateProjectionMatrix();
-      camera.position.set(Cc.x + .02, Cc.y + .3, Cc.z + .02);
-      camera.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2 + .02, s.ang, 0, 'YXZ'));
+      camera.fov = 44; camera.near = .02; camera.updateProjectionMatrix();
+      const [ox, oz] = rotY(-.055, -.085, s.th);
+      camera.position.set(Cc.x + ox, Cc.y + .34, Cc.z + oz);
+      camera.lookAt(Cc.x, Cc.y - .38, Cc.z);
     } else {
       camera.fov = saved.fov; camera.near = .05; camera.updateProjectionMatrix();
       const hz = Math.cos(camPitch) * camDist, ly = s.kind === 'saa' ? .8 : .05;
@@ -8447,11 +8503,11 @@ const SIM = (() => {
     }
     kick();
   }
-  // SI: probe in with both hands, lower hand over hand to 5 m, settle, then pull 0.5 m at a time and glance at the tablet
+  // SI: probe in, gravity lower straight down bore (no pulley), place red slotted cable-hold puck on rim, then pull 0.5 m at a time seating cable on puck & reading vertical phone
   function siFrame(dt, s, C) {
     let feed = 0;
     if (s.phase === 'insert') { s.d = Math.min(0, s.d + dt * .3); if (s.d >= 0) s.phase = 'lower'; }
-    else if (s.phase === 'lower') { s.d = Math.min(s.bottom, s.d + dt * 1.1); feed = 1; if (s.d >= s.bottom) { s.phase = 'settle'; s.wt = 0; } }
+    else if (s.phase === 'lower') { s.d = Math.min(s.bottom, s.d + dt * 1.15); feed = 1; if (s.d >= s.bottom) { s.phase = 'settle'; s.wt = 0; } }
     else if (s.phase === 'settle') { s.wt += dt; if (s.wt > 1.5) { s.phase = 'survey'; s.look = 1; s.wt = 0; } }
     else if (s.phase === 'survey') {
       if (!s.pull) { s.wt += dt; if (s.wt > .9 && s.d > .5 + 1e-6) { s.pull = 1; s.pullFrom = s.d; } }
@@ -8465,13 +8521,22 @@ const SIM = (() => {
     if (Math.abs(pulled - s.coilBuilt) > .02) { buildCoil(pulled); s.coilBuilt = pulled; }
     const ins = s.d < 0 || s.phase === 'turn', w = Math.sin(s.t * 9);
     const pullU = s.pull ? Math.sin((1 - s.pull) * Math.PI) : 0;
+    const puckActive = s.phase === 'settle' || s.phase === 'survey';
+    if (s.puck) {
+      const tgt = puckActive ? s.puckOn : s.puckRest;
+      s.puck.position.lerp(tgt, Math.min(1, dt * 10));
+    }
     if (ins) { const k = Math.min(1, -s.d / .38); C.armR.rotation.set(-1.0 - .55 * k, 0, .02); C.armL.rotation.set(-1.0 - .55 * k, 0, -.36); C.head.rotation.x = .4 - .22 * k; }
-    else if (feed) { C.armR.rotation.set(-.85 + .3 * w, 0, .05); C.armL.rotation.set(-.85 - .3 * w, 0, -.35); C.head.rotation.x = .4; }   // hand over hand
-    else { C.armR.rotation.set(-.8 - .85 * pullU, 0, .1); C.armL.rotation.set(s.look > 0 ? sm(-.55, -1.18, s.look * 3) : -.55, 0, -.12); C.head.rotation.x = s.look > 0 ? .52 : .32; C.upper.rotation.x = .1 * pullU; }
+    else if (feed) { C.armR.rotation.set(-.82 + .14 * w, 0, .06); C.armL.rotation.set(-.76 - .14 * w, 0, -.28); C.head.rotation.x = .42; }   // guiding gravity feed smoothly
+    else { C.armR.rotation.set(-.78 - .78 * pullU, 0, .1); C.armL.rotation.set(s.look > 0 ? sm(-.55, -1.16, s.look * 3) : -.55, 0, -.12); C.head.rotation.x = s.look > 0 ? .52 : .32; C.upper.rotation.x = .1 * pullU; }
     s.tab.visible = !ins && !feed;
     const hR = handIn(C.armR), from = pulled > 0 ? coilTop() : s.reel.localToWorld(A.copy(s.reel.userData.out)).sub(g.position);
     s.probe.visible = ins;
-    if (s.pul) s.pul.visible = !ins;
+    if (s.ferrule) {
+      const showF = puckActive && !s.pull;
+      s.ferrule.visible = showF;
+      if (showF) s.ferrule.position.set(0, s.top + .064, 0);   // 0.5 m cable ferrule seated squarely on top of the red puck!
+    }
     if (ins) {
       // keep probe centered straight over the open casing bore; arch the black SI cord cleanly off the top connector toward the reel
       const py = s.top - s.d - .34;
@@ -8487,14 +8552,31 @@ const SIM = (() => {
         from,
       ]);
       s.line2.visible = false;
-    } else {
-      // continuous smooth cord from reel/coil -> worker's guiding hand -> arching over casing pulley -> plunging straight DOWN inside the open casing
-      const [px, pz] = rotY(0, .042, s.th);
-      const pulTop = new THREE.Vector3(px * .4, s.top + .155, pz * .4);
+    } else if (feed) {
+      // gravity lower: NO pulley — cable feeds cleanly from reel through worker's guiding hand straight down the open bore
       const rimIn = new THREE.Vector3(0, s.top + .04, 0);
-      const deepIn = new THREE.Vector3(0, s.top - .20, 0);
-      const midReel = new THREE.Vector3((from.x + hR.x) * .5, Math.min(from.y, hR.y) - .10, (from.z + hR.z) * .5);
-      splineCord(s.line, [from, midReel, hR, pulTop, rimIn, deepIn]);
+      const deepIn = new THREE.Vector3(0, s.top - .22, 0);
+      const midReel = new THREE.Vector3((from.x + hR.x) * .5, Math.min(from.y, hR.y) - .09, (from.z + hR.z) * .5);
+      splineCord(s.line, [from, midReel, hR, new THREE.Vector3(hR.x * .25, s.top + .14, hR.z * .25), rimIn, deepIn]);
+      s.line2.visible = false;
+    } else {
+      // survey pull-up with red puck seated on casing rim: cable exits cleanly through red puck's silver slot -> worker's hand (or gently draped when resting on puck!) -> coil/reel
+      const puckTop = new THREE.Vector3(0, s.top + .065, 0);
+      const deepIn = new THREE.Vector3(0, s.top - .22, 0);
+      if (s.pull) {
+        const midPull = new THREE.Vector3((from.x + hR.x) * .5, Math.min(from.y, hR.y) - .08, (from.z + hR.z) * .5);
+        splineCord(s.line, [from, midPull, hR, new THREE.Vector3(hR.x * .2, s.top + .18, hR.z * .2), puckTop, deepIn]);
+      } else {
+        // stopped at 0.5 m mark: cable sits right in the red puck slot, curving smoothly down to the coil on the ground
+        const dx = from.x, dz = from.z, hd = Math.hypot(dx, dz) || 1;
+        splineCord(s.line, [
+          from,
+          new THREE.Vector3(from.x * .65, Math.max(from.y + .14, s.top - .25), from.z * .65),
+          new THREE.Vector3((dx / hd) * .12, s.top + .06, (dz / hd) * .12),
+          puckTop,
+          deepIn,
+        ]);
+      }
       s.line2.visible = false;
     }
   }
