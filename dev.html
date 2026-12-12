@@ -2263,10 +2263,11 @@ function toggleBig(on) {
 }
 $('bigBtn').onclick = () => toggleBig();
 
-// camera position + heading on the map (5 Hz)
+// camera position + heading on the map (5 Hz, only when full-screen map is open)
 let lastCam = 0;
-function updateCamMarker(now) {
-  if (!T || now - lastCam < 200) return; lastCam = now;
+function updateCamMarker(now, force) {
+  if (!T || (!force && (!document.body.classList.contains('bigmap') || now - lastCam < 200))) return;
+  lastCam = now || performance.now();
   const veh = mode === 'drive' && truck ? truck : mode === 'heli' && heli ? heli : null;
   const p = veh ? veh.pos : mode === 'orbit' ? orbit.target : camera.position;
   camMarker.setLatLng(ll(p.x + T.cx, T.cy - p.z));
@@ -2602,6 +2603,7 @@ addEventListener('pointermove', e => {
   const ks = 0.0035 * CTRL.get().mouseSens; euler.setFromQuaternion(camera.quaternion); euler.y -= dx * ks; euler.x = Math.max(-1.45, Math.min(1.45, euler.x - dy * ks * (CTRL.get().invY ? -1 : 1))); camera.quaternion.setFromEuler(euler); kick();
 });
 addEventListener('pointerup', () => { if (dragLook) setTimeout(() => { dragLook = null; }, 0); });
+addEventListener('pointercancel', () => { dragLook = null; });
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && (mode === 'walk' || mode === 'fly') && !plc.isLocked && !(dragLook && dragLook.moved)) plc.lock(); });
 renderer.domElement.addEventListener('dblclick', e => {
   if (mode !== 'orbit' || !T) return;
@@ -2618,7 +2620,7 @@ addEventListener('change', e => {
 }, true);
 const keys = {};
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
   if (!plc.isLocked) {
     if (e.code === 'KeyM') {
       if (typeof MAP2D !== 'undefined' && MAP2D.on) { MAP2D.exit(); return; }
@@ -2629,7 +2631,6 @@ addEventListener('keydown', e => {
     }
     if (e.key === '/') { e.preventDefault(); $('go').focus(); return; }
     if (e.key === 'Escape' && !$('more').classList.contains('hidden')) { toggleMore(false); return; }
-    if (e.key === 'Escape' && document.body.classList.contains('bigmap')) { toggleBig(false); return; }
   }
   keys[e.code] = true; if (e.code === 'Space' && mode !== 'orbit') e.preventDefault();
   if (!e.repeat && T) {
@@ -2658,7 +2659,7 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; dragLook = null; dDrag = null; });
 
 // ---------- picking (ray-march the height field) ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -2687,7 +2688,7 @@ function pick(sx, sy) {
   return null;
 }
 let lastPick = 0, mouse = null, readoutStale = true;
-renderer.domElement.addEventListener('mousemove', e => { const r = renderer.domElement.getBoundingClientRect(); mouse = [e.clientX - r.left, e.clientY - r.top]; });
+renderer.domElement.addEventListener('mousemove', e => { mouse = [e.offsetX, e.offsetY]; });
 renderer.domElement.addEventListener('mouseleave', () => { mouse = null; });
 const lastCamM = new THREE.Matrix4(); let lastMouse = '';
 function updateReadout(now) {
@@ -2982,6 +2983,7 @@ function driveCamera(s, h, snap) {
 let dDrag = null;
 renderer.domElement.addEventListener('pointerdown', e => { if ((mode === 'drive' || mode === 'heli') && e.button === 0) dDrag = [e.clientX, e.clientY]; });
 addEventListener('pointerup', () => { dDrag = null; });
+addEventListener('pointercancel', () => { dDrag = null; });
 addEventListener('pointermove', e => {
   if (!dDrag || (mode !== 'drive' && mode !== 'heli')) return;
   DCAM.yawOff -= (e.clientX - dDrag[0]) * 0.006;
@@ -5325,7 +5327,7 @@ const WATER = (() => {
     catch (err) { if (my === req) btn('💧'); if (!/cancelled|stale/.test(err.message)) toast('Drainage failed: ' + err.message, 6000); return; }
     if (my !== req || T !== myT || !on) { if (my === req) btn('💧'); return; }
     btn('💧…'); await tick();
-    if (my !== req || T !== myT) return;
+    if (my !== req || T !== myT || !on) return;
     clear();
     const f = buildFlow(myT, dr), p = buildPonds(myT, dr);
     builtFor = myT; builtMG = myT.meshGrid; group.scale.y = vex; group.visible = on;
@@ -5662,8 +5664,15 @@ function loop(now) {
     if (T && p) padOrbit(p, dt);
     if (orbit.update()) kick();
   }
+  const mapFull = document.body.classList.contains('bigmap');
+  if (mapFull) {
+    if (T) updateCamMarker(now || 0);
+    MP.frame(now || 0);
+    if (RADIO) RADIO.frame(dt);
+    return;
+  }
   MYCREW.frame(dt); PINS.frame(); TAPE.frame(); WALKS.frame(dt); INSTR.frame(dt); MAP2D.frame(dt); SIM.frame(dt);
-  if (T) { updateReadout(now || 0); updateCamMarker(now || 0); }
+  if (T) { updateReadout(now || 0); }
   TOD.frame(dt); WEATHER.frame(dt); SNOW.frame(dt); PHOTOS.frame(dt); WATER.frame(dt); MP.frame(now || 0);
   if (STREAM) STREAM.frame(dt);
   if (HEADTRACK) HEADTRACK.frame(dt);
@@ -5954,7 +5963,7 @@ const LAYOUT = (() => {
       }
       const wantLid = mapPref === 'lidar' && INDEX && !MP.active;
       if (wantLid && !LMAP.on) LMAP.setOn(true, true);
-      PIN.here(); LMAP.photos(); sw();
+      PIN.here(); LMAP.photos(); updateCamMarker(performance.now(), true); sw();
       setTimeout(() => { map.invalidateSize(false); PIN.here(); LMAP.photos(); sw(); }, 80);
     }
   };
