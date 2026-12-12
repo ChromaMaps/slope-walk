@@ -708,8 +708,20 @@ async function readRastersFast(img, opts) {
 addEventListener('pagehide', () => { try { _tiffPool && _tiffPool.destroy && _tiffPool.destroy(); } catch (e) {} });
 
 async function readHeader(e) {
-  const tiff = await GeoTIFF.fromBlob(await e.getFile());
-  const img = await tiff.getImage();
+  const file = await e.getFile();
+  let tiff, img;
+  try {
+    if (file.size > 65536) {
+      tiff = await GeoTIFF.fromBlob(file.slice(0, 65536));
+      img = await tiff.getImage();
+    } else {
+      tiff = await GeoTIFF.fromBlob(file);
+      img = await tiff.getImage();
+    }
+  } catch (err) {
+    tiff = await GeoTIFF.fromBlob(file);
+    img = await tiff.getImage();
+  }
   const [x0, y0, x1, y1] = img.getBoundingBox(), geo = img.getGeoKeys() || {};
   return { x0, y0, x1, y1, epsg: geo.ProjectedCSTypeGeoKey || null };
 }
@@ -717,36 +729,66 @@ async function indexEntries(entries, label) {
   busy(`Indexing ${entries.length} tiles…`); await tick();
   const tiles = [], named = [];
   let unknown = [], epsgs = new Set();
-  for (const e of entries) {
-    const m = e.name.match(NAME_RE);
-    if (m) named.push({ e, E: +m[1] * 1000, N: +m[2] * 1000 }); else unknown.push(e);
-  }
-  // Names with km coordinates: check one real header for tile size and which corner the name refers to
-  if (named.length) {
-    let h = null;
-    try { h = await readHeader(named[0].e); } catch (err) { console.warn('header check failed', err); }
-    const w = h ? h.x1 - h.x0 : 0, ht = h ? h.y1 - h.y0 : 0, n0 = named[0];
-    let rule = null;
-    if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y0 - n0.N) < 1) rule = 'll';        // name = lower-left
-    else if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y1 - n0.N) < 1) rule = 'ul';   // name = upper-left
-    if (h && h.epsg) epsgs.add(h.epsg);
-    if (rule) for (const t of named)
-      tiles.push({ ...t.e, x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, guessed: true });
-    else unknown = unknown.concat(named.map(t => t.e));                                   // names don't match: read every header
-  }
-  // Names that don't carry coordinates: read only the GeoTIFF header concurrently (fast, no pixel decode)
-  if (unknown.length) {
-    let done = 0;
-    busy(`Reading tile headers 0/${unknown.length}…`); await tick();
-    await runPool(unknown, 8, async u => {
-      try {
-        const h = await readHeader(u);
-        if (h.epsg) epsgs.add(h.epsg);
-        tiles.push({ ...u, x0: h.x0, y0: h.y0, x1: h.x1, y1: h.y1 });
-      } catch (err) { console.warn('skip', u.name, err); }
-      done++;
-      if (done % 12 === 0 || done === unknown.length) busy(`Reading tile headers ${done}/${unknown.length}…`);
-    });
+  // Fast-path: check IndexedDB folder index cache (instant re-open of previously indexed folders)
+  const sortedNames = entries.map(e => e.path || e.name).sort();
+  const cacheKey = `idxv1:${label}:${entries.length}:${sortedNames[0] || ''}:${sortedNames[sortedNames.length - 1] || ''}`;
+  let hitCache = false;
+  try {
+    const cached = await kv.get(cacheKey);
+    if (cached && Array.isArray(cached.tiles) && cached.tiles.length === entries.length) {
+      const byPath = new Map(entries.map(e => [e.path || e.name, e]));
+      let okAll = true;
+      for (const c of cached.tiles) {
+        const e = byPath.get(c[0]);
+        if (!e) { okAll = false; break; }
+        tiles.push({ ...e, x0: c[1], y0: c[2], x1: c[3], y1: c[4] });
+      }
+      if (okAll && tiles.length) {
+        if (cached.epsg) epsgs.add(cached.epsg);
+        hitCache = true;
+      } else tiles.length = 0;
+    }
+  } catch (e) {}
+
+  if (!hitCache) {
+    for (const e of entries) {
+      const m = e.name.match(NAME_RE);
+      if (m) named.push({ e, E: +m[1] * 1000, N: +m[2] * 1000 }); else unknown.push(e);
+    }
+    // Names with km coordinates: check one real header for tile size and which corner the name refers to
+    if (named.length) {
+      let h = null;
+      try { h = await readHeader(named[0].e); } catch (err) { console.warn('header check failed', err); }
+      const w = h ? h.x1 - h.x0 : 0, ht = h ? h.y1 - h.y0 : 0, n0 = named[0];
+      let rule = null;
+      if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y0 - n0.N) < 1) rule = 'll';        // name = lower-left
+      else if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y1 - n0.N) < 1) rule = 'ul';   // name = upper-left
+      if (h && h.epsg) epsgs.add(h.epsg);
+      if (rule) for (const t of named)
+        tiles.push({ ...t.e, x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, guessed: true });
+      else unknown = unknown.concat(named.map(t => t.e));                                   // names don't match: read every header
+    }
+    // Names that don't carry coordinates: read only the GeoTIFF header concurrently (16-way fast slice peek)
+    if (unknown.length) {
+      let done = 0;
+      busy(`Reading tile headers 0/${unknown.length}…`); await tick();
+      await runPool(unknown, 16, async u => {
+        try {
+          const h = await readHeader(u);
+          if (h.epsg) epsgs.add(h.epsg);
+          tiles.push({ ...u, x0: h.x0, y0: h.y0, x1: h.x1, y1: h.y1 });
+        } catch (err) { console.warn('skip', u.name, err); }
+        done++;
+        if (done % 16 === 0 || done === unknown.length) busy(`Reading tile headers ${done}/${unknown.length}…`);
+      });
+    }
+    // Persist compact folder index to IndexedDB for instant future loads
+    if (tiles.length && tiles.length === entries.length) {
+      kv.set(cacheKey, {
+        epsg: epsgs.size ? [...epsgs][0] : null,
+        tiles: tiles.map(t => [t.path || t.name, t.x0, t.y0, t.x1, t.y1]),
+      });
+    }
   }
   if (!tiles.length) throw new Error('No GeoTIFF tiles found in that folder.');
   if (epsgs.size > 1) toast(`Folder mixes CRSs (${[...epsgs].join(', ')}). Using EPSG:${[...epsgs][0]}.`, 8000);
@@ -5765,7 +5807,7 @@ function loop(now) {
     const fast = keys.ShiftLeft || keys.ShiftRight, slow = mode === 'fly' && (keys.ControlLeft || keys.ControlRight);
     const boost = Math.max(fast ? 1 : 0, p ? p.lt : 0);                            // Shift / LT (analog) = sprint
     const speed = mode === 'walk' ? 5 + 7 * boost                                   // run 5 m/s, sprint 12
-                                  : (slow ? 8 : 40 + 160 * boost);
+                                  : (slow ? 8 : 38 + 112 * boost);
     if (p && (p.rx || p.ry)) {                                                     // right stick look
       euler.setFromQuaternion(camera.quaternion);
       euler.y -= p.rx * dt * 2.2;
@@ -5804,7 +5846,8 @@ function loop(now) {
     let up = 0;
     if (mode === 'fly') { if (keys.Space) up += 1; if (keys.KeyC) up -= 1; if (p) { if (p.down(12)) up += 1; if (p.down(13)) up -= 1; } }
     else if (p && p.pressed(12)) setMode('fly');                                   // D-pad ▲ in walk: take off
-    wUp += (up * speed * (up < 0 ? 2.5 : 1.5) - wUp) * (1 - Math.exp(-dt * 5));    // dive fast, climb a bit slower, eased
+    const vSpd = slow ? 6 : (up < 0 ? (35 + 75 * boost) : (26 + 58 * boost));
+    wUp += (up * vSpd - wUp) * (1 - Math.exp(-dt * 6));                            // smooth, controllable climb/dive without rocket-snap
     if (mode === 'fly' && Math.abs(wUp) > 1e-3) camera.position.y += wUp * dt; else if (mode !== 'fly') wUp = 0;
     if (mode === 'walk' && JUMP.air) { JUMP.vy -= 9.81 * dt; camera.position.y += JUMP.vy * dt; }   // real-world 1 m hop at any Vert ×
     walkDt = dt; groundWalker(false);
@@ -5907,6 +5950,7 @@ const LAYOUT = (() => {
     people: '<svg viewBox="0 0 20 20"><circle cx="7" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="14" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 17c.5-3 2.5-4.5 5-4.5s4.5 1.5 5 4.5 M12 12.6c2.6-.3 4.6 1 5.2 4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     cam: '<svg viewBox="0 0 20 20"><path d="M3 6h3l1.5-2h5L14 6h3v10H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="10" cy="11" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
     crew: '<svg viewBox="0 0 20 20"><path d="M3.5 12.5a6.5 6.5 0 0 1 13 0 M2 12.5h16v2H2z M10 6v-1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+    ctrl: '<svg viewBox="0 0 20 20"><path d="M5.5 6.5h9a3.8 3.8 0 0 1 3.7 3l.6 3a2.2 2.2 0 0 1-3.7 2l-1.8-1.8H6.7L4.9 14.5a2.2 2.2 0 0 1-3.7-2l.6-3a3.8 3.8 0 0 1 3.7-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.5 8.8v2.8M5.1 10.2h2.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="13.2" cy="9.4" r=".9" fill="currentColor"/><circle cx="14.7" cy="10.9" r=".9" fill="currentColor"/></svg>',
     gear: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3M3.6 3.6l2.1 2.1M14.3 14.3l2.1 2.1M3.6 16.4l2.1-2.1M14.3 5.7l2.1-2.1" stroke="currentColor" stroke-width="1.7"/></svg>',
   };
   const top = h('header', { id: 'top' });
@@ -6058,7 +6102,7 @@ const LAYOUT = (() => {
   pnl('photos', bPh, 'Photos');                                    // filled by PHOTOS
   pnl('crew', bC, 'Crew');                                         // filled by MYCREW
   const pG = pnl('set', bG, 'Settings');
-  { const r = h('div', { class: 'prow' }), b = h('button', { type: 'button', class: 'gb' }, ICO.crew + '<span class="t">Crew &amp; vehicles</span>'), b2 = h('button', { type: 'button', class: 'gb' }, '🎮<span class="t">Controls</span>'); r.appendChild(b); r.appendChild(b2); pG.appendChild(r);
+  { const r = h('div', { class: 'prow' }), b = h('button', { type: 'button', class: 'gb' }, ICO.crew + '<span class="t">Crew &amp; vehicles</span>'), b2 = h('button', { type: 'button', class: 'gb' }, ICO.ctrl + '<span class="t">Controls</span>'); r.appendChild(b); r.appendChild(b2); pG.appendChild(r);
     b2.onclick = e => { e.currentTarget.blur(); show('set'); CTRLUI.open(); };
     b.onclick = e => { e.currentTarget.blur(); show('set'); show('crew'); }; }
   for (const g of [...$('more').children]) if (!['fxRow', 'sunSlot'].includes(g.id)) pG.appendChild(g);
@@ -6095,12 +6139,12 @@ const LAYOUT = (() => {
   // the LiDAR map (2D) uses the same header as the satellite map: switch, search, area size, close
   function head2d(v) { if (v) { head.classList.add('in2d'); document.body.appendChild(head); } else { head.classList.remove('in2d'); ov.appendChild(head); } }
   ov.appendChild($('mapWrap')); ov.appendChild(head); document.body.appendChild(ov);
-  let mapPref = 'sat'; try { mapPref = localStorage.getItem('sw.mapPref') === 'lidar' ? 'lidar' : 'sat'; } catch (e) { }
+  let mapPref = 'sat';   // always start fresh sessions on fast Satellite; remembers Sat vs LiDAR within this session for M key
   const tb0 = toggleBig;
   toggleBig = on => {
     if (body.classList.contains('mp-guest')) return;
     const was = body.classList.contains('bigmap'), next = on ?? !was;
-    if (was && !next && typeof LMAP !== 'undefined' && LMAP.on) { mapPref = 'lidar'; try { localStorage.setItem('sw.mapPref', 'lidar'); } catch (e) { } }
+    if (was && !next && typeof LMAP !== 'undefined' && LMAP.on) { mapPref = 'lidar'; }
     tb0(next);
     const o = body.classList.contains('bigmap'); bM.classList.toggle('open', o); if (o) close();
     if (o && !was) {
@@ -6121,7 +6165,7 @@ const LAYOUT = (() => {
     if (MAP2D.on) MAP2D.exit(true);
     const lid = kind === 'lidar' && INDEX && !MP.active;
     if (kind === 'lidar' && !lid) toast(MP.active ? 'The LiDAR map is off in a room' : 'Open a LiDAR folder first', 1600);
-    if (kind === 'sat' || lid) mapPref = lid ? 'lidar' : 'sat'; try { localStorage.setItem('sw.mapPref', mapPref); } catch (e) { }
+    if (kind === 'sat' || lid) mapPref = lid ? 'lidar' : 'sat';
     if (!body.classList.contains('bigmap')) toggleBig(true);
     else { LMAP.photos(); if (lid !== LMAP.on) LMAP.setOn(lid); }
     sw();
@@ -6524,9 +6568,9 @@ const MYCREW = (() => {
     const dx = camera.position.x - eye0.x, dz = camera.position.z - eye0.z, dy = camera.position.y - eye0.y, k = Math.min(1, dt * 6), q = Math.max(dt, 1e-3);
     tpHz += (Math.min(20, Math.hypot(dx, dz) / q) - tpHz) * k; tpSpd += (Math.min(40, Math.hypot(dx, dy / vex, dz) / q) - tpSpd) * k; eye0.copy(camera.position);
     camera.getWorldDirection(fw); const yaw = Math.atan2(fw.x, -fw.z);
-    const ahead = mode === 'fly' ? 1.4 : 0;               // flying flat out, my body lies forward of where I look from
+    const ahead = mode === 'fly' ? Math.min(1.4, tpHz * 0.14) : 0;               // flying forward leans ahead; vertical hover stays centered
     ch.root.position.set(camera.position.x + Math.sin(yaw) * ahead, camera.position.y - EYE, camera.position.z - Math.cos(yaw) * ahead); ch.root.rotation.set(0, Math.PI - yaw, 0);
-    ch.update(dt, { speed: mode === 'fly' ? tpSpd : JUMP.air ? 0 : tpHz, action: mode === 'fly' ? 'fly' : PHOTOS.viewing ? 'photo' : TAPE.on && mode === 'walk' ? 'tape' : 'idle' });
+    ch.update(dt, { speed: mode === 'fly' ? tpHz : JUMP.air ? 0 : tpHz, action: mode === 'fly' ? 'fly' : PHOTOS.viewing ? 'photo' : TAPE.on && mode === 'walk' ? 'tape' : 'idle' });
     // camera: behind and over the shoulder; right-drag swings it round me, and it eases back behind once I move
     if (performance.now() - tpInput > 1500 && tpHz > 0.5) { tpYaw *= Math.exp(-dt * 1.6); tpPitch *= Math.exp(-dt * 1.6); }
     const fly = mode === 'fly', back = tpDist * (fly ? 1.8 : 1), lift = (fly ? 0.9 : 0.35) * Math.min(1.6, tpDist / 4.2);
@@ -6539,7 +6583,12 @@ const MYCREW = (() => {
       tgt3.set(look3.x - Math.sin(a) * hz, look3.y + lift + Math.sin(tpPitch) * back, look3.z + Math.cos(a) * hz);
     }
     const gC = groundY(tgt3.x, tgt3.z); if (isFinite(gC)) tgt3.y = Math.max(tgt3.y, gC * vex + 0.4);
-    if (cam3.distanceToSquared(tgt3) > 400 || !tpWarm) { cam3.copy(tgt3); tpWarm = true; } else cam3.lerp(tgt3, 1 - Math.exp(-dt * 14));
+    if (!tpWarm || cam3.distanceToSquared(tgt3) > 2500) { cam3.copy(tgt3); tpWarm = true; }
+    else {
+      // velocity-compensated chase follow: move with the player first so Space+Shift boost never lags behind & snap-glitches
+      cam3.x += dx; cam3.y += dy; cam3.z += dz;
+      cam3.lerp(tgt3, 1 - Math.exp(-dt * 14));
+    }
   }
   function tpBefore() { if (!tpOn) return false; tpP.copy(camera.position); tpQ.copy(camera.quaternion); camera.position.copy(cam3); if (tpLook) camera.lookAt(look3); camera.updateMatrixWorld(); return true; }
   function tpAfter() { camera.position.copy(tpP); camera.quaternion.copy(tpQ); camera.updateMatrixWorld(); }
@@ -7908,24 +7957,54 @@ const MAP2D = (() => {
     for (const p of OVR.values()) p.then(freeOvRec).catch(() => {});
     OVR.clear();
   }
+  const OV_IDB_MAX = 220;
+  let ovIdbKeysP = null, ovIdbFlushT = 0;
+  async function ovIdbPut(k, val) {
+    try {
+      if (!ovIdbKeysP) ovIdbKeysP = kv.get('ovv1:keys').then(a => Array.isArray(a) ? a : []);
+      const keys = await ovIdbKeysP;
+      const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1);
+      keys.push(k);
+      while (keys.length > OV_IDB_MAX) { const old = keys.shift(); kv.del(old); }
+      await kv.set(k, val);
+      clearTimeout(ovIdbFlushT);
+      ovIdbFlushT = setTimeout(() => { kv.set('ovv1:keys', keys); }, 400);
+    } catch (e) {}
+  }
+  function buildOvHill(d, sw, sh, cx, cy, ok) {
+    const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh; const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh);
+    const L = [-Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];   // light from the NW, 45° up
+    for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
+      const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
+      const g = (cc, rr) => { cc = Math.min(sw - 1, Math.max(0, cc)); rr = Math.min(sh - 1, Math.max(0, rr)); const x = d[rr * sw + cc]; return ok(x) ? x : v; };
+      const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy), m = Math.hypot(dx, dy, 1);
+      const sh2 = Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / m), k = 70 + 165 * sh2;
+      im.data.set([k, k, k * 0.98, 255], i * 4);
+    }
+    ctx.putImageData(im, 0, 0);
+    return cv;
+  }
   async function ovRaster(t) {
     if (ovrIdx !== INDEX) { clearOVR(); ovrIdx = INDEX; }
     if (OVR.has(t)) { const hit = OVR.get(t); OVR.delete(t); OVR.set(t, hit); return hit; }
     const p = (async () => {
-      const tiff = await GeoTIFF.fromBlob(await t.getFile()), n = await tiff.getImageCount(), img = await tiff.getImage(n - 1), base = n > 1 ? await tiff.getImage(0) : img;
-      const nd = base.getGDALNoData(), S = 112, w = t.x1 - t.x0, h = t.y1 - t.y0, sw = Math.max(8, Math.round(S * Math.min(1, w / h))), sh = Math.max(8, Math.round(S * Math.min(1, h / w)));
-      const [d] = await img.readRasters({ width: sw, height: sh, resampleMethod: 'nearest', interleave: false });
-      const ok = v => v !== nd && v > -1000 && v === v, cx = w / sw, cy = h / sh;
-      const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh; const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh);
-      const L = [-Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];   // light from the NW, 45° up
-      for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
-        const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
-        const g = (cc, rr) => { cc = Math.min(sw - 1, Math.max(0, cc)); rr = Math.min(sh - 1, Math.max(0, rr)); const x = d[rr * sw + cc]; return ok(x) ? x : v; };
-        const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy), m = Math.hypot(dx, dy, 1);
-        const sh2 = Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / m), k = 70 + 165 * sh2;
-        im.data.set([k, k, k * 0.98, 255], i * 4);
+      const w = t.x1 - t.x0, h = t.y1 - t.y0;
+      const idbKey = `ovv1:${t.name}:${Math.round(t.x0)},${Math.round(t.y0)},${Math.round(w)},${Math.round(h)}`;
+      const cached = await kv.get(idbKey);
+      if (cached && cached.d && cached.sw && cached.sh) {
+        const nd = cached.nd, ok = v => v !== nd && v > -1000 && v === v;
+        const cv = buildOvHill(cached.d, cached.sw, cached.sh, cached.cx, cached.cy, ok);
+        return { cv, slopeCv: null, d: cached.d, sw: cached.sw, sh: cached.sh, cx: cached.cx, cy: cached.cy, ok };
       }
-      ctx.putImageData(im, 0, 0);
+      const tiff = await GeoTIFF.fromBlob(await t.getFile()), n = await tiff.getImageCount(), img = await tiff.getImage(n - 1);
+      let nd = img.getGDALNoData();
+      if (nd == null && n > 1) { try { nd = (await tiff.getImage(0)).getGDALNoData(); } catch (e) {} }
+      const S = 112, sw = Math.max(8, Math.round(S * Math.min(1, w / h))), sh = Math.max(8, Math.round(S * Math.min(1, h / w)));
+      const [raw] = await readRastersFast(img, { width: sw, height: sh, resampleMethod: 'nearest', interleave: false });
+      const d = raw instanceof Float32Array ? raw : Float32Array.from(raw);
+      const ok = v => v !== nd && v > -1000 && v === v, cx = w / sw, cy = h / sh;
+      const cv = buildOvHill(d, sw, sh, cx, cy, ok);
+      ovIdbPut(idbKey, { d, sw, sh, cx, cy, nd });
       return { cv, slopeCv: null, d, sw, sh, cx, cy, ok };
     })();
     OVR.set(t, p); p.catch(() => OVR.delete(t));
