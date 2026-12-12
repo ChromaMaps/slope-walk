@@ -507,7 +507,7 @@
   .skIco{width:58px;height:58px;color:#eef2f4;margin:2px 0 -2px}
   .skNav{display:flex;align-items:center;justify-content:space-between;width:100%} .skNav button{flex:none;width:28px;height:28px;min-width:0;padding:0!important;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#dfe6ea;line-height:0} .skNav button svg{display:block} .skNav button:hover{background:rgba(255,255,255,.1);color:#fff}
   .skLbl{font-weight:600;font-size:14px;white-space:nowrap}
-  #mapWrap .leaflet-tile-pane{transition:opacity .25s} body.lidarMap #mapWrap .leaflet-tile-pane{opacity:0} body.lidarMap #mapWrap .leaflet-container{background:#1b2025}
+  #mapWrap .leaflet-tile-pane{transition:opacity .25s} body.lidarMap:not(.lidarBlend) #mapWrap .leaflet-tile-pane{opacity:0} body.lidarMap.lidarBlend #mapWrap .leaflet-tile-pane{opacity:1} body.lidarMap #mapWrap .leaflet-container{background:#1b2025}
   #m2dOv{opacity:.75}
   /* cleanup pass: vehicle menu, map switch, tucked buttons, tile info inside the readout */
   #tWx,#tCrew,#map2dBtn{display:none!important} body.mp-guest #tCrew{display:inline-flex!important}
@@ -527,9 +527,12 @@
   #lidTools .lbtn{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#e6ecef;border-radius:999px;padding:4px 10px;font:12px system-ui;cursor:pointer;white-space:nowrap}
   #lidTools .lbtn:hover{background:rgba(255,255,255,.12)}
   #lidTools .lbtn.on{background:#4fd1c5;color:#0d1418;border-color:#4fd1c5;font-weight:600}
+  #lidTools .lbtn.chg{background:#ff9f6b;color:#140e0a;border-color:#ff9f6b;font-weight:600}
+  #lidTools .lbtn.chg:hover{filter:brightness(1.08);background:#ff9f6b}
   #lidTools .lbtn.has{border-color:rgba(255,159,107,.55);color:#ffd2b3}
   #lidTools .lop{display:inline-flex;align-items:center;gap:5px;padding:0 6px;font:11px system-ui;color:#cfd8dc}
   #lidTools .lop input[type=range]{width:66px;height:14px;accent-color:#ff9f6b;cursor:pointer}
+  #lidTools #lidBlend{accent-color:#4fd1c5}
   .swSel .pinX{border:0;background:none;color:rgba(230,236,239,.65);font:700 12px system-ui;cursor:pointer;padding:2px 4px 2px 6px} .swSel .pinX:hover{color:#fff}
   .swDot{background:none;border:0}
   .swDot i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #4fd1c5;background:rgba(79,209,197,.22);box-shadow:0 0 0 2px rgba(10,16,20,.65),0 0 12px rgba(79,209,197,.55);position:relative;cursor:grab}

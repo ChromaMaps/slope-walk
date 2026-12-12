@@ -14,22 +14,65 @@ export function createLidar2D(ctx) {
 
   let PROF2D, BOX2D;
 
-  // ---- LMAP: LiDAR layer on Leaflet (exact view sync with satellite) ----
+  // ---- LMAP: LiDAR layer on Leaflet (exact view sync with satellite + full-map Hillshade/Slope + Sat blend + Analyze View) ----
   const LMAP = (() => {
     let on = false, loaded = null, building = false, dirty = false, pane = null, cv = null, gctx = null, phL = null, phFor = null, zooming = false, idxFor = null, shrinkT = 0;
+    let alpha = 1;
+    try { const a0 = parseFloat(localStorage.getItem('sw.lidAlpha')); if (isFinite(a0)) alpha = Math.max(0.15, Math.min(1, a0)); } catch (e) {}
     const srcs = new Map(), SRCS_MAX = PHONE ? 120 : 400;
     const cornersOf = (x0, y0, x1, y1) => ({ nw: ll(x0, y1), ne: ll(x1, y1), sw: ll(x0, y0), se: ll(x1, y0) });
     function freeLoaded() {
       if (loaded && loaded.cv) { loaded.cv.width = 0; loaded.cv.height = 0; }
       loaded = null;
     }
-    function putSrc(t, cvTile) {
+    function putSrc(t, rec) {
       if (srcs.has(t)) srcs.delete(t);
-      srcs.set(t, { cv: cvTile, ...cornersOf(t.x0, t.y0, t.x1, t.y1) });
+      srcs.set(t, { r: rec, ...cornersOf(t.x0, t.y0, t.x1, t.y1) });
       while (srcs.size > SRCS_MAX) {
         const oldestKey = srcs.keys().next().value;
         srcs.delete(oldestKey);
       }
+    }
+    function syncAlpha() {
+      if (!cv) return;
+      cv.style.opacity = on ? String(alpha) : '0';
+      document.body.classList.toggle('lidarBlend', on && alpha < 0.99);
+    }
+    function setAlpha(v) {
+      alpha = Math.max(0.15, Math.min(1, +v || 1));
+      try { localStorage.setItem('sw.lidAlpha', String(alpha)); } catch (e) {}
+      syncAlpha();
+    }
+    async function analyzeView() {
+      if (!getINDEX()) { toast('Open your LiDAR folder first.', 1600); return; }
+      if (getLoading && getLoading()) return;
+      if (!CHG.files || !CHG.files.length) {
+        $('colour').value = 'chg';
+        toast('Choose a comparison LiDAR folder to analyze this view', 3200);
+        CHG.pick('dir');
+        return;
+      }
+      const vb = map.getBounds();
+      const cs = [vb.getNorthWest(), vb.getNorthEast(), vb.getSouthWest(), vb.getSouthEast()].map(q => utm(q.lat, q.lng));
+      const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]);
+      let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const E = (x0 + x1) / 2, N = (y0 + y1) / 2;
+      const MAX_SPAN = 3000;
+      let clamped = false;
+      if (x1 - x0 > MAX_SPAN) { x0 = E - MAX_SPAN / 2; x1 = E + MAX_SPAN / 2; clamped = true; }
+      if (y1 - y0 > MAX_SPAN) { y0 = N - MAX_SPAN / 2; y1 = N + MAX_SPAN / 2; clamped = true; }
+      const win = [x0, y0, x1, y1];
+      if (!tilesIn(x0, y0, x1, y1).length) { toast('No LiDAR covers the current view', 1800); return; }
+      if (clamped) toast('Zoomed out — analyzing central 3 × 3 km of view', 2200);
+      if (PROF2D) PROF2D.cancel();
+      if (BOX2D) BOX2D.cancel();
+      if (PIN) PIN.hide();
+      const wasChg = $('colour').value === 'chg';
+      const ok = await loadArea(E, N, Math.max(x1 - x0, y1 - y0) / 2, false, null, win);
+      if (!ok) return;
+      $('colour').value = 'chg';
+      if (!wasChg) await applyColour('chg');
+      if (on) { freeLoaded(); gather(); drawMini(); }
     }
     function mount() {
       if (pane) return;
@@ -57,7 +100,7 @@ export function createLidar2D(ctx) {
         const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]);
         const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
         const list = tilesIn(x0, y0, x1, y1).filter(t => !srcs.has(t)).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N)).slice(0, PHONE ? 60 : 160);
-        for (let i = 0; i < list.length && on; i++) { try { const r = await MAP2D.ovRaster(list[i]); if (on && getINDEX() === INDEX) { putSrc(list[i], r.cv); redraw(); } } catch (e) { console.warn('lidar map tile', list[i].name, e); } if (i % 2) await tick(); }
+        for (let i = 0; i < list.length && on; i++) { try { const r = await MAP2D.ovRaster(list[i]); if (on && getINDEX() === INDEX) { putSrc(list[i], r); redraw(); } } catch (e) { console.warn('lidar map tile', list[i].name, e); } if (i % 2) await tick(); }
         draw();
       } finally { building = false; if (dirty && on) { dirty = false; gather(); } }
     }
@@ -66,18 +109,22 @@ export function createLidar2D(ctx) {
       L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
       if (cv.width !== Math.round(sz.x * dpr) || cv.height !== Math.round(sz.y * dpr)) { cv.width = Math.round(sz.x * dpr); cv.height = Math.round(sz.y * dpr); cv.style.width = sz.x + 'px'; cv.style.height = sz.y + 'px'; }
       gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, cv.width, cv.height); gctx.imageSmoothingEnabled = true;
-      for (const s of srcs.values()) blit(s, sz, dpr);
-      if (loaded) blit(loaded, sz, dpr);
+      const wantSlope = $('colour').value === 'slope' && typeof MAP2D.ovSlope === 'function';
+      for (const s of srcs.values()) {
+        const tileCv = wantSlope ? MAP2D.ovSlope(s.r) : s.r.cv;
+        blit(s, tileCv, sz, dpr);
+      }
+      if (loaded) blit(loaded, loaded.cv, sz, dpr);
       gctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-    function blit(s, sz, dpr) {
-      if (!s.cv || !s.cv.width || !s.cv.height) return;
+    function blit(s, tileCv, sz, dpr) {
+      if (!tileCv || !tileCv.width || !tileCv.height) return;
       const pt = latlng => { const q = map.latLngToContainerPoint(latlng); return { x: q.x * dpr, y: q.y * dpr }; };
       const a = pt(s.nw), b = pt(s.ne), c = pt(s.sw), d = pt(s.se);
       const W = sz.x * dpr, H = sz.y * dpr;
       if (Math.max(a.x, b.x, c.x, d.x) < 0 || Math.min(a.x, b.x, c.x, d.x) > W || Math.max(a.y, b.y, c.y, d.y) < 0 || Math.min(a.y, b.y, c.y, d.y) > H) return;
-      const w = s.cv.width, h = s.cv.height;
-      gctx.setTransform((b.x - a.x) / w, (b.y - a.y) / w, (c.x - a.x) / h, (c.y - a.y) / h, a.x, a.y); gctx.drawImage(s.cv, 0, 0);
+      const w = tileCv.width, h = tileCv.height;
+      gctx.setTransform((b.x - a.x) / w, (b.y - a.y) / w, (c.x - a.x) / h, (c.y - a.y) / h, a.x, a.y); gctx.drawImage(tileCv, 0, 0);
     }
     function photos() {
       const L0 = (PHOTOS && PHOTOS.list) || [];
@@ -99,7 +146,8 @@ export function createLidar2D(ctx) {
     function setOn(v, instant) {
       if (v && !getINDEX()) { toast('Open a LiDAR folder first', 1600); return; }
       mount(); clearTimeout(shrinkT);
-      on = v; cv.style.transition = instant ? 'none' : 'opacity .25s'; cv.style.opacity = v ? '1' : '0'; document.body.classList.toggle('lidarMap', v);
+      on = v; cv.style.transition = instant ? 'none' : 'opacity .25s'; document.body.classList.toggle('lidarMap', v);
+      syncAlpha();
       covVis();
       if (map.boxZoom) { if (v) map.boxZoom.disable(); else map.boxZoom.enable(); }
       drawMini();
@@ -114,7 +162,7 @@ export function createLidar2D(ctx) {
       if (instant) requestAnimationFrame(() => { if (cv) cv.style.transition = 'opacity .25s'; });
     }
     addEventListener('pagehide', () => { clearTimeout(shrinkT); freeLoaded(); srcs.clear(); if (cv) { cv.width = 0; cv.height = 0; } });
-    return { setOn, photos, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; if (building) dirty = true; else gather(); } };
+    return { setOn, setAlpha, analyzeView, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; if (building) dirty = true; else gather(); } };
   })();
 
   // ---- PROF2D: 2D LiDAR cross-section profile (Elevation + Before/After Change) ----
