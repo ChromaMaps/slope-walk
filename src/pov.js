@@ -13,7 +13,7 @@ export function createPOV(ctx) {
   const {
     $, scene, camera, renderer, DCAM, HCAM, ME, saveMe, keys, kick, toast,
     groundY, wrapPI, truckGroup, heliGroup,
-    getT, getMode, getVex, getDriveKind, getTruck, getTruckModel, getHeli, getHeliModel,
+    getT, getMode, getVex, getDriveKind, getTruck, getTruckModel, getHeli, getHeliModel, getSiteLL,
   } = ctx;
 
   let SLING;
@@ -271,7 +271,7 @@ export function createPOV(ctx) {
     const vPos = new THREE.Vector3(), vQuat = new THREE.Quaternion(), vEul = new THREE.Euler(0, 0, 0, 'YXZ');
     let rtRear = null, rtMirL = null, rtMirR = null, rtBack = null, rtBelly = null;
     let boundTruck = null, boundHeli = null, tick = 0, warmT = false, warmH = false;
-    let backMode = 'auto';
+    let backMode = 'auto', revHold = 0;
     let bellyMode = 'auto';
 
     function makeRT(w, h, flipX) {
@@ -285,7 +285,7 @@ export function createPOV(ctx) {
         rtRear = makeRT(256, 96, true);
         rtMirL = makeRT(160, 224, true);
         rtMirR = makeRT(160, 224, true);
-        rtBack = makeRT(384, 224, true);
+        rtBack = makeRT(448, 252, true);
       }
       if (boundTruck !== m) {
         boundTruck = m; warmT = false;
@@ -342,14 +342,17 @@ export function createPOV(ctx) {
           const m = truckModel.parts.mirrors;
           ensureTruckRTs(m);
           truckGroup.updateMatrixWorld();
-          const reversing = truck.v < -0.15 || ((keys.KeyS || keys.ArrowDown) && truck.v < 0.25);
+          const now = performance.now();
+          if (truck.v < -0.25) revHold = now + 700;
+          else if (truck.v > 0.15) revHold = 0;
+          const reversing = truck.v < -0.25 || now < revHold;
           const wantBack = backMode === 'on' || (backMode === 'auto' && reversing);
           m.rear.visible = m.left.visible = m.right.visible = m.back.visible = m.backHud.visible = false;
           const doA = !warmT || (tick & 1) === 0;
           const doB = !warmT || (tick & 1) === 1;
           if (doA) {
             snapCam(truckGroup, 0, 2.02 - CREW.TRK_D.cgH, 0.62, -0.10, Math.PI, 0, 48, 256 / 96, rtRear);
-            if (wantBack) snapCam(truckGroup, 0, 1.52 - CREW.TRK_D.cgH, 2.94, -0.38, Math.PI, 0, 74, 384 / 224, rtBack);
+            if (wantBack) snapCam(truckGroup, 0, 1.52 - CREW.TRK_D.cgH, 2.94, -0.38, Math.PI, 0, 74, 448 / 252, rtBack);
           }
           if (doB) {
             snapCam(truckGroup, -1.18, 1.74 - CREW.TRK_D.cgH, -0.94, -0.08, Math.PI - 0.08, 0, 44, 160 / 224, rtMirL);
@@ -586,30 +589,260 @@ export function createPOV(ctx) {
     };
   })();
 
-  // ---- RADIO: Live HTTPS FM/internet radio + Radio Browser search + local MP3s ----
+  // ---- RADIO: Live HTTPS FM/internet radio + location-based local FM + Radio Browser search + local MP3s ----
   const RADIO = (() => {
     const PRESETS = [
-      { freq: '93.7 FM', name: 'CKUA Alberta', url: 'https://ais-sa1.streamon.fm/7000_48k.aac' },
-      { freq: '96.3 FM', name: 'Radio Paradise Rock', url: 'https://stream.radioparadise.com/rock-128' },
-      { freq: '98.9 FM', name: 'Radio Paradise Main', url: 'https://stream.radioparadise.com/mp3-128' },
-      { freq: '101.7 FM', name: 'KEXP 90.3 Indie', url: 'https://kexp-mp3-128.streamguys1.com/kexp128.mp3', kexp: true },
-      { freq: '103.5 FM', name: 'Chillsynth FM', url: 'https://stream.nightride.fm/chillsynth.mp3', nightride: 'chillsynth.mp3' },
-      { freq: '105.9 FM', name: 'Nightride FM', url: 'https://stream.nightride.fm/nightride.mp3', nightride: 'nightride.mp3' },
-      { freq: '107.3 FM', name: 'Datawave FM', url: 'https://stream.nightride.fm/datawave.mp3', nightride: 'datawave.mp3' },
+      { freq: '93.7 FM', name: 'CKUA Alberta', url: 'https://ais-sa1.streamon.fm/7000_48k.aac', region: 'Alberta' },
+      { freq: '96.3 FM', name: 'Radio Paradise Rock', url: 'https://stream.radioparadise.com/rock-128', region: 'Global' },
+      { freq: '98.9 FM', name: 'Radio Paradise Main', url: 'https://stream.radioparadise.com/mp3-128', region: 'Global' },
+      { freq: '101.7 FM', name: 'KEXP 90.3 Indie', url: 'https://kexp-mp3-128.streamguys1.com/kexp128.mp3', kexp: true, region: 'Seattle, WA' },
+      { freq: '103.5 FM', name: 'Chillsynth FM', url: 'https://stream.nightride.fm/chillsynth.mp3', nightride: 'chillsynth.mp3', region: 'Global' },
+      { freq: '105.9 FM', name: 'Nightride FM', url: 'https://stream.nightride.fm/nightride.mp3', nightride: 'nightride.mp3', region: 'Global' },
+      { freq: '107.3 FM', name: 'Datawave FM', url: 'https://stream.nightride.fm/datawave.mp3', nightride: 'datawave.mp3', region: 'Global' },
     ];
-    let cfg = { vol: 55, anywhere: false, lastIdx: 0 };
+    const RB_HOSTS = ['de1.api.radio-browser.info', 'fi1.api.radio-browser.info', 'at1.api.radio-browser.info'];
+    const SHARED_STREAM_HOSTS = /leanstream\.co|streamtheworld\.com|streamon\.fm|securenetsystems\.net|streamguys1\.com|radiojar\.com|radioco\.com|listen2myradio|zeno\.fm|akamaized\.net|cloudfront\.net|fastly\.net|icecast/i;
+    const SUB_ABBR = {
+      'Alberta': 'AB', 'British Columbia': 'BC', 'Saskatchewan': 'SK', 'Manitoba': 'MB', 'Ontario': 'ON', 'Quebec': 'QC',
+      'New Brunswick': 'NB', 'Nova Scotia': 'NS', 'Prince Edward Island': 'PE', 'Newfoundland and Labrador': 'NL',
+      'Yukon': 'YT', 'Northwest Territories': 'NT', 'Nunavut': 'NU',
+      'Alaska': 'AK', 'Washington': 'WA', 'Oregon': 'OR', 'California': 'CA', 'Montana': 'MT', 'Idaho': 'ID',
+      'Wyoming': 'WY', 'Colorado': 'CO', 'Utah': 'UT', 'Nevada': 'NV', 'Arizona': 'AZ', 'Texas': 'TX',
+      'New York': 'NY', 'Florida': 'FL', 'Illinois': 'IL', 'Minnesota': 'MN', 'Michigan': 'MI',
+    };
+
+    let cfg = { vol: 55, anywhere: false, lastIdx: 0, locMode: 'me' };
     try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('sw.rad') || '{}')); } catch (e) {}
+    if (cfg.locMode !== 'me' && cfg.locMode !== 'site') cfg.locMode = 'me';
     const save = () => { try { localStorage.setItem('sw.rad', JSON.stringify(cfg)); } catch (e) {} };
 
     const audio = new Audio();
     audio.preload = 'none';
     let actx = null;
-    let active = false, curIdx = -1, curFreq = '', curName = '', curUrl = '', curSong = '', stateTxt = 'Off', curGain = 0;
+    let localStations = [], localRegion = '', locKey = '', locBusy = false, locGen = 0;
+    let active = false, curIdx = -1, curFreq = '', curName = '', curUrl = '', curSong = '', curRegion = '', stateTxt = 'Off', curGain = 0;
     let metaTimer = 0, metaGen = 0;
     let localTracks = [], localIdx = -1;
 
     const sel = $('radSel'), box = $('radBox'), stat = $('radStat'), volIn = $('radVol'), volV = $('radVolV');
     const anyCb = $('radAnywhere'), qIn = $('radQ'), findB = $('radFind'), resBox = $('radRes'), fileIn = $('radFiles');
+    const locSel = $('radLocMode'), locBtn = $('radGeo'), locStat = $('radLocStat');
+
+    function dialList() { return localStations.length ? localStations.concat(PRESETS) : PRESETS; }
+
+    function extractFreq(name) {
+      const s = String(name || '');
+      const fm = s.match(/\b(8[89]|9\d|10[0-7])\.\d\b/);
+      if (fm) return fm[0] + ' FM';
+      const am = s.match(/\b(?:AM\s*(\d{3,4})|(\d{3,4})\s*AM)\b/i) || s.match(/\b(5[3-9]0|[6-9]\d0|1[0-6]\d0)\b/);
+      if (am) return (am[1] || am[2]) + ' AM';
+      return 'LOCAL FM';
+    }
+    function cleanStationName(name, region) {
+      let s = String(name || 'Local Radio').trim()
+        .replace(/\s*\((?:AAC|MP3|OGG|HQ|LQ|Stream|AAC Stream|MP3 Stream)[^)]*\)/gi, '')
+        .replace(/\s*[-–—]\s*$/, '')
+        .replace(/\s+/g, ' ');
+      if (region && s.length > 26) s = s.replace(/,\s*[A-Z]{2}\b/, '');
+      return s.trim().slice(0, 30) || 'Local Radio';
+    }
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+    async function rbFetch(path) {
+      for (const host of RB_HOSTS) {
+        try {
+          const r = await fetch(`https://${host}${path}`);
+          if (r.ok) return await r.json();
+        } catch (e) {}
+      }
+      throw new Error('Radio Browser unreachable');
+    }
+    function rebuildSelect() {
+      if (!sel) return;
+      const prevVal = sel.value;
+      const customOpt = sel.querySelector('option[value="custom"]');
+      const localOpt = sel.querySelector('option[value="local"]');
+      sel.innerHTML = '';
+      const off = document.createElement('option'); off.value = 'off'; off.textContent = 'Off';
+      sel.appendChild(off);
+      let idx = 0;
+      if (localStations.length) {
+        const og = document.createElement('optgroup');
+        og.label = localRegion ? `Local · ${localRegion}` : 'Local stations';
+        for (const p of localStations) {
+          const o = document.createElement('option'); o.value = String(idx++);
+          o.textContent = `${p.freq} · ${p.name}`;
+          og.appendChild(o);
+        }
+        sel.appendChild(og);
+      }
+      const og2 = document.createElement('optgroup');
+      og2.label = localStations.length ? 'Curated stations' : 'Stations';
+      for (const p of PRESETS) {
+        const o = document.createElement('option'); o.value = String(idx++);
+        o.textContent = `${p.freq} · ${p.name}`;
+        og2.appendChild(o);
+      }
+      sel.appendChild(og2);
+      if (customOpt) sel.appendChild(customOpt);
+      if (localOpt) sel.appendChild(localOpt);
+      if (!active) sel.value = 'off';
+      else if (curIdx >= 0) {
+        const list = dialList();
+        const found = list.findIndex(x => x.url === curUrl);
+        if (found >= 0) { curIdx = found; sel.value = String(found); }
+        else sel.value = prevVal;
+      } else if (curIdx === -2 && localOpt) sel.value = 'local';
+      else if (customOpt) sel.value = 'custom';
+    }
+    function updateLocUI(msg) {
+      if (locSel) locSel.value = cfg.locMode;
+      if (locStat) locStat.textContent = msg || (localRegion ? `Local dial: ${localRegion} (${localStations.length})` : 'Using curated stations');
+    }
+
+    async function fetchLocalStations(lat, lon, announce) {
+      const gen = ++locGen;
+      locBusy = true;
+      updateLocUI('Finding local stations…');
+      try {
+        const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+        const geoUrl = hasCoords
+          ? `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=en`
+          : 'https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en';
+        const gr = await fetch(geoUrl);
+        if (!gr.ok) throw new Error('Location lookup failed');
+        const g = await gr.json();
+        if (gen !== locGen) return;
+        const cc = String(g.countryCode || '').toUpperCase();
+        const state = String(g.principalSubdivision || '').trim();
+        const rawCity = String(g.city || g.locality || '').replace(/\s*Regional District$/i, '').replace(/^Metro\s+/i, '').trim();
+        const qLat = hasCoords ? lat : (Number.isFinite(g.latitude) ? g.latitude : NaN);
+        const qLon = hasCoords ? lon : (Number.isFinite(g.longitude) ? g.longitude : NaN);
+        if (!cc) throw new Error('Region unavailable');
+
+        const abbr = SUB_ABBR[state] || state;
+        const regLabel = rawCity && abbr ? `${rawCity}, ${abbr}` : (state || cc);
+        const cacheKey = `${cc}|${state}|${rawCity}`.toLowerCase();
+        if (cacheKey === locKey && localStations.length && !announce) {
+          locBusy = false; updateLocUI(); return;
+        }
+
+        // Check sessionStorage cache first (instant on repeat visits)
+        let picked = null;
+        try {
+          const cached = JSON.parse(sessionStorage.getItem('sw.radloc.' + cacheKey) || 'null');
+          if (cached && Array.isArray(cached.stations) && cached.stations.length) picked = cached.stations;
+        } catch (e) {}
+
+        if (!picked) {
+          let raw = [];
+          if (state) {
+            raw = await rbFetch(`/json/stations/search?countrycode=${encodeURIComponent(cc)}&state=${encodeURIComponent(state)}&limit=65&hidebroken=true&order=clickcount&reverse=true`);
+          }
+          const isPlayable = s => {
+            const u = String(s.url_resolved || s.url || '');
+            const c = String(s.codec || '').toUpperCase();
+            return u.startsWith('https://') && !u.includes('.m3u8') && !u.includes('.pls') && !u.includes('.m3u') && !u.includes('somafm.com')
+              && (c.includes('MP3') || c.includes('AAC') || c.includes('OGG')) && s.lastcheckok === 1;
+          };
+          let good = (Array.isArray(raw) ? raw : []).filter(isPlayable);
+          if (good.length < 6) {
+            const raw2 = await rbFetch(`/json/stations/search?countrycode=${encodeURIComponent(cc)}&limit=65&hidebroken=true&order=clickcount&reverse=true`);
+            const seenU = new Set(good.map(x => x.url_resolved || x.url));
+            for (const s of (Array.isArray(raw2) ? raw2 : [])) {
+              const u = s.url_resolved || s.url;
+              if (isPlayable(s) && !seenU.has(u)) { good.push(s); seenU.add(u); }
+            }
+          }
+          if (gen !== locGen) return;
+
+          const cityL = rawCity.toLowerCase();
+          for (const s of good) {
+            s._dist = (Number.isFinite(qLat) && Number.isFinite(qLon) && typeof s.geo_lat === 'number' && typeof s.geo_long === 'number')
+              ? haversineKm(qLat, qLon, s.geo_lat, s.geo_long) : 9999;
+            s._cityMatch = !!(cityL && cityL.length >= 3 && (String(s.name).toLowerCase().includes(cityL) || String(s.tags).toLowerCase().includes(cityL)));
+          }
+          good.sort((a, b) => {
+            const sa = (a._cityMatch ? -450 : 0) + Math.min(a._dist, 1200) - Math.log10((a.clickcount || 1) + 1) * 95;
+            const sb = (b._cityMatch ? -450 : 0) + Math.min(b._dist, 1200) - Math.log10((b.clickcount || 1) + 1) * 95;
+            return sa - sb;
+          });
+
+          const seenUrl = new Set(), seenName = new Set(), seenCall = new Set(), seenHost = new Set();
+          picked = [];
+          for (const s of good) {
+            const u = String(s.url_resolved || s.url);
+            const rawName = String(s.name || '').trim();
+            const norm = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14);
+            const callM = rawName.match(/\b([CKW][A-Z]{2,3})(?:-[FA]M)?\b/);
+            const callKey = callM ? callM[1] : '';
+            let host = '';
+            try { host = new URL(u).hostname.toLowerCase(); } catch (e) {}
+            if (seenUrl.has(u) || (norm && seenName.has(norm)) || (callKey && seenCall.has(callKey))) continue;
+            if (host && !SHARED_STREAM_HOSTS.test(host) && seenHost.has(host)) continue;
+            seenUrl.add(u);
+            if (norm) seenName.add(norm);
+            if (callKey) seenCall.add(callKey);
+            if (host) seenHost.add(host);
+            picked.push({
+              freq: extractFreq(rawName),
+              name: cleanStationName(rawName, regLabel),
+              url: u,
+              region: regLabel,
+              local: true,
+            });
+            if (picked.length >= 8) break;
+          }
+          if (picked.length) {
+            try { sessionStorage.setItem('sw.radloc.' + cacheKey, JSON.stringify({ region: regLabel, stations: picked })); } catch (e) {}
+          }
+        }
+
+        if (gen !== locGen) return;
+        localStations = picked || [];
+        localRegion = localStations.length ? regLabel : '';
+        locKey = cacheKey;
+        rebuildSelect();
+        updateLocUI();
+        if (announce) {
+          toast(localStations.length ? `Local FM loaded: ${regLabel} (${localStations.length} stations)` : `No local HTTPS stations found near ${regLabel}`, 2200);
+        }
+      } catch (err) {
+        if (gen !== locGen) return;
+        updateLocUI('Local lookup unavailable · using curated');
+        if (announce) toast('Could not load local stations on this network', 2000);
+      } finally {
+        if (gen === locGen) locBusy = false;
+      }
+    }
+
+    function refreshLocal(announce, useBrowserGPS) {
+      if (useBrowserGPS) {
+        if (!navigator.geolocation) { fetchLocalStations(NaN, NaN, announce); return; }
+        updateLocUI('Getting GPS location…');
+        navigator.geolocation.getCurrentPosition(
+          pos => fetchLocalStations(pos.coords.latitude, pos.coords.longitude, announce),
+          () => fetchLocalStations(NaN, NaN, announce),
+          { timeout: 6000, maximumAge: 300000 }
+        );
+        return;
+      }
+      if (cfg.locMode === 'site' && typeof getSiteLL === 'function') {
+        const pt = getSiteLL();
+        if (pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+          fetchLocalStations(pt[0], pt[1], announce);
+          return;
+        }
+      }
+      fetchLocalStations(NaN, NaN, announce);
+    }
+
+    function onTerrainLoaded() {
+      if (cfg.locMode === 'site') refreshLocal(false, false);
+    }
 
     function clearMeta() { clearInterval(metaTimer); metaTimer = 0; metaGen++; }
     async function fetchMeta(p, gen) {
@@ -660,6 +893,7 @@ export function createPOV(ctx) {
       if (box) box.classList.toggle('hidden', !active && sel && sel.value === 'off');
       if (volIn) { volIn.value = String(cfg.vol); volV.textContent = cfg.vol + '%'; }
       if (anyCb) anyCb.checked = !!cfg.anywhere;
+      if (locSel) locSel.value = cfg.locMode;
       if (stat) {
         stat.textContent = stateTxt;
         stat.style.color = !active ? '' : stateTxt.startsWith('Error') ? '#ff9f6b' : stateTxt.startsWith('Paused') || stateTxt.startsWith('Buffering') ? '#ffd27a' : '#4fd1c5';
@@ -678,7 +912,7 @@ export function createPOV(ctx) {
 
     function stop(announce) {
       clearMeta();
-      active = false; curIdx = -1; curFreq = ''; curName = ''; curUrl = ''; curSong = ''; stateTxt = 'Off'; curGain = 0;
+      active = false; curIdx = -1; curFreq = ''; curName = ''; curUrl = ''; curSong = ''; curRegion = ''; stateTxt = 'Off'; curGain = 0;
       try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch (e) {}
       if (sel) sel.value = 'off';
       updateUI();
@@ -689,6 +923,7 @@ export function createPOV(ctx) {
       clearMeta();
       active = true; curIdx = idx; curFreq = freq; curName = name; curUrl = url;
       curSong = idx === -2 ? name : '';
+      curRegion = (presetObj && presetObj.region) ? presetObj.region : (idx === -2 ? 'Local MP3' : '');
       if (idx >= 0) { cfg.lastIdx = idx; save(); }
       if (box) box.classList.remove('hidden');
       playStatic();
@@ -717,24 +952,27 @@ export function createPOV(ctx) {
     }
 
     function tunePreset(idx, quiet) {
-      const p = PRESETS[((idx % PRESETS.length) + PRESETS.length) % PRESETS.length];
-      const k = PRESETS.indexOf(p);
+      const list = dialList();
+      const k = ((idx % list.length) + list.length) % list.length;
+      const p = list[k];
       if (sel) sel.value = String(k);
       tune(p.name, p.url, k, quiet, p.freq, p);
     }
 
     function cycle() {
+      const list = dialList();
       if (localTracks.length && localIdx >= 0 && active) {
         if (localIdx + 1 >= localTracks.length) return stop(true);
         localIdx++;
         return tune(localTracks[localIdx].name, localTracks[localIdx].url, -2, false, 'MP3');
       }
       if (!active) return tunePreset(0, false);
-      if (curIdx < 0 || curIdx + 1 >= PRESETS.length) return stop(true);
+      if (curIdx < 0 || curIdx + 1 >= list.length) return stop(true);
       tunePreset(curIdx + 1, false);
     }
 
     function step(dir) {
+      const list = dialList();
       if (localTracks.length && localIdx >= 0 && active) {
         localIdx = (localIdx + dir + localTracks.length) % localTracks.length;
         const tr = localTracks[localIdx];
@@ -742,13 +980,13 @@ export function createPOV(ctx) {
         return;
       }
       if (!active) { tunePreset(cfg.lastIdx || 0, false); return; }
-      const next = curIdx < 0 ? 0 : (curIdx + dir + PRESETS.length) % PRESETS.length;
+      const next = curIdx < 0 ? 0 : (curIdx + dir + list.length) % list.length;
       tunePreset(next, false);
     }
 
     audio.addEventListener('playing', () => { if (!active) return; stateTxt = targetGain() > 0 ? `♫ ${curFreq} · ${curSong || curName}` : `Paused outside truck · ${curFreq} ${curName}`; updateUI(); });
     audio.addEventListener('waiting', () => { if (!active) return; stateTxt = `Buffering · ${curName}`; updateUI(); });
-    audio.addEventListener('error', () => { if (!active) return; stateTxt = `Error · ${curName} unreachable (try MP3 or another station)`; updateUI(); });
+    audio.addEventListener('error', () => { if (!active) return; stateTxt = `Error · ${curName} unreachable (press R for next)`; updateUI(); });
     audio.addEventListener('ended', () => { if (localTracks.length && localIdx >= 0 && active) step(1); });
 
     async function searchStations() {
@@ -758,13 +996,11 @@ export function createPOV(ctx) {
       resBox.classList.remove('hidden');
       resBox.innerHTML = '<div class="k" style="font-size:11px">Searching HTTPS stations…</div>';
       try {
-        const url = `https://de1.api.radio-browser.info/json/stations/search?name=${encodeURIComponent(q)}&limit=18&hidebroken=true&order=clickcount&reverse=true`;
-        const r = await fetch(url);
-        const list = await r.json();
+        const list = await rbFetch(`/json/stations/search?name=${encodeURIComponent(q)}&limit=18&hidebroken=true&order=clickcount&reverse=true`);
         const good = (Array.isArray(list) ? list : []).filter(s => {
           const u = String(s.url_resolved || s.url || '');
           const c = String(s.codec || '').toUpperCase();
-          return u.startsWith('https://') && !u.includes('.m3u8') && (c.includes('MP3') || c.includes('AAC') || c.includes('OGG'));
+          return u.startsWith('https://') && !u.includes('.m3u8') && !u.includes('somafm.com') && (c.includes('MP3') || c.includes('AAC') || c.includes('OGG'));
         }).slice(0, 6);
         if (!good.length) {
           resBox.innerHTML = '<div class="k" style="font-size:11px">No HTTPS MP3/AAC stations found. Try another keyword.</div>';
@@ -774,7 +1010,8 @@ export function createPOV(ctx) {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.style.cssText = 'text-align:left;padding:4px 7px;font-size:11px;border-radius:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-            const nm = String(s.name || 'Station').trim().slice(0, 28);
+            const nm = cleanStationName(s.name, '');
+            const fq = extractFreq(s.name);
             btn.textContent = `${nm}${s.countrycode ? ' · ' + s.countrycode : ''}`;
             btn.onclick = () => {
               btn.blur();
@@ -784,7 +1021,7 @@ export function createPOV(ctx) {
                 opt.textContent = nm; sel.value = 'custom';
               }
               localIdx = -1;
-              tune(nm, s.url_resolved || s.url, -1, false);
+              tune(nm, s.url_resolved || s.url, -1, false, fq, { region: [s.state, s.countrycode].filter(Boolean).join(', ') });
             };
             resBox.appendChild(btn);
           }
@@ -815,8 +1052,18 @@ export function createPOV(ctx) {
       const v = e.target.value;
       if (v === 'off') return stop(true);
       localIdx = -1;
-      const i = +v;
-      if (Number.isInteger(i) && PRESETS[i]) tunePreset(i, false);
+      const i = +v, list = dialList();
+      if (Number.isInteger(i) && list[i]) tunePreset(i, false);
+    };
+    if (locSel) locSel.onchange = e => {
+      cfg.locMode = e.target.value === 'site' ? 'site' : 'me';
+      save(); locKey = '';
+      refreshLocal(true, false);
+    };
+    if (locBtn) locBtn.onclick = e => {
+      e.currentTarget.blur();
+      locKey = '';
+      refreshLocal(true, cfg.locMode === 'me');
     };
     if ($('radPrev')) $('radPrev').onclick = e => { e.currentTarget.blur(); step(-1); };
     if ($('radNext')) $('radNext').onclick = e => { e.currentTarget.blur(); step(1); };
@@ -846,14 +1093,26 @@ export function createPOV(ctx) {
       localTracks = [];
       if (actx) { try { actx.close(); } catch (e) {} actx = null; }
     });
+    rebuildSelect();
     updateUI();
+    updateLocUI('Loading local stations…');
+    // Automatically populate local FM stations for your region in the background (non-blocking, no prompt)
+    setTimeout(() => { if (!locBusy && !localStations.length) refreshLocal(false, false); }, 600);
 
     return {
-      frame, step, cycle, stop, tunePreset,
+      frame, step, cycle, stop, tunePreset, refreshLocal, onTerrainLoaded,
       get active() { return active; },
       get anywhere() { return !!cfg.anywhere; },
       get label() { return active && targetGain() > 0 ? `${curFreq} · ${curName}` : ''; },
-      get info() { return { active: active && targetGain() > 0, freq: curFreq, station: curName, song: curSong }; },
+      get info() {
+        return {
+          active: active && targetGain() > 0,
+          freq: curFreq,
+          station: curName,
+          song: curSong,
+          region: active ? (curRegion || localRegion) : localRegion,
+        };
+      },
     };
   })();
 

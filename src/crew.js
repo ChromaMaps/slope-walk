@@ -329,12 +329,12 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   const swl = mesh(new THREE.TorusGeometry(.19, .03, 6, 18), new THREE.MeshLambertMaterial({ color: '#1d2124' })); swl.position.set(-.45, 1.50, -.76); swl.rotation.x = -.36; g.add(swl);
   swl.add(mesh(cached('swSpk', () => vox([[.34, .03, .03, 0, 0, 0, '#1d2124'], [.03, .2, .03, 0, -.09, 0, '#1d2124'], [.1, .1, .05, 0, 0, .01, '#2e3438']]))));   // spokes + hub
   // cab interior: sculpted dash, footwell pedals, centre stack + 4x4 dial + trailer brake controller, console + cupholders + travel mug, VHF field radio, door cards + switches, overhead map console, visors, mirrors, passenger hard hat & clipboard
-  g.add(mesh(cached('truckCab4', () => vox([
+  g.add(mesh(cached('truckCab5', () => vox([
     [1.84, .055, .38, 0, 1.56, -1.15, '#2a2f33'], [.48, .04, .14, -.45, 1.675, -1.01, '#23272b'],                        // dash top + gauge hood (recessed cleanly behind live displays)
-    [.44, .40, .06, 0, 1.39, -.99, '#23282d'], [.32, .026, .012, 0, 1.32, -.958, '#4fd1c5'],                             // centre stack bezel + climate bar
-    ...[-.09, 0, .09].map(x => [.038, .038, .03, x, 1.26, -.952, '#8d969b']),                                            // climate knobs
-    [.048, .048, .03, -.17, 1.39, -.955, '#b9bec2'], [.075, .04, .04, -.26, 1.28, -.96, '#1a1e22'], [.045, .016, .01, -.26, 1.285, -.938, '#4fd1c5'],   // 4x4 selector dial + trailer brake controller
-    ...[-.76, .76, -.24, .24].map(x => [.11, .05, .022, x, 1.50, -.955, '#16191c']),                                     // dash air vents
+    [.44, .34, .06, 0, 1.35, -.99, '#23282d'], [.30, .022, .012, 0, 1.33, -.958, '#4fd1c5'],                             // centre stack bezel + climate bar (cleanly below floating screen)
+    ...[-.09, 0, .09].map(x => [.038, .038, .03, x, 1.255, -.952, '#8d969b']),                                           // climate knobs
+    [.048, .048, .03, -.175, 1.26, -.955, '#b9bec2'], [.075, .04, .04, -.275, 1.26, -.96, '#1a1e22'], [.045, .016, .01, -.275, 1.265, -.938, '#4fd1c5'],   // 4x4 selector dial + trailer brake controller
+    ...[-.76, .76, -.26, .28].map(x => [.10, .05, .022, x, 1.44, -.955, '#16191c']),                                     // dash air vents (clear of center display)
     [.44, .20, .04, .54, 1.28, -1.00, '#33393e'], [.12, .025, .02, .54, 1.36, -.975, '#8d969b'],                         // passenger glovebox + latch
     [.34, .26, .96, 0, 1.00, -.40, '#2c3135'], [.31, .06, .36, 0, 1.15, -.05, '#3d454b'],                                // centre console + padded armrest
     [.088, .015, .088, -.075, 1.135, -.42, '#14171a'], [.088, .015, .088, .075, 1.135, -.42, '#14171a'],                 // twin cupholders
@@ -371,15 +371,27 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   const wiperL = new THREE.Group(); wiperL.position.set(-.72, .02, 0); wiperL.rotation.z = -1.38; wiperL.add(mesh(wiperGeo));
   const wiperR = new THREE.Group(); wiperR.position.set(-.04, .02, 0); wiperR.rotation.z = -1.38; wiperR.add(mesh(wiperGeo));
   wiperFrame.add(wiperL, wiperR);
-  // live instrument cluster (speedo + tach + gear/4WD) + live center field GPS/inclinometer screen
+  // live instrument cluster (speedo + tach + gear/4WD) + raised widescreen center infotainment display (radio + clock + reverse cam)
   const gc = document.createElement('canvas'); gc.width = 384; gc.height = 112; const gg = gc.getContext('2d');
   const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace;
   const gauges = new THREE.Mesh(cached('truckGaugeG', () => new THREE.PlaneGeometry(.45, .135)), new THREE.MeshBasicMaterial({ map: gtex, toneMapped: false }));
-  gauges.position.set(-.45, 1.585, -.952); gauges.rotation.x = -.16; g.add(gauges);
-  const sc = document.createElement('canvas'); sc.width = 384; sc.height = 224; const sg = sc.getContext('2d');
+  gauges.position.set(-.45, 1.585, -.944); gauges.rotation.x = -.15; g.add(gauges);
+  // raised tablet-style center infotainment unit, angled slightly toward the driver with zero dash clipping
+  const screenGroup = new THREE.Group();
+  screenGroup.position.set(.03, 1.525, -.908);
+  screenGroup.rotation.order = 'YXZ';
+  screenGroup.rotation.set(-.12, -.11, 0);
+  g.add(screenGroup);
+  screenGroup.add(mesh(cached('truckScrBezel', () => vox([
+    [.408, .242, .020, 0, 0, -.012, '#14181c'],                                                                           // slim matte black tablet bezel
+    [.414, .248, .010, 0, 0, -.018, '#465059'],                                                                           // brushed metallic outer trim ring
+    [.13, .085, .075, 0, -.035, -.052, '#1d2227'],                                                                        // rear dash mount pedestal
+  ]))));
+  const scrGeo = cached('truckScrG4', () => new THREE.PlaneGeometry(.382, .215));
+  const sc = document.createElement('canvas'); sc.width = 512; sc.height = 288; const sg = sc.getContext('2d');
   const stex = new THREE.CanvasTexture(sc); stex.colorSpace = THREE.SRGBColorSpace;
-  const screen = new THREE.Mesh(cached('truckScrG3', () => new THREE.PlaneGeometry(.33, .19)), new THREE.MeshBasicMaterial({ map: stex, toneMapped: false }));
-  screen.position.set(0, 1.45, -.955); screen.rotation.x = -.12; g.add(screen);
+  const screen = new THREE.Mesh(scrGeo, new THREE.MeshBasicMaterial({ map: stex, toneMapped: false }));
+  screenGroup.add(screen);
   // real-time working mirrors (rearview + L/R tow mirrors) and live reverse / trailer backup camera PIP on center screen
   const mirRear = new THREE.Mesh(cached('trkMirR', () => new THREE.PlaneGeometry(.20, .052)), new THREE.MeshBasicMaterial({ color: '#9cb6c7' }));
   mirRear.position.set(0, 2.08, -1.024); g.add(mirRear);
@@ -388,36 +400,53 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   mirLeft.position.set(-1.14, 1.75, -.993); g.add(mirLeft);
   const mirRight = new THREE.Mesh(mirSideG, new THREE.MeshBasicMaterial({ color: '#a8c2d4' }));
   mirRight.position.set(1.14, 1.75, -.993); g.add(mirRight);
-  const backCam = new THREE.Mesh(cached('truckScrG3', () => new THREE.PlaneGeometry(.33, .19)), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-  backCam.position.set(0, 1.45, -.952); backCam.rotation.x = -.12; backCam.visible = false; g.add(backCam);
-  const bhc = document.createElement('canvas'); bhc.width = 384; bhc.height = 224; const bhg = bhc.getContext('2d');
+  const backCam = new THREE.Mesh(scrGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  backCam.position.set(0, 0, .002); backCam.visible = false; screenGroup.add(backCam);
+  const bhc = document.createElement('canvas'); bhc.width = 512; bhc.height = 288; const bhg = bhc.getContext('2d');
   const bhtex = new THREE.CanvasTexture(bhc); bhtex.colorSpace = THREE.SRGBColorSpace;
-  const backHud = new THREE.Mesh(cached('truckScrG3', () => new THREE.PlaneGeometry(.33, .19)), new THREE.MeshBasicMaterial({ map: bhtex, transparent: true, depthWrite: false, toneMapped: false }));
-  backHud.position.set(0, 1.45, -.950); backHud.rotation.x = -.12; backHud.visible = false; g.add(backHud);
+  const backHud = new THREE.Mesh(scrGeo, new THREE.MeshBasicMaterial({ map: bhtex, transparent: true, depthWrite: false, toneMapped: false }));
+  backHud.position.set(0, 0, .004); backHud.visible = false; screenGroup.add(backHud);
+  const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const MOS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  function fmtClock() {
+    const d = new Date(), h24 = d.getHours(), h12 = h24 % 12 || 12, mm = String(d.getMinutes()).padStart(2, '0'), ap = h24 >= 12 ? 'PM' : 'AM';
+    return { hm: `${h12}:${mm}`, ap, full: `${h12}:${mm} ${ap}`, date: `${DAYS[d.getDay()]} · ${MOS[d.getMonth()]} ${d.getDate()}` };
+  }
+  function rrect(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+  }
   let lastBhKey = null;
   function drawBackHud(rad) {
-    const key = rad && rad.active ? `${rad.freq}|${rad.station}|${rad.song}` : '';
+    const ck = fmtClock();
+    const key = `${ck.full}|${rad && rad.active ? `${rad.freq}|${rad.station}|${rad.song}` : ''}`;
     if (key === lastBhKey) return;
     lastBhKey = key;
-    bhg.clearRect(0, 0, 384, 224);
-    bhg.fillStyle = 'rgba(8,14,20,.68)'; bhg.fillRect(0, 0, 384, 26);
-    bhg.fillStyle = '#4fd1c5'; bhg.font = '700 13px monospace'; bhg.textAlign = 'left'; bhg.fillText('REAR / TRAILER CAM', 10, 18);
-    bhg.fillStyle = '#ffd27a'; bhg.textAlign = 'right'; bhg.fillText('B · TOGGLE', 374, 18);
+    bhg.clearRect(0, 0, 512, 288);
+    bhg.fillStyle = 'rgba(7,12,18,.74)'; bhg.fillRect(0, 0, 512, 34);
+    bhg.fillStyle = '#ff5a3a'; bhg.beginPath(); bhg.arc(18, 17, 5, 0, Math.PI * 2); bhg.fill();
+    bhg.fillStyle = '#eef5f8'; bhg.font = '700 14px system-ui,sans-serif'; bhg.textAlign = 'left'; bhg.fillText('REVERSE CAMERA', 30, 22);
+    bhg.fillStyle = '#ffd27a'; bhg.font = '700 13px monospace'; bhg.textAlign = 'right'; bhg.fillText(`${ck.full}  ·  B CAM`, 498, 22);
     const guide = (y0, y1, w0, w1, col) => {
-      bhg.strokeStyle = col; bhg.lineWidth = 3;
-      bhg.beginPath(); bhg.moveTo(192 - w0, y0); bhg.lineTo(192 - w1, y1); bhg.moveTo(192 + w0, y0); bhg.lineTo(192 + w1, y1); bhg.stroke();
-      bhg.lineWidth = 2; bhg.beginPath(); bhg.moveTo(192 - w1, y1); bhg.lineTo(192 - w1 + 22, y1); bhg.moveTo(192 + w1, y1); bhg.lineTo(192 + w1 - 22, y1); bhg.stroke();
+      bhg.strokeStyle = col; bhg.lineWidth = 3.5;
+      bhg.beginPath(); bhg.moveTo(256 - w0, y0); bhg.lineTo(256 - w1, y1); bhg.moveTo(256 + w0, y0); bhg.lineTo(256 + w1, y1); bhg.stroke();
+      bhg.lineWidth = 2.5; bhg.beginPath(); bhg.moveTo(256 - w1, y1); bhg.lineTo(256 - w1 + 28, y1); bhg.moveTo(256 + w1, y1); bhg.lineTo(256 + w1 - 28, y1); bhg.stroke();
     };
-    guide(194, 162, 134, 110, 'rgba(255,90,58,.9)');
-    guide(158, 122, 107, 84, 'rgba(255,210,122,.85)');
-    guide(118, 82, 81, 58, 'rgba(79,209,197,.8)');
-    bhg.strokeStyle = 'rgba(255,255,255,.35)'; bhg.lineWidth = 1.5; bhg.setLineDash([5, 5]);
-    bhg.beginPath(); bhg.moveTo(192, 192); bhg.lineTo(192, 84); bhg.stroke(); bhg.setLineDash([]);
+    guide(248, 206, 178, 144, 'rgba(255,90,58,.92)');
+    guide(200, 154, 140, 108, 'rgba(255,210,122,.88)');
+    guide(148, 102, 104, 74, 'rgba(79,209,197,.82)');
+    bhg.strokeStyle = 'rgba(255,255,255,.38)'; bhg.lineWidth = 1.5; bhg.setLineDash([6, 6]);
+    bhg.beginPath(); bhg.moveTo(256, 246); bhg.lineTo(256, 104); bhg.stroke(); bhg.setLineDash([]);
+    bhg.fillStyle = 'rgba(7,12,18,.78)'; bhg.fillRect(0, 254, 512, 34);
     if (rad && rad.active) {
-      bhg.fillStyle = 'rgba(8,14,20,.78)'; bhg.fillRect(0, 198, 384, 26);
-      bhg.fillStyle = '#4fd1c5'; bhg.font = '700 11px monospace'; bhg.textAlign = 'left';
+      bhg.fillStyle = '#4fd1c5'; bhg.font = '700 13px monospace'; bhg.textAlign = 'left';
       const txt = `♫ ${rad.freq || 'FM'} · ${rad.song || rad.station || ''}`;
-      bhg.fillText(txt.slice(0, 44), 8, 215);
+      bhg.fillText(txt.slice(0, 52), 14, 276);
+    } else {
+      bhg.fillStyle = '#9db3c2'; bhg.font = '600 13px system-ui,sans-serif'; bhg.textAlign = 'center';
+      bhg.fillText('Check surroundings while backing up', 256, 276);
     }
     bhtex.needsUpdate = true;
   }
@@ -446,53 +475,123 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     gtex.needsUpdate = true;
   }
   function drawTruckScreen(st) {
-    const kmh = Math.abs(st.speed || 0) * 3.6;
-    const pDeg = (st.pitch || 0) * 57.2958, rDeg = (st.roll || 0) * 57.2958, hdg = (((st.hdg || 0) % 360) + 360) % 360;
-    // 2. Center console field display: pitch/roll inclinometer + UTM + live FM channel & scrolling song (384 × 224)
-    sg.fillStyle = '#081018'; sg.fillRect(0, 0, 384, 224);
-    sg.fillStyle = '#122230'; sg.fillRect(0, 0, 384, 30);
-    sg.fillStyle = '#4fd1c5'; sg.font = '700 13px monospace'; sg.textAlign = 'left'; sg.fillText('FIELD 4×4 · INCLINOMETER', 10, 20);
-    sg.fillStyle = st.towing ? '#ffd27a' : '#7f93a0'; sg.textAlign = 'right'; sg.fillText(st.towing ? 'TOW: ARGO' : 'SOLO', 374, 20);
-    const inc = (cx, deg, lab) => {
-      const warn = Math.abs(deg) > 22 ? '#ff5a3a' : Math.abs(deg) > 12 ? '#ffd27a' : '#4fd1c5';
-      sg.strokeStyle = '#243848'; sg.lineWidth = 2; sg.beginPath(); sg.arc(cx, 84, 38, 0, 7); sg.stroke();
-      sg.save(); sg.translate(cx, 84); sg.rotate(deg * Math.PI / 180);
-      sg.fillStyle = warn; sg.fillRect(-23, -5, 46, 10); sg.fillRect(-14, -15, 28, 10);
+    const v = st.speed || 0, kmh = Math.abs(v) * 3.6, gear = Math.abs(v) < 0.25 ? 'P' : v < 0 ? 'R' : 'D';
+    const pDeg = Math.round((st.pitch || 0) * 57.2958), rDeg = Math.round((st.roll || 0) * 57.2958);
+    const hdg = (((st.hdg || 0) % 360) + 360) % 360;
+    const ck = fmtClock(), rad = st.radio || {};
+    const now = performance.now();
+    // 2. Modern automotive widescreen infotainment display: FM Radio + Digital Clock + compact telemetry (512 × 288)
+    sg.fillStyle = '#070e16'; sg.fillRect(0, 0, 512, 288);
+    // Top status bar
+    sg.fillStyle = '#0d1926'; sg.fillRect(0, 0, 512, 36);
+    sg.strokeStyle = 'rgba(255,255,255,.08)'; sg.lineWidth = 1; sg.beginPath(); sg.moveTo(0, 36.5); sg.lineTo(512, 36.5); sg.stroke();
+    // Signal bars icon + 4x4 / TOW badges
+    for (let i = 0; i < 4; i++) {
+      sg.fillStyle = i < 3 ? '#4fd1c5' : 'rgba(79,209,197,.35)';
+      sg.fillRect(14 + i * 5, 22 - i * 3, 3.5, 5 + i * 3);
+    }
+    rrect(sg, 42, 9, 44, 18, 5); sg.fillStyle = 'rgba(79,209,197,.18)'; sg.fill();
+    sg.fillStyle = '#4fd1c5'; sg.font = '700 11px monospace'; sg.textAlign = 'center'; sg.fillText('4×4', 64, 22);
+    if (st.towing) {
+      rrect(sg, 92, 9, 54, 18, 5); sg.fillStyle = 'rgba(255,210,122,.22)'; sg.fill();
+      sg.fillStyle = '#ffd27a'; sg.fillText('TOW', 119, 22);
+    }
+    sg.fillStyle = '#9db5c4'; sg.font = '600 12px monospace'; sg.textAlign = 'right';
+    sg.fillText(`HDG ${String(Math.round(hdg)).padStart(3, '0')}°  ·  ${Math.round(st.alt || 0)} m`, 498, 22);
+
+    // ---- Left Main Card: Live FM Radio / Media Player (x=14, y=46, w=314, h=196) ----
+    rrect(sg, 14, 46, 314, 196, 12);
+    sg.fillStyle = '#0d1824'; sg.fill();
+    sg.strokeStyle = rad.active ? 'rgba(79,209,197,.42)' : 'rgba(255,255,255,.10)'; sg.lineWidth = 1.5; sg.stroke();
+
+    if (rad.active) {
+      // Frequency pill + live dot + region label
+      rrect(sg, 26, 58, 92, 26, 7); sg.fillStyle = '#4fd1c5'; sg.fill();
+      sg.fillStyle = '#061119'; sg.font = '800 14px monospace'; sg.textAlign = 'center';
+      sg.fillText(String(rad.freq || 'FM').slice(0, 9), 72, 76);
+      sg.fillStyle = '#3ef08a'; sg.beginPath(); sg.arc(132, 71, 4, 0, Math.PI * 2); sg.fill();
+      sg.fillStyle = '#7cdbb8'; sg.font = '700 11px monospace'; sg.textAlign = 'left'; sg.fillText('LIVE', 141, 75);
+      if (rad.region) {
+        sg.fillStyle = '#8ec5e6'; sg.font = '600 11px system-ui,sans-serif'; sg.textAlign = 'right';
+        sg.fillText(String(rad.region).slice(0, 20), 316, 75);
+      }
+      // Station title (big, bright, readable from driver seat)
+      sg.save(); sg.beginPath(); sg.rect(26, 94, 290, 34); sg.clip();
+      sg.fillStyle = '#ffffff'; sg.font = '700 22px system-ui,sans-serif'; sg.textAlign = 'left';
+      sg.fillText(String(rad.station || 'FM Radio'), 26, 120);
       sg.restore();
-      sg.fillStyle = warn; sg.font = '700 18px monospace'; sg.textAlign = 'center'; sg.fillText(`${deg >= 0 ? '+' : ''}${Math.round(deg)}°`, cx, 142);
-      sg.fillStyle = '#8fa3ae'; sg.font = '600 10px monospace'; sg.fillText(lab, cx, 156);
-    };
-    inc(82, rDeg, 'ROLL / BANK');
-    inc(204, pDeg, 'PITCH / SLOPE');
-    sg.fillStyle = '#0f1c28'; sg.fillRect(268, 38, 108, 122);
-    sg.fillStyle = '#eef5f8'; sg.font = '700 26px monospace'; sg.textAlign = 'center'; sg.fillText(String(Math.round(kmh)), 322, 70);
-    sg.fillStyle = '#7f93a0'; sg.font = '600 10px monospace'; sg.fillText('KM/H', 322, 84);
-    sg.fillStyle = '#5dff8f'; sg.font = '700 14px monospace'; sg.fillText(`${String(Math.round(hdg)).padStart(3, '0')}° · ${Math.round(st.alt || 0)}m`, 322, 108);
-    sg.fillStyle = '#9fc7e0'; sg.font = '600 11px monospace'; sg.fillText(`E ${Math.round(st.E || 0)}`, 322, 130);
-    sg.fillText(`N ${Math.round(st.N || 0)}`, 322, 148);
-    // Live FM Radio & Now Playing strip at bottom of center display
-    sg.fillStyle = '#0e1b26'; sg.fillRect(0, 168, 384, 56);
-    sg.strokeStyle = 'rgba(79,209,197,.35)'; sg.lineWidth = 1.5; sg.beginPath(); sg.moveTo(0, 168.5); sg.lineTo(384, 168.5); sg.stroke();
-    if (st.radio && st.radio.active) {
-      sg.fillStyle = '#4fd1c5'; sg.fillRect(10, 176, 68, 18);
-      sg.fillStyle = '#071018'; sg.font = '700 11px monospace'; sg.textAlign = 'center'; sg.fillText(st.radio.freq || 'FM', 44, 189);
-      sg.fillStyle = '#ffd27a'; sg.font = '700 13px monospace'; sg.textAlign = 'left'; sg.fillText(String(st.radio.station || '').slice(0, 22), 86, 189);
-      sg.fillStyle = '#7f93a0'; sg.font = '600 10px monospace'; sg.textAlign = 'right'; sg.fillText('R · NEXT', 374, 189);
-      const song = st.radio.song || 'Live FM stream…';
-      sg.save(); sg.beginPath(); sg.rect(10, 196, 364, 24); sg.clip();
-      sg.fillStyle = '#f2f7fa'; sg.font = '600 13px monospace'; sg.textAlign = 'left';
-      const w = sg.measureText(song).width;
-      if (w <= 360) sg.fillText(`♫ ${song}`, 10, 214);
+      // Now playing track / subtitle with smooth marquee scroll
+      const song = rad.song || (rad.region ? `Local broadcast · ${rad.region}` : 'Live FM Stereo');
+      sg.save(); sg.beginPath(); sg.rect(26, 134, 290, 28); sg.clip();
+      sg.fillStyle = '#ffd27a'; sg.font = '600 14px system-ui,sans-serif'; sg.textAlign = 'left';
+      const sw = sg.measureText(song).width;
+      if (sw <= 272) sg.fillText(`♫ ${song}`, 26, 154);
       else {
-        const gap = 48, span = w + gap, ox = (performance.now() * 0.035) % span;
-        sg.fillText(song, 10 - ox, 214);
-        sg.fillText(song, 10 - ox + span, 214);
+        const gap = 52, span = sw + gap, ox = (now * 0.036) % span;
+        sg.fillText(song, 26 - ox, 154);
+        sg.fillText(song, 26 - ox + span, 154);
       }
       sg.restore();
+      // Subtle animated audio spectrum equalizer bars
+      const eqT = now * 0.005;
+      for (let i = 0; i < 20; i++) {
+        const bx = 26 + i * 14.5;
+        const lv = 0.22 + 0.78 * Math.abs(Math.sin(eqT * (1.2 + (i % 5) * 0.35) + i * 0.9) * Math.cos(eqT * 0.7 + i * 0.4));
+        const bh = Math.max(5, Math.round(lv * 38));
+        sg.fillStyle = i % 3 === 0 ? '#4fd1c5' : 'rgba(79,209,197,.48)';
+        sg.fillRect(bx, 224 - bh, 9, bh);
+      }
     } else {
-      sg.fillStyle = '#6f8492'; sg.font = '600 12px monospace'; sg.textAlign = 'left'; sg.fillText('♫ RADIO OFF', 12, 198);
-      sg.fillStyle = '#4fd1c5'; sg.textAlign = 'right'; sg.fillText('PRESS R TO TUNE FM', 372, 198);
+      // Standby Radio Off card
+      sg.fillStyle = 'rgba(79,209,197,.12)'; sg.beginPath(); sg.arc(171, 102, 26, 0, Math.PI * 2); sg.fill();
+      sg.fillStyle = '#4fd1c5'; sg.font = '700 26px system-ui,sans-serif'; sg.textAlign = 'center'; sg.fillText('♫', 171, 111);
+      sg.fillStyle = '#dbe8f0'; sg.font = '700 19px system-ui,sans-serif'; sg.fillText('RADIO OFF', 171, 152);
+      if (rad.region) {
+        sg.fillStyle = '#7db9d9'; sg.font = '600 12px system-ui,sans-serif';
+        sg.fillText(`Local stations · ${String(rad.region).slice(0, 26)}`, 171, 174);
+      }
+      rrect(sg, 84, 192, 174, 30, 8); sg.fillStyle = 'rgba(79,209,197,.22)'; sg.fill();
+      sg.strokeStyle = 'rgba(79,209,197,.55)'; sg.lineWidth = 1.2; sg.stroke();
+      sg.fillStyle = '#4fd1c5'; sg.font = '700 13px monospace'; sg.fillText('PRESS R TO TUNE', 171, 212);
     }
+
+    // ---- Right Card: Big Digital Clock + Compact Vehicle Status (x=340, y=46, w=158, h=196) ----
+    rrect(sg, 340, 46, 158, 196, 12);
+    sg.fillStyle = '#0d1824'; sg.fill();
+    sg.strokeStyle = 'rgba(255,255,255,.10)'; sg.lineWidth = 1.5; sg.stroke();
+
+    sg.fillStyle = '#ffffff'; sg.font = '700 38px monospace'; sg.textAlign = 'center';
+    sg.fillText(ck.hm, 419, 104);
+    sg.fillStyle = '#4fd1c5'; sg.font = '700 13px monospace';
+    sg.fillText(ck.ap, 419, 123);
+    sg.fillStyle = '#8fa7b8'; sg.font = '600 11px monospace';
+    sg.fillText(ck.date, 419, 143);
+
+    sg.strokeStyle = 'rgba(255,255,255,.09)'; sg.lineWidth = 1;
+    sg.beginPath(); sg.moveTo(354, 158); sg.lineTo(484, 158); sg.stroke();
+
+    // Compact gear + speed + slope readout
+    rrect(sg, 354, 168, 34, 32, 6); sg.fillStyle = gear === 'R' ? 'rgba(255,159,67,.22)' : 'rgba(79,209,197,.16)'; sg.fill();
+    sg.fillStyle = gear === 'R' ? '#ff9f43' : '#4fd1c5'; sg.font = '800 20px monospace'; sg.textAlign = 'center'; sg.fillText(gear, 371, 191);
+    sg.fillStyle = '#eef5f8'; sg.font = '700 22px monospace'; sg.textAlign = 'right'; sg.fillText(String(Math.round(kmh)), 448, 191);
+    sg.fillStyle = '#7f93a0'; sg.font = '600 10px monospace'; sg.textAlign = 'left'; sg.fillText('KM/H', 453, 191);
+
+    const pCol = Math.abs(pDeg) > 22 ? '#ff5a3a' : Math.abs(pDeg) > 12 ? '#ffd27a' : '#8fa7b8';
+    const rCol = Math.abs(rDeg) > 22 ? '#ff5a3a' : Math.abs(rDeg) > 12 ? '#ffd27a' : '#8fa7b8';
+    sg.font = '700 11px monospace';
+    sg.fillStyle = pCol; sg.textAlign = 'left'; sg.fillText(`SLP ${pDeg >= 0 ? '+' : ''}${pDeg}°`, 354, 224);
+    sg.fillStyle = rCol; sg.textAlign = 'right'; sg.fillText(`BNK ${rDeg >= 0 ? '+' : ''}${rDeg}°`, 484, 224);
+
+    // ---- Bottom Automotive Control Dock (y=252..288) ----
+    sg.fillStyle = '#09111a'; sg.fillRect(0, 252, 512, 36);
+    sg.strokeStyle = 'rgba(255,255,255,.08)'; sg.lineWidth = 1; sg.beginPath(); sg.moveTo(0, 252.5); sg.lineTo(512, 252.5); sg.stroke();
+    const dock = ['◀  [ PREV', 'R  RADIO', 'NEXT ]  ▶', 'B  REAR CAM'];
+    sg.font = '700 11px monospace'; sg.textAlign = 'center';
+    dock.forEach((lbl, i) => {
+      const cx = 64 + i * 128;
+      sg.fillStyle = i === 1 && rad.active ? '#4fd1c5' : '#8da3b2';
+      sg.fillText(lbl, cx, 274);
+    });
     stex.needsUpdate = true;
   }
   drawTruckGauges({}); drawTruckScreen({});

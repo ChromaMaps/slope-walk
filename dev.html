@@ -271,7 +271,18 @@
       </div>
     </div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin:3px 0"><span class="k">Volume</span><input type="range" id="radVol" min="0" max="100" step="5" value="55" style="width:104px"><span id="radVolV" style="width:32px;text-align:right">55%</span></div>
-    <label style="display:inline-flex;align-items:center;gap:5px;margin:4px 0 6px;font-size:11px" class="k"><input type="checkbox" id="radAnywhere">Keep playing outside truck</label>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;margin:4px 0 3px">
+      <span class="k" style="font-size:11px">Local dial</span>
+      <div style="display:flex;gap:4px;align-items:center">
+        <select id="radLocMode" autocomplete="off" style="padding:2px 5px;font-size:11px;border-radius:6px">
+          <option value="me" selected>My location</option>
+          <option value="site">Map site</option>
+        </select>
+        <button type="button" id="radGeo" style="padding:2px 7px;font-size:11px" title="Refresh local FM stations (uses GPS when set to My location)">↻</button>
+      </div>
+    </div>
+    <div id="radLocStat" class="k" style="font-size:10.5px;margin-bottom:4px;opacity:.8"></div>
+    <label style="display:inline-flex;align-items:center;gap:5px;margin:2px 0 6px;font-size:11px" class="k"><input type="checkbox" id="radAnywhere">Keep playing outside truck</label>
     <div style="display:flex;gap:4px">
       <input type="text" id="radQ" placeholder="Search live FM (e.g. Edmonton, Jazz)…" style="flex:1 1 auto;min-width:0;padding:4px 7px;font-size:11px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#fff">
       <button type="button" id="radFind" style="flex:0 0 auto;padding:3px 8px;font-size:11px">Find</button>
@@ -952,6 +963,7 @@ async function loadArea(E, N, R, focus, keep, customWin) {
     showLoadedOnMap();
     TOD.refresh(); WATER.refresh(); MP.onTerrain();
     if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+    if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
     return true;
   } catch (err) { console.error(err); toast('Could not load: ' + err.message, 7000); return false; }
   finally { busy(null); loading = false; }
@@ -1002,6 +1014,7 @@ async function loadFiles(files) {
     frameOn(T.center[0], T.center[1], T.radius);
     buildOverlay(); buildContours(); drawMini(); showLoadedOnMap(); TOD.refresh(); WATER.refresh(); MP.onTerrain();
     if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+    if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
   } catch (err) { console.error(err); toast('Could not load: ' + err.message, 7000); }
   finally { busy(null); loading = false; }
 }
@@ -4252,7 +4265,8 @@ const AREA = (() => {
       renderInfo(); showTerrainUI();
       frameOn(T.center[0], T.center[1], T.radius);
       buildOverlay(); buildContours(); drawMini(); showLoadedOnMap(); TOD.refresh(); WATER.refresh(); MP.onTerrain();
-    if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+      if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+      if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
       return true;
     } catch (err) { console.error(err); toast('Could not open area: ' + err.message, 7000); return false; }
     finally { busy(null); loading = false; }
@@ -8465,6 +8479,7 @@ const START = (() => {
   getT: () => T, getMode: () => mode, getVex: () => vex, getDriveKind: () => driveKind,
   getTruck: () => truck, getTruckModel: () => truckModel,
   getHeli: () => heli, getHeliModel: () => heliModel,
+  getSiteLL: () => T ? ll(T.cx, T.cy) : null,
 }));
 
 window.__slopeWalk = { DCAM, TAPE, CHG, SIM, LMAP, STREAM, PROF2D, BOX2D, HEADTRACK, MIRRORS, SLING, RADIO, tilesIn: (...a) => tilesIn(...a), SNOW, WALKS, INSTR, MAP2D, applyColour: k => applyColour(k), busy: m => busy(m), CREW, TOW, MYCREW, PINS, ME, get truckModel() { return truckModel; }, get heliModel() { return heliModel; }, get driveKind() { return driveKind; }, orbit, PHOTOS, MP, AREA, JUMP, TP, get mode() { return mode; }, get truck() { return truck; }, get heli() { return heli; }, HELI, stepHeli, TRK, stepTruck, spawnTruck, groundY: (x, z) => groundY(x, z), setMode, renderer, pick, scene, cam: camera, parseGo, contourGroup, heightAt, get mesh() { return mesh; }, get T() { return T; }, get SITES() { return SITES; }, get INDEX() { return INDEX; }, indexEntries, goSite, loadArea, loadKmz };
