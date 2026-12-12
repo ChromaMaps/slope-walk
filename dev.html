@@ -2082,7 +2082,6 @@ $('basemap').onchange = e => setBase(e.target.value);
 const covLayer = L.layerGroup().addTo(map);
 const siteLayer = L.layerGroup().addTo(map);
 const areaLayer = L.layerGroup().addTo(map);
-const hoverSq = L.polygon([], { color: '#ffffff', weight: 1.5, dashArray: '4 5', fill: false, interactive: false, opacity: 0.6 });
 let goMarker = null;
 const camMarker = L.marker([0, 0], { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14],
   html: '<svg class="camIcon" viewBox="0 0 28 28"><g id="camRot"><path d="M14 2 L22 22 L14 17 L6 22 Z" fill="#e0a43a" stroke="#1a1205" stroke-width="1.5"/></g></svg>' }) });
@@ -2189,8 +2188,7 @@ const PIN = (() => {
         if (e.target.closest('.pinGo')) { e.target.blur(); go(); }
         else if (e.target.closest('.pinChg')) { e.target.blur(); go({ stay2d: true, change: true }); }
         else if (e.target.closest('.pinX')) { e.target.blur(); hide(); }
-      });
-      el.addEventListener('change', e => { if (e.target.classList.contains('pinR')) { $('radius').value = e.target.value; $('radius').onchange(); } }); }
+      }); }
   }
   async function go(opts = {}) {
     if (!mk || loading) return;
@@ -2226,7 +2224,7 @@ const PIN = (() => {
       mk.on('dragstart', () => { dragged = performance.now(); }); mk.on('dragend', () => { dragged = performance.now(); refresh(); });
       mk.on('click', e => { L.DomEvent.stopPropagation(e); if (performance.now() - dragged > 250) defaultGo(); });
     } else mk.setLatLng(latlng);
-    map.removeLayer(hoverSq); refresh();
+    refresh();
   }
   function hide() { if (mk) { map.removeLayer(mk); mk = null; } map.removeLayer(sq); }
   map.doubleClickZoom.disable();
@@ -2247,7 +2245,7 @@ map.on('click', e => {
   }
   PIN.place(e.latlng);
 });
-$('radius').onchange = () => { map.removeLayer(hoverSq); PIN.refresh(); try { localStorage.setItem('sw.radius', $('radius').value); } catch (e) { } if (typeof MAP2D !== 'undefined') MAP2D.syncR(); };
+$('radius').onchange = () => { PIN.refresh(); try { localStorage.setItem('sw.radius', $('radius').value); } catch (e) { } if (typeof MAP2D !== 'undefined') MAP2D.syncR(); };
 try { const r0 = localStorage.getItem('sw.radius'); if (r0 && [...$('radius').options].some(o => o.value === r0)) $('radius').value = r0; } catch (e) { }
 
 // expand / collapse
@@ -6006,9 +6004,10 @@ const LAYOUT = (() => {
     if (e.target.closest('#lid3d')) { e.target.blur(); toggleBig(false); return; }
   });
   function sw() {
+    bM.classList.toggle('open', mapOpen());
+    if (!body.classList.contains('bigmap')) return;
     const k = LMAP.on ? 'lidar' : 'sat';
     for (const b of document.querySelectorAll('.mswitch button')) { b.classList.toggle('on', b.dataset.k === k); if (b.dataset.k !== 'sat') { const off = !INDEX || MP.active; b.classList.toggle('dim', off); b.title = off ? (MP.active ? 'Off in a room' : 'Open a LiDAR folder first') : 'LiDAR hillshade'; } }
-    bM.classList.toggle('open', mapOpen());
     const col = $('colour').value;
     for (const b of lidTools.querySelectorAll('.lseg button')) b.classList.toggle('on', b.dataset.c === col || (b.dataset.c === 'hill' && !['slope', 'chg'].includes(col)));
     lidTools.querySelector('#lidOpW').classList.toggle('hidden', col !== 'chg');
@@ -7717,10 +7716,16 @@ const MAP2D = (() => {
     } finally { OV.run = false; $('m2dOv').textContent = ''; }
   };
   OV.place = () => { if (!OV.g || !T) return; const [ax, ay, az] = OV.anchor; OV.g.position.set(ax - T.cx, (az - T.z0) * vex, T.cy - ay); OV.g.scale.set(1, vex, 1); };
-  // a tile's smallest overview as a little hillshade picture (+ its heights); cached, shared by the 2D map and the compare slider
-  const OVR = new Map();
+  // a tile's smallest overview as a little hillshade picture (+ its heights); LRU-capped & auto-cleared on folder switch
+  const OVR = new Map(), OVR_MAX = PHONE ? 120 : 400;
+  let ovrIdx = null;
+  function clearOVR() {
+    for (const p of OVR.values()) p.then(r => { if (r && r.cv) { r.cv.width = 0; r.cv.height = 0; } }).catch(() => {});
+    OVR.clear();
+  }
   async function ovRaster(t) {
-    if (OVR.has(t)) return OVR.get(t);
+    if (ovrIdx !== INDEX) { clearOVR(); ovrIdx = INDEX; }
+    if (OVR.has(t)) { const hit = OVR.get(t); OVR.delete(t); OVR.set(t, hit); return hit; }
     const p = (async () => {
       const tiff = await GeoTIFF.fromBlob(await t.getFile()), n = await tiff.getImageCount(), img = await tiff.getImage(n - 1), base = n > 1 ? await tiff.getImage(0) : img;
       const nd = base.getGDALNoData(), S = 96, w = t.x1 - t.x0, h = t.y1 - t.y0, sw = Math.max(8, Math.round(S * Math.min(1, w / h))), sh = Math.max(8, Math.round(S * Math.min(1, h / w)));
@@ -7738,7 +7743,13 @@ const MAP2D = (() => {
       ctx.putImageData(im, 0, 0);
       return { cv, d, sw, sh, ok };
     })();
-    OVR.set(t, p); p.catch(() => OVR.delete(t)); return p;
+    OVR.set(t, p); p.catch(() => OVR.delete(t));
+    while (OVR.size > OVR_MAX) {
+      const oldK = OVR.keys().next().value, oldP = OVR.get(oldK);
+      OVR.delete(oldK);
+      oldP.then(r => { if (r && r.cv) { r.cv.width = 0; r.cv.height = 0; } }).catch(() => {});
+    }
+    return p;
   }
   OV.tile = async t => {
     const { cv, d, sw, sh, ok } = await ovRaster(t), w = t.x1 - t.x0, h = t.y1 - t.y0;
@@ -8299,7 +8310,7 @@ const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D } = createLidar2D({
   covLayer, drawMini, heightAt, cellVal,
   loadArea: (...a) => loadArea(...a),
   applyColour, toast, PIN, PHOTOS, CHG, MAP2D,
-  getT: () => T, getINDEX: () => INDEX,
+  getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
 });
 PROF2D = _PROF2D; BOX2D = _BOX2D;
 
