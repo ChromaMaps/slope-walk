@@ -252,13 +252,13 @@
     <label>Truck radio</label>
     <select id="radSel" autocomplete="off">
       <option value="off" selected>Off</option>
-      <option value="0">92.5 FM · Boot Liquor (Country)</option>
-      <option value="1">96.3 FM · Left Coast 70s (Classic Rock)</option>
-      <option value="2">98.9 FM · Underground 80s (80s)</option>
-      <option value="3">101.7 FM · Indie Pop Rocks (Indie)</option>
-      <option value="4">103.5 FM · Groove Salad (Chill)</option>
+      <option value="0">93.7 FM · CKUA Alberta</option>
+      <option value="1">96.3 FM · Radio Paradise Rock</option>
+      <option value="2">98.9 FM · Radio Paradise Main</option>
+      <option value="3">101.7 FM · KEXP 90.3 Indie</option>
+      <option value="4">103.5 FM · Chillsynth FM (Chill)</option>
       <option value="5">105.9 FM · Nightride FM (Synthwave)</option>
-      <option value="6">107.3 FM · Vaporwaves (Lo-Fi)</option>
+      <option value="6">107.3 FM · Datawave FM (Lo-Fi)</option>
     </select>
   </div>
   <div id="radBox" class="hidden" style="margin:2px 0 6px;padding:7px 8px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:11.5px">
@@ -667,6 +667,35 @@ async function walkHandle(dir, prefix, out) {
   }
 }
 
+async function runPool(items, concurrency, fn) {
+  let next = 0;
+  const n = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (next < items.length) { const idx = next++; await fn(items[idx], idx); }
+  }));
+}
+let _tiffPool = null;
+function getTiffPool() {
+  if (_tiffPool === false) return undefined;
+  if (!_tiffPool) {
+    try {
+      _tiffPool = typeof GeoTIFF !== 'undefined' && typeof GeoTIFF.Pool === 'function'
+        ? new GeoTIFF.Pool(Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1)))
+        : false;
+    } catch (e) { _tiffPool = false; }
+  }
+  return _tiffPool || undefined;
+}
+async function readRastersFast(img, opts) {
+  const pool = getTiffPool();
+  if (pool) {
+    try { return await img.readRasters({ ...opts, pool }); }
+    catch (err) { console.warn('GeoTIFF.Pool fallback:', err); try { _tiffPool && _tiffPool.destroy && _tiffPool.destroy(); } catch (e) {} _tiffPool = false; }
+  }
+  return img.readRasters(opts);
+}
+addEventListener('pagehide', () => { try { _tiffPool && _tiffPool.destroy && _tiffPool.destroy(); } catch (e) {} });
+
 async function readHeader(e) {
   const tiff = await GeoTIFF.fromBlob(await e.getFile());
   const img = await tiff.getImage();
@@ -694,14 +723,19 @@ async function indexEntries(entries, label) {
       tiles.push({ ...t.e, x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, guessed: true });
     else unknown = unknown.concat(named.map(t => t.e));                                   // names don't match: read every header
   }
-  // Names that don't carry coordinates: read only the GeoTIFF header (fast, no pixel decode)
-  for (let i = 0; i < unknown.length; i++) {
-    if (i % 10 === 0) { busy(`Reading tile headers ${i}/${unknown.length}…`); await tick(); }
-    try {
-      const h = await readHeader(unknown[i]);
-      if (h.epsg) epsgs.add(h.epsg);
-      tiles.push({ ...unknown[i], x0: h.x0, y0: h.y0, x1: h.x1, y1: h.y1 });
-    } catch (err) { console.warn('skip', unknown[i].name, err); }
+  // Names that don't carry coordinates: read only the GeoTIFF header concurrently (fast, no pixel decode)
+  if (unknown.length) {
+    let done = 0;
+    busy(`Reading tile headers 0/${unknown.length}…`); await tick();
+    await runPool(unknown, 8, async u => {
+      try {
+        const h = await readHeader(u);
+        if (h.epsg) epsgs.add(h.epsg);
+        tiles.push({ ...u, x0: h.x0, y0: h.y0, x1: h.x1, y1: h.y1 });
+      } catch (err) { console.warn('skip', u.name, err); }
+      done++;
+      if (done % 12 === 0 || done === unknown.length) busy(`Reading tile headers ${done}/${unknown.length}…`);
+    });
   }
   if (!tiles.length) throw new Error('No GeoTIFF tiles found in that folder.');
   if (epsgs.size > 1) toast(`Folder mixes CRSs (${[...epsgs].join(', ')}). Using EPSG:${[...epsgs][0]}.`, 8000);
@@ -798,7 +832,7 @@ const TILECACHE = (() => {
       const pref = baseKey + '|';
       for (const [k, e] of map) {
         if (!k.startsWith(pref) || !e.w) continue;
-        if (e.rx <= wantCell * 1.05 && (!best || e.rx > best.rx)) best = { key: k, entry: e };
+        if (e.rx <= Math.max(wantCell * 1.05, (e.native || 0) * 1.01) && (!best || e.rx > best.rx)) best = { key: k, entry: e };
       }
       if (!best) return null;
       map.delete(best.key); map.set(best.key, best.entry); hits++;
@@ -816,6 +850,13 @@ $('tileCache').onchange = e => { TILECACHE.setBudgetMB(+e.target.value); renderI
 // Read one tile for the window [wx0,wy0,wx1,wy1] (null = whole tile); uses the built-in overview level when it's
 // coarse enough for the requested cell size (much less to decode). Cached tiles come back whole (see TILECACHE).
 async function readTileWindow(file, name, win, wantCell, path) {
+  const baseKey = `${path || name}|${file.size}|${file.lastModified}`;
+  const fastHit = TILECACHE.findTile(baseKey, wantCell);
+  if (fastHit) {
+    if (win && (fastHit.x1 <= win[0] || fastHit.x0 >= win[2] || fastHit.y1 <= win[1] || fastHit.y0 >= win[3])) return null;
+    return { name, epsg: fastHit.epsg, nd: fastHit.nd, rx: fastHit.rx, ry: fastHit.ry, native: fastHit.native || fastHit.rx,
+             w: fastHit.w, h: fastHit.h, data: fastHit.data, cached: true, x0: fastHit.x0, x1: fastHit.x1, y1: fastHit.y1, y0: fastHit.y0 };
+  }
   const tiff = await GeoTIFF.fromBlob(file);
   const base = await tiff.getImage();
   const [ox, oy] = base.getOrigin();
@@ -840,17 +881,21 @@ async function readTileWindow(file, name, win, wantCell, path) {
     if (c1 <= c0 || r1 <= r0) return null;
   }
   const meta = { name, epsg, nd, rx: res, ry: res, native: baseRes };
-  const key = `${path || name}|${file.size}|${file.lastModified}|${lvl}`;
+  const key = `${baseKey}|${lvl}`;
   const whole = (data, cached) => ({ ...meta, w: W, h: H, data, cached, x0: ox, x1: ox + W * res, y1: oy, y0: oy - H * res });
   const hit = TILECACHE.get(key);
   if (hit) return whole(hit.data, true);
   const bpp = img.getBytesPerPixel ? img.getBytesPerPixel() : 4;
-  if (TILECACHE.fits(W * H * bpp)) {
-    const [data] = await img.readRasters({ interleave: false });
-    TILECACHE.put(key, { data, bytes: data.byteLength, w: W, h: H, x0: ox, x1: ox + W * res, y1: oy, y0: oy - H * res, rx: res, ry: res, nd });
+  const fullBytes = W * H * bpp;
+  const winFrac = ((c1 - c0) * (r1 - r0)) / Math.max(1, W * H);
+  // Only decode + cache the full tile when the requested area covers >=35% of it or the tile is small (<=8 MB overview);
+  // otherwise read only the cropped window so partial tile overlaps and point probes stay fast.
+  if (TILECACHE.fits(fullBytes) && (!win || winFrac >= 0.35 || fullBytes <= 8 * 2 ** 20)) {
+    const [data] = await readRastersFast(img, { interleave: false });
+    TILECACHE.put(key, { data, bytes: data.byteLength, w: W, h: H, x0: ox, x1: ox + W * res, y1: oy, y0: oy - H * res, rx: res, ry: res, nd, epsg, native: baseRes });
     return whole(data, false);
   }
-  const [data] = await img.readRasters({ window: [c0, r0, c1, r1], interleave: false });
+  const [data] = await readRastersFast(img, { window: [c0, r0, c1, r1], interleave: false });
   return { ...meta, w: c1 - c0, h: r1 - r0, data, cached: false,
            x0: ox + c0 * res, x1: ox + c1 * res, y1: oy - r0 * res, y0: oy - r1 * res };
 }
@@ -876,13 +921,16 @@ async function loadArea(E, N, R, focus, keep, customWin) {
   try {
     const parts = [], bad = [];
     TILECACHE.resetStats();
-    for (let i = 0; i < tiles.length; i++) {
-      busy(`Loading ${tiles[i].name} (${i + 1}/${tiles.length})…`); if (i % 4 === 0) await tick();   // cache hits are fast: repaint less often
+    let done = 0;
+    busy(`Loading LiDAR (0/${tiles.length})…`); await tick();
+    await runPool(tiles, 4, async tile => {
       try {
-        const p = await readTileWindow(await tiles[i].getFile(), tiles[i].name, win, wantCell, tiles[i].path);
+        const p = await readTileWindow(await tile.getFile(), tile.name, win, wantCell, tile.path);
         if (p) parts.push(p);
-      } catch (err) { console.warn('Skipped', tiles[i].name, err); bad.push(tiles[i].name); }
-    }
+      } catch (err) { console.warn('Skipped', tile.name, err); bad.push(tile.name); }
+      done++;
+      busy(`Loading LiDAR (${done}/${tiles.length})…`);
+    });
     if (!parts.length) throw new Error(bad.length ? `Could not read ${bad.join(', ')}` : 'Tiles were found by name but do not overlap this location.');
     if (bad.length) toast(`Skipped ${bad.length} unreadable tile${bad.length > 1 ? 's' : ''}: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}`, 7000);
     const tRead = performance.now();
@@ -931,15 +979,18 @@ async function loadFiles(files) {
     const parts = [];
     let box = null;
     let hb = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const f of files) {
+    await runPool(files, 8, async f => {
       try { const h = await readHeader({ getFile: async () => f }); hb = [Math.min(hb[0], h.x0), Math.min(hb[1], h.y0), Math.max(hb[2], h.x1), Math.max(hb[3], h.y1)]; } catch (e) {}
-    }
+    });
     const wantCell = isFinite(hb[0]) ? Math.max(0.5, Math.max(hb[2] - hb[0], hb[3] - hb[1]) / MAX_GRID) : 0.5;
-    for (let i = 0; i < files.length; i++) {
-      busy(`Reading ${files[i].name} (${i + 1}/${files.length})…`); await tick();
-      const p = await readTileWindow(files[i], files[i].name, null, wantCell);
-      parts.push(p);
-    }
+    let done = 0;
+    busy(`Reading LiDAR (0/${files.length})…`); await tick();
+    await runPool(files, 4, async f => {
+      const p = await readTileWindow(f, f.name, null, wantCell);
+      if (p) parts.push(p);
+      done++;
+      busy(`Reading LiDAR (${done}/${files.length})…`);
+    });
     const fe = parts.find(p => p.epsg); if (fe) setWorkCRS(fe.epsg, true);
     box = [Math.min(...parts.map(p => p.x0)), Math.min(...parts.map(p => p.y0)), Math.max(...parts.map(p => p.x1)), Math.max(...parts.map(p => p.y1))];
     busy('Building terrain…'); await tick();
@@ -4284,6 +4335,11 @@ const MP = (() => {
     presenter(false); st.locked = false; $('mpLock').classList.remove('on'); $('mpLock').innerHTML = SVGI.lock + '<span>Lock room</span>'; $('sayPop').classList.add('hidden');
     if (st.ws) { try { st.ws.close(1000); } catch (e) {} st.ws = null; }
     for (const id of [...avatars.keys()]) dropAvatar(id);
+    for (const p of pings) {
+      pingGroup.remove(p.g); p.el.remove(); map.removeLayer(p.mk);
+      p.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    pings.length = 0;
     st.players.clear(); st.role = null; st.code = '';
     document.body.classList.remove('mp', 'mp-host', 'mp-guest');
     $('mpStart').classList.remove('hidden'); $('mpLive').classList.add('hidden'); $('mpQR').classList.add('hidden');
@@ -6197,7 +6253,7 @@ const LAYOUT = (() => {
 // amber beacons on the truck light bar and the Argo: steady by day; at night they strobe and throw a glow
 const BEACON = (() => {
   const tex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(c); t.userData.shared = true; return t; })();
   const S = new WeakMap();
   function sprites(m) {
     let a = S.get(m);
@@ -6447,6 +6503,8 @@ const MYCREW = (() => {
   cv.addEventListener('contextmenu', e => { if (onFootTP()) e.preventDefault(); });
   cv.addEventListener('pointerdown', e => { if (e.button === 2 && onFootTP()) { tpDrag = [e.clientX, e.clientY]; e.preventDefault(); } });
   addEventListener('pointerup', e => { if (e.button === 2) tpDrag = null; });
+  addEventListener('pointercancel', () => { tpDrag = null; });
+  addEventListener('blur', () => { tpDrag = null; });
   addEventListener('pointermove', e => { if (!tpDrag) return; tpYaw -= (e.clientX - tpDrag[0]) * 0.006; tpPitch = Math.max(-0.5, Math.min(1.2, tpPitch + (e.clientY - tpDrag[1]) * 0.004)); tpDrag = [e.clientX, e.clientY]; tpInput = performance.now(); kick(); });
   function pinAnim() { if (tpOn && ch) ch.dropPin(() => {}); }
   // ---- heli panel: refresh the glass cockpit ~10× a second while flying ----
@@ -6626,18 +6684,21 @@ const PINS = (() => {
   const hov = document.createElement('div'); hov.id = 'pinHover'; hov.className = 'hidden'; document.body.appendChild(hov);
   let hot = null, hotT = 0, downAt = null; const pv = new THREE.Vector3();
   function hover() {
+    if (document.body.classList.contains('bigmap')) return;
     if (performance.now() - hotT < 90) return; hotT = performance.now();
-    let best = null, bd = Infinity; const locked = plc.isLocked, cvr = renderer.domElement.getBoundingClientRect();
-    const aim = mode === 'orbit' ? (mouse ? [mouse[0], mouse[1]] : null) : (locked || mode === 'drive' || mode === 'heli') ? [cvr.width / 2, cvr.height / 2] : (mouse ? [mouse[0], mouse[1]] : null);
+    let best = null, bd = Infinity; const locked = plc.isLocked, cv = renderer.domElement, cw = cv.clientWidth, ch = cv.clientHeight;
+    if (!cw || !ch) return;
+    const aim = mode === 'orbit' ? (mouse ? [mouse[0], mouse[1]] : null) : (locked || mode === 'drive' || mode === 'heli') ? [cw / 2, ch / 2] : (mouse ? [mouse[0], mouse[1]] : null);
     if (aim && !cur && !(typeof TAPE !== 'undefined' && TAPE.on)) for (const p of list) {
       if (!p.obj.visible) continue; pv.copy(p.obj.position); pv.y += 1.1 * p.obj.scale.y;
       const dist = camera.position.distanceTo(pv); if (mode !== 'orbit' && dist > 80) continue;
       pv.project(camera); if (pv.z > 1) continue;
-      const x = (pv.x + 1) / 2 * cvr.width, y = (1 - pv.y) / 2 * cvr.height, d = Math.hypot(x - aim[0], y - aim[1]);
-      if (d < (mode === 'orbit' ? 24 : 40) && d < bd) { bd = d; best = p; best._sx = x + cvr.left; best._sy = y + cvr.top; }
+      const x = (pv.x + 1) / 2 * cw, y = (1 - pv.y) / 2 * ch, d = Math.hypot(x - aim[0], y - aim[1]);
+      if (d < (mode === 'orbit' ? 24 : 40) && d < bd) { bd = d; best = p; best._sx = x; best._sy = y; }
     }
-    hot = best; renderer.domElement.style.cursor = hot && !locked ? 'pointer' : '';     // no pop-up: the pointer shows it's clickable
+    hot = best; cv.style.cursor = hot && !locked ? 'pointer' : '';     // no pop-up: the pointer shows it's clickable
   }
+  addEventListener('pagehide', () => { for (const p of list) if (p.photo && p.photo.own) URL.revokeObjectURL(p.photo.url); });
   renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
   document.addEventListener('click', e => {
     if (!hot || cur) return;
@@ -6797,11 +6858,17 @@ const PHOTOS = (() => {
   let placedFor = null;
   let linkGen = 0, reading = false;                     // folder reads have their own number, so a placement starting meanwhile can't cancel them
   let gen = 0;                                          // each placement run has a number; an older run that wakes up late throws its work away
+  function zeroTex(tex) {
+    if (!tex) return;
+    if (tex.image && tex.image.tagName === 'CANVAS') { tex.image.width = 0; tex.image.height = 0; }
+    tex.dispose();
+  }
   function dropBubbles(L) { for (const r of L) {
-    if (r.sp) { group.remove(r.sp); r.sp.material.map.dispose(); r.sp.material.dispose(); r.sp = null; }
+    if (r.sp) { group.remove(r.sp); zeroTex(r.sp.material.map); r.sp.material.dispose(); r.sp = null; }
+    if (r.thumb) { r.thumb.width = 0; r.thumb.height = 0; r.thumb = null; }
     if (r.line) { group.remove(r.line); r.line.geometry.dispose(); r.line.material.dispose(); r.line = null; }
     if (r.pin) { group.remove(r.pin); r.pin = null; }                                     // shared material
-    if (r.lab) { group.remove(r.lab); r.lab.material.map.dispose(); r.lab.material.dispose(); r.lab = null; r.labFor = null; } } }
+    if (r.lab) { group.remove(r.lab); zeroTex(r.lab.material.map); r.lab.material.dispose(); r.lab = null; r.labFor = null; } } }
   async function place() {
     const my = ++gen, L = list;
     placedFor = T;
@@ -6817,7 +6884,7 @@ const PHOTOS = (() => {
     await pool(list.filter(r => r.in), 3, async r => {
       if (stale) return;
       const tex = await bubbleTex(r);
-      if (my !== gen || L !== list) { tex.dispose(); stale = true; return; }  // superseded by a newer link / area while the photo was decoding
+      if (my !== gen || L !== list) { zeroTex(tex); r.thumb = null; stale = true; return; }  // superseded by a newer link / area while the photo was decoding
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
       r.sp = new THREE.Sprite(mat); r.sp.renderOrder = 5; r.sp.userData.rec = r; group.add(r.sp);
       r.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 12 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xf4f8fa, transparent: true, opacity: 0.8, depthWrite: false })); r.line.frustumCulled = false; group.add(r.line);
@@ -6888,11 +6955,15 @@ const PHOTOS = (() => {
     const m = el.querySelector('.m'); if (m) m.textContent = Math.round(Math.hypot(camera.position.x - (r.E - T.cx), camera.position.z - (T.cy - r.N))) + ' m';
     el.style.left = b.x + 'px'; el.style.top = (b.y - b.r - 8) + 'px'; el.classList.remove('hidden');
   }
+  const activeRecs = [], activeSprites = [];
   function frame(dt) {
     if (placedFor !== T && list.length && !reading) { place(); return; }
     if (!T || !shown || !group.children.length) { activeT = 0; $('phTag').classList.add('hidden'); return; }
     dt = Math.min(dt, 0.05);
-    const t = performance.now() / 1000, cam = camera.position, R = list.filter(r => r.sp);
+    const t = performance.now() / 1000, cam = camera.position;
+    activeRecs.length = 0;
+    for (let i = 0; i < list.length; i++) if (list[i].sp) activeRecs.push(list[i]);
+    const R = activeRecs;
     let near = false; onScreen = 0; frus.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const r of R) {
       if (!r.base) r.base = baseY(r); if (!r.base) continue;
@@ -6940,9 +7011,9 @@ const PHOTOS = (() => {
       const ps = Math.max(0.6, size * 0.12); r.pin.scale.set(ps, ps, 1); r.pin.position.set(gx0, gY + ps * 0.35, gz0); r.pin.visible = r.aerial && d < 400;
       if (r.aerial) {
         const tag = Math.round(r.agl) + ' m up';
-        if (r.labFor !== tag) { if (r.lab) { group.remove(r.lab); r.lab.material.map.dispose(); r.lab.material.dispose(); } r.lab = textSprite(tag); r.labFor = tag; group.add(r.lab); }
+        if (r.labFor !== tag) { if (r.lab) { group.remove(r.lab); zeroTex(r.lab.material.map); r.lab.material.dispose(); } r.lab = textSprite(tag); r.labFor = tag; group.add(r.lab); }
         const lw = size * 0.7; r.lab.scale.set(lw, lw * 0.32, 1); r.lab.position.set(gx0, gY + (topY - gY) * 0.45, gz0); r.lab.material.opacity = fade; r.lab.visible = fade > 0.02;
-      } else if (r.lab) { group.remove(r.lab); r.lab.material.map.dispose(); r.lab.material.dispose(); r.lab = null; r.labFor = null; }
+      } else if (r.lab) { group.remove(r.lab); zeroTex(r.lab.material.map); r.lab.material.dispose(); r.lab = null; r.labFor = null; }
     }
     activeT = near ? t + 2 : activeT;
     // walk / fly: aim at a bubble with the crosshair when pointer-locked or using a gamepad
@@ -6953,26 +7024,28 @@ const PHOTOS = (() => {
   const rc = new THREE.Raycaster(), v2 = new THREE.Vector2(), projV = new THREE.Vector3();
   function hit(e) {
     if (!group.visible || !group.children.length) return null;
-    const rect = renderer.domElement.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const mx = e ? e.clientX - rect.left : rect.width * 0.5, my = e ? e.clientY - rect.top : rect.height * 0.5;
-    v2.set(mx / rect.width * 2 - 1, -(my / rect.height) * 2 + 1);
+    const cv = renderer.domElement, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return null;
+    const mx = e ? (e.target === cv ? e.offsetX : e.clientX) : w * 0.5, my = e ? (e.target === cv ? e.offsetY : e.clientY) : h * 0.5;
+    v2.set(mx / w * 2 - 1, -(my / h) * 2 + 1);
     const wide = mode === 'orbit' || mode === 'fly';
     const span = T ? Math.hypot(T.x1 - T.x0, T.y1 - T.y0) : 2000;
     const maxDist = wide ? Math.max(4000, span * 3) : 1200;
-    const active = list.filter(r => r.sp);
+    activeRecs.length = 0; activeSprites.length = 0;
+    for (let i = 0; i < list.length; i++) { const r = list[i]; if (r.sp) { activeRecs.push(r); activeSprites.push(r.sp); } }
     rc.setFromCamera(v2, camera); rc.camera = camera;
-    const hs = rc.intersectObjects(active.map(r => r.sp), false);
+    const hs = rc.intersectObjects(activeSprites, false);
     if (hs.length && hs[0].distance < maxDist) return hs[0].object.userData.rec;
     // screen-space tolerance so zoomed-out bubbles remain easy to hover/click in Orbit and Fly
-    const tanHalf = Math.tan(THREE.MathUtils.degToRad((camera.fov || 55) * 0.5)), halfH = rect.height * 0.5, minR = wide ? 18 : 12;
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad((camera.fov || 55) * 0.5)), halfH = h * 0.5, minR = wide ? 18 : 12;
     let best = null, bestD = Infinity;
-    for (const r of active) {
+    for (let i = 0; i < activeRecs.length; i++) {
+      const r = activeRecs[i];
       const d = camera.position.distanceTo(r.sp.position);
       if (d > maxDist || d < 0.01) continue;
       projV.copy(r.sp.position).project(camera);
       if (projV.z < -1 || projV.z > 1) continue;
-      const sx = (projV.x + 1) * 0.5 * rect.width, sy = (1 - projV.y) * 0.5 * rect.height;
+      const sx = (projV.x + 1) * 0.5 * w, sy = (1 - projV.y) * 0.5 * h;
       const radPx = (r.sp.scale.x * 0.5 * halfH) / (d * tanHalf), hitR = Math.max(radPx * 1.15, minR);
       if (Math.hypot(sx - mx, sy - my) <= hitR && d < bestD) { best = r; bestD = d; }
     }
@@ -6994,14 +7067,19 @@ const PHOTOS = (() => {
   // ---------- viewer ----------
   const ins = () => list.map((r, i) => r.in ? i : -1).filter(i => i >= 0);
   // where a bubble is on screen right now (centre + radius in px), or null if it's behind you / not placed
+  const bsV = new THREE.Vector3(), bsE = new THREE.Vector3(), bsR = new THREE.Vector3();
   function bubbleOnScreen(r) {
     if (!r || !r.sp || !group.visible) return null;
-    const c = renderer.domElement.getBoundingClientRect(), v = r.sp.position.clone().project(camera);
-    if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) return null;
-    const e = r.sp.position.clone().add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(r.sp.scale.x * 0.5)).project(camera);
-    const x = c.left + (v.x + 1) / 2 * c.width, y = c.top + (1 - v.y) / 2 * c.height;
-    return { x, y, r: Math.max(8, Math.abs((e.x - v.x) / 2 * c.width)) };
+    const cv = renderer.domElement, cw = cv.clientWidth, ch = cv.clientHeight;
+    if (!cw || !ch) return null;
+    bsV.copy(r.sp.position).project(camera);
+    if (bsV.z > 1 || Math.abs(bsV.x) > 1.2 || Math.abs(bsV.y) > 1.2) return null;
+    bsR.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(r.sp.scale.x * 0.5);
+    bsE.copy(r.sp.position).add(bsR).project(camera);
+    const x = (bsV.x + 1) / 2 * cw, y = (1 - bsV.y) / 2 * ch;
+    return { x, y, r: Math.max(8, Math.abs((bsE.x - bsV.x) / 2 * cw)) };
   }
+  addEventListener('pagehide', () => { if (url) { URL.revokeObjectURL(url); url = null; } });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function ring(b) {                                    // soap-film ring that pops outward from the bubble
     if (!b || reduce) return; const el = $('phRing');
@@ -8079,6 +8157,9 @@ const SIM = (() => {
   renderer.domElement.addEventListener('pointerdown', e => { if (!S.on) return; drag = [e.clientX, e.clientY]; e.stopImmediatePropagation(); }, true);
   addEventListener('pointermove', e => { if (!S.on || !drag) return; camYaw -= (e.clientX - drag[0]) * .006; camPitch = Math.max(.08, Math.min(1.35, camPitch + (e.clientY - drag[1]) * .005)); drag = [e.clientX, e.clientY]; kick(); });
   addEventListener('pointerup', () => { drag = null; });
+  addEventListener('pointercancel', () => { drag = null; });
+  addEventListener('blur', () => { drag = null; });
+  addEventListener('pagehide', () => { try { if (ac) { ac.close(); ac = null; osc = null; gain = null; } } catch (e) {} });
   renderer.domElement.addEventListener('wheel', e => { if (!S.on) return; e.preventDefault(); e.stopImmediatePropagation(); camDist = Math.max(1.1, Math.min(9, camDist * (e.deltaY > 0 ? 1.1 : .9))); kick(); }, { capture: true, passive: false });
   const A = new THREE.Vector3(), B = new THREE.Vector3(), HW = new THREE.Vector3();
   // a cable hanging between two points: a soft dip in the middle (tube rebuilt each frame, a few hundred vertices)

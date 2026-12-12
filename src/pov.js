@@ -589,13 +589,13 @@ export function createPOV(ctx) {
   // ---- RADIO: Live HTTPS FM/internet radio + Radio Browser search + local MP3s ----
   const RADIO = (() => {
     const PRESETS = [
-      { freq: '92.5 FM', name: 'Boot Liquor', url: 'https://ice1.somafm.com/bootliquor-128-mp3', soma: 'bootliquor' },
-      { freq: '96.3 FM', name: 'Left Coast 70s', url: 'https://ice1.somafm.com/seventies-128-mp3', soma: 'seventies' },
-      { freq: '98.9 FM', name: 'Underground 80s', url: 'https://ice1.somafm.com/u80s-128-mp3', soma: 'u80s' },
-      { freq: '101.7 FM', name: 'Indie Pop Rocks', url: 'https://ice1.somafm.com/indiepop-128-mp3', soma: 'indiepop' },
-      { freq: '103.5 FM', name: 'Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3', soma: 'groovesalad' },
-      { freq: '105.9 FM', name: 'Nightride FM', url: 'https://stream.nightride.fm/nightride.mp3', nightride: true },
-      { freq: '107.3 FM', name: 'Vaporwaves', url: 'https://ice1.somafm.com/vaporwaves-128-mp3', soma: 'vaporwaves' },
+      { freq: '93.7 FM', name: 'CKUA Alberta', url: 'https://ais-sa1.streamon.fm/7000_48k.aac' },
+      { freq: '96.3 FM', name: 'Radio Paradise Rock', url: 'https://stream.radioparadise.com/rock-128' },
+      { freq: '98.9 FM', name: 'Radio Paradise Main', url: 'https://stream.radioparadise.com/mp3-128' },
+      { freq: '101.7 FM', name: 'KEXP 90.3 Indie', url: 'https://kexp-mp3-128.streamguys1.com/kexp128.mp3', kexp: true },
+      { freq: '103.5 FM', name: 'Chillsynth FM', url: 'https://stream.nightride.fm/chillsynth.mp3', nightride: 'chillsynth.mp3' },
+      { freq: '105.9 FM', name: 'Nightride FM', url: 'https://stream.nightride.fm/nightride.mp3', nightride: 'nightride.mp3' },
+      { freq: '107.3 FM', name: 'Datawave FM', url: 'https://stream.nightride.fm/datawave.mp3', nightride: 'datawave.mp3' },
     ];
     let cfg = { vol: 55, anywhere: false, lastIdx: 0 };
     try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('sw.rad') || '{}')); } catch (e) {}
@@ -615,16 +615,17 @@ export function createPOV(ctx) {
     async function fetchMeta(p, gen) {
       try {
         let song = '';
-        if (p.soma) {
-          const r = await fetch(`https://somafm.com/songs/${p.soma}.json`, { cache: 'no-store' });
+        if (p.kexp) {
+          const r = await fetch('https://api.kexp.org/v2/plays/?limit=3', { cache: 'no-store' });
           const j = await r.json();
-          const s = j && j.songs && j.songs[0];
-          if (s && (s.artist || s.title)) song = [s.artist, s.title].filter(Boolean).join(' — ');
+          const tr = (j && Array.isArray(j.results) ? j.results : []).find(x => x.play_type === 'trackplay' && (x.artist || x.song));
+          if (tr) song = [tr.artist, tr.song].filter(Boolean).join(' — ');
         } else if (p.nightride) {
           const r = await fetch('https://stream.nightride.fm/status-json.xsl', { cache: 'no-store' });
           const j = await r.json();
           const srcs = [].concat((j && j.icestats && j.icestats.source) || []);
-          const nr = srcs.find(s => String(s.listenurl || '').includes('nightride.mp3'));
+          const key = typeof p.nightride === 'string' ? p.nightride : 'nightride.mp3';
+          const nr = srcs.find(s => String(s.listenurl || '').includes(key));
           if (nr && nr.title) song = String(nr.title);
         }
         if (gen !== metaGen || !active) return;
@@ -693,7 +694,7 @@ export function createPOV(ctx) {
       playStatic();
       stateTxt = `Buffering · ${freq} ${name}`;
       updateUI();
-      if (presetObj && (presetObj.soma || presetObj.nightride)) {
+      if (presetObj && (presetObj.kexp || presetObj.nightride)) {
         const gen = metaGen;
         fetchMeta(presetObj, gen);
         metaTimer = setInterval(() => { if (!document.hidden && targetGain() > 0) fetchMeta(presetObj, gen); }, 20000);

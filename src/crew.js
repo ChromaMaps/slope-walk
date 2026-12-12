@@ -251,7 +251,7 @@ function disposeObj(root) {
     for (const m of mats) {
       if (!m || SHARED.has(m) || seen.has(m)) continue;
       seen.add(m);
-      if (m.map && m.map.isCanvasTexture && !SHARED.has(m.map) && !seen.has(m.map)) {
+      if (m.map && m.map.isCanvasTexture && !SHARED.has(m.map) && !m.map.userData?.shared && !seen.has(m.map)) {
         seen.add(m.map);
         if (m.map.image && m.map.image.tagName === 'CANVAS') { m.map.image.width = 0; m.map.image.height = 0; }
         m.map.dispose();
