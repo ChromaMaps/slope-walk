@@ -27,7 +27,10 @@ function cachePut(k, e) {
 }
 
 async function readWorkerTile(spec, win, wantCell) {
-  if (spec.cached && spec.data) return spec;
+  if (spec.cached && spec.data) {
+    cachePut(spec.cacheKey, { data: spec.data, w: spec.w, h: spec.h, x0: spec.x0, x1: spec.x1, y0: spec.y0, y1: spec.y1, rx: spec.rx, ry: spec.ry, nd: spec.nd, bytes: spec.data.byteLength });
+    return spec;
+  }
   const hit = cacheGet(spec.cacheKey);
   if (hit) return { ...hit, fromCache: true };
   if (!geoReady) throw new Error('GeoTIFF worker unavailable: ' + (geoErr || 'offline'));

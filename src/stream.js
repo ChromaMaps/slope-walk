@@ -25,11 +25,12 @@ export function createStream(ctx) {
   const sel = $('streamMode'), note = $('streamNote');
   if (sel) sel.value = enabled ? '1' : '0';
 
-  const chunks = new Map();
+  const chunks = new Map(), workerKeys = new Set();
+  const workerMB = mb => (mb > 0 ? Math.max(64, Math.round(mb * 0.5)) : 0);
   let worker = null, epoch = 0, jobSeq = 0, inflight = null, rev = 0, covTimer = 0;
   let S = 250, cell = 0.5, step = 2, coarseStep = 4, gridR = PHONE ? 1 : 2;
-  let anchorT = null, gZmin = 0, gZmax = 100, readyCount = 0, fading = false;
-  let lastE = NaN, lastN = NaN, velE = 0, velN = 0, lastScan = 0, nudgeAt = -1e9;
+  let gZmin = 0, gZmax = 100, readyCount = 0, fading = false;
+  let lastE = NaN, lastN = NaN, velE = 0, velN = 0, lastScan = 0, lastIx = NaN, lastIy = NaN, nudgeAt = -1e9;
   let wasLocked = false, recentring = false;
 
   const lockReason = () => {
@@ -51,10 +52,22 @@ export function createStream(ctx) {
 
   function ensureWorker() {
     if (worker) return worker;
+    workerKeys.clear();
     worker = new Worker(new URL('./stream-worker.js', import.meta.url));
-    worker.postMessage({ op: 'budget', mb: Math.round(TILECACHE.budget / 2 ** 20) });
+    worker.postMessage({ op: 'budget', mb: workerMB(Math.round(TILECACHE.budget / 2 ** 20)) });
     worker.onmessage = e => onWorkerMsg(e.data);
-    worker.onerror = err => { console.warn('stream worker error', err); inflight = null; pump(); };
+    worker.onerror = err => {
+      console.warn('stream worker error', err);
+      const job = inflight; inflight = null;
+      if (job) {
+        const ch = chunks.get(job.key);
+        if (ch && ch.epoch === epoch) {
+          if (ch.state === 'loading') ch.state = 'empty';
+          else ch.lodPending = false;
+        }
+      }
+      pump();
+    };
     return worker;
   }
 
@@ -107,15 +120,18 @@ export function createStream(ctx) {
     if (ch.tex) ch.tex.dispose();
     if (ch.imgTex) ch.imgTex.dispose();
     if (ch.state === 'ready') readyCount = Math.max(0, readyCount - 1);
+    ch.H = ch.GX = ch.GY = ch.C = ch.rgba = ch.mesh = ch.tex = ch.imgTex = ch.imgMeta = null;
   }
 
   function clearChunks(keepMeshVisible = true) {
     epoch++;
     inflight = null;
+    clearTimeout(covTimer);
     for (const ch of chunks.values()) disposeChunk(ch);
     chunks.clear();
     readyCount = 0;
     fading = false;
+    lastIx = NaN; lastIy = NaN;
     group.visible = false;
     const mesh = getMesh();
     if (keepMeshVisible && mesh) mesh.visible = true;
@@ -126,7 +142,9 @@ export function createStream(ctx) {
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) {
       const [la, lo] = ll(E0 + i * dx, N1 - j * dy); lat.push(mercPx(la, lo, img.z));
     }
-    const W = img.canvas.width, H = img.canvas.height, uv = new Float32Array(ch.vx * ch.vy * 2);
+    const W = img.canvas.width, H = img.canvas.height;
+    const baseV = ch.vx * ch.vy, perim = ch.lod > 0 ? (2 * ch.vx + 2 * ch.vy) : 0;
+    const uv = new Float32Array((baseV + perim) * 2);
     for (let jj = 0; jj < ch.vy; jj++) {
       const v = Math.min(ch.N, jj * ch.step), Np = N1 - v * ch.cell;
       for (let ii = 0; ii < ch.vx; ii++) {
@@ -139,6 +157,14 @@ export function createStream(ctx) {
         const py = (a[1] * (1 - fi) + b[1] * fi) * (1 - fj) + (d[1] * (1 - fi) + cc[1] * fi) * fj;
         uv[k * 2] = (px - img.ox) / W; uv[k * 2 + 1] = (py - img.oy) / H;
       }
+    }
+    if (perim > 0) {
+      let sv = baseV;
+      const copyEdge = indices => { for (let t = 0; t < indices.length; t++) { const src = indices[t], dst = sv++; uv[dst * 2] = uv[src * 2]; uv[dst * 2 + 1] = uv[src * 2 + 1]; } };
+      const top = [], bot = [], lft = [], rgt = [];
+      for (let i = 0; i < ch.vx; i++) { top.push(i); bot.push((ch.vy - 1) * ch.vx + i); }
+      for (let j = 0; j < ch.vy; j++) { lft.push(j * ch.vx); rgt.push(j * ch.vx + (ch.vx - 1)); }
+      copyEdge(top); copyEdge(bot); copyEdge(lft); copyEdge(rgt);
     }
     return uv;
   }
@@ -326,8 +352,11 @@ export function createStream(ctx) {
         if (jobEpoch !== epoch || !streaming()) { if (inflight && inflight.id === jobId) inflight = null; return; }
         const baseKey = `${e.path || e.name}|${file.size}|${file.lastModified}`;
         const hit = TILECACHE.findTile(baseKey, cell);
-        if (hit) tileSpecs.push({ cached: true, cacheKey: baseKey, w: hit.w, h: hit.h, x0: hit.x0, x1: hit.x1, y0: hit.y0, y1: hit.y1, rx: hit.rx, ry: hit.ry, nd: hit.nd, data: hit.data });
-        else tileSpecs.push({ cached: false, cacheKey: baseKey + '|0', baseKey, name: e.name, file });
+        if (hit) {
+          const wKey = baseKey + '|c' + hit.rx;
+          if (workerKeys.has(wKey)) tileSpecs.push({ cached: false, cacheKey: wKey, baseKey, name: e.name, file });
+          else { workerKeys.add(wKey); tileSpecs.push({ cached: true, cacheKey: wKey, baseKey, w: hit.w, h: hit.h, x0: hit.x0, x1: hit.x1, y0: hit.y0, y1: hit.y1, rx: hit.rx, ry: hit.ry, nd: hit.nd, data: hit.data }); }
+        } else tileSpecs.push({ cached: false, cacheKey: baseKey + '|0', baseKey, name: e.name, file });
       }
       const T = getT();
       const w = ensureWorker();
@@ -353,25 +382,28 @@ export function createStream(ctx) {
     const keepR = gridR + 1;
     let changed = false;
 
-    for (const [k, ch] of chunks) {
-      if (Math.max(Math.abs(ch.ix - curIx), Math.abs(ch.iy - curIy)) > keepR) {
-        disposeChunk(ch); chunks.delete(k); rev++; changed = true;
-      }
-    }
-    for (let dy = -gridR; dy <= gridR; dy++) {
-      for (let dx = -gridR; dx <= gridR; dx++) {
-        const ix = curIx + dx, iy = curIy + dy, k = `${ix},${iy}`;
-        const existing = chunks.get(k);
-        if (existing) {
-          if (existing.state === 'ready' && existing.lod > 0 && Math.max(Math.abs(dx), Math.abs(dy)) <= 1 && !existing.lodPending) {
-            existing.lodPending = true; changed = true;
-          }
-          continue;
+    if (force || curIx !== lastIx || curIy !== lastIy) {
+      lastIx = curIx; lastIy = curIy;
+      for (const [k, ch] of chunks) {
+        if (Math.max(Math.abs(ch.ix - curIx), Math.abs(ch.iy - curIy)) > keepR) {
+          disposeChunk(ch); chunks.delete(k); rev++; changed = true;
         }
-        const x0 = ix * S, y0 = iy * S;
-        const hasCov = tilesIn(x0, y0, x0 + S, y0 + S).length > 0;
-        chunks.set(k, { ix, iy, key: k, epoch, state: hasCov ? 'queued' : 'empty', lod: Math.max(Math.abs(dx), Math.abs(dy)) <= 1 ? 0 : 1 });
-        if (hasCov) { rev++; changed = true; }
+      }
+      for (let dy = -gridR; dy <= gridR; dy++) {
+        for (let dx = -gridR; dx <= gridR; dx++) {
+          const ix = curIx + dx, iy = curIy + dy, k = `${ix},${iy}`;
+          const existing = chunks.get(k);
+          if (existing) {
+            if (existing.state === 'ready' && existing.lod > 0 && Math.max(Math.abs(dx), Math.abs(dy)) <= 1 && !existing.lodPending) {
+              existing.lodPending = true; changed = true;
+            }
+            continue;
+          }
+          const x0 = ix * S, y0 = iy * S;
+          const hasCov = tilesIn(x0, y0, x0 + S, y0 + S).length > 0;
+          chunks.set(k, { ix, iy, key: k, epoch, state: hasCov ? 'queued' : 'empty', lod: Math.max(Math.abs(dx), Math.abs(dy)) <= 1 ? 0 : 1 });
+          if (hasCov) { rev++; changed = true; }
+        }
       }
     }
     const mesh = getMesh();
@@ -456,6 +488,8 @@ export function createStream(ctx) {
         wasLocked = true;
         const hadChunks = readyCount > 0;
         clearChunks(true);
+        workerKeys.clear();
+        if (worker) worker.postMessage({ op: 'clear' });
         if (announce) toast(`Streaming paused for ${r} (fixed area)`, 2400);
         if (hadChunks) ensureFixedAreaCentered();
       }
@@ -478,7 +512,6 @@ export function createStream(ctx) {
     clearChunks(true);
     if (!streaming()) return;
     const T = getT();
-    anchorT = T;
     gZmin = T.zmin; gZmax = T.zmax;
     pickCellAndStep();
     lastE = NaN; lastN = NaN; velE = 0; velN = 0; lastScan = 0;
@@ -489,6 +522,7 @@ export function createStream(ctx) {
   }
 
   function killWorker() {
+    workerKeys.clear();
     if (worker) { worker.terminate(); worker = null; }
   }
   function setEnabled(v) {
@@ -570,8 +604,8 @@ export function createStream(ctx) {
     onDetail() { if (streaming()) onTerrainLoaded(); },
     onVex() { group.scale.y = getVex(); },
     onMPChange() { syncLock(false); },
-    syncCacheBudget(mb) { if (worker) worker.postMessage({ op: 'budget', mb }); },
-    clearCache() { clearChunks(true); if (worker) worker.postMessage({ op: 'clear' }); },
+    syncCacheBudget(mb) { if (worker) worker.postMessage({ op: 'budget', mb: workerMB(mb) }); },
+    clearCache() { clearChunks(true); workerKeys.clear(); if (worker) worker.postMessage({ op: 'clear' }); },
     nudge(E, N) {
       scanGrid(true);
       const t = performance.now();

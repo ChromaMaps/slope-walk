@@ -950,6 +950,7 @@ async function loadFiles(files) {
     renderInfo(); showTerrainUI();
     frameOn(T.center[0], T.center[1], T.radius);
     buildOverlay(); buildContours(); drawMini(); showLoadedOnMap(); TOD.refresh(); WATER.refresh(); MP.onTerrain();
+    if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
   } catch (err) { console.error(err); toast('Could not load: ' + err.message, 7000); }
   finally { busy(null); loading = false; }
 }
@@ -4194,6 +4195,7 @@ const AREA = (() => {
       renderInfo(); showTerrainUI();
       frameOn(T.center[0], T.center[1], T.radius);
       buildOverlay(); buildContours(); drawMini(); showLoadedOnMap(); TOD.refresh(); WATER.refresh(); MP.onTerrain();
+    if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
       return true;
     } catch (err) { console.error(err); toast('Could not open area: ' + err.message, 7000); return false; }
     finally { busy(null); loading = false; }
