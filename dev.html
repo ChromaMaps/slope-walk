@@ -2203,10 +2203,13 @@ function drawMini() {
   drawSitesOnMap();
   areaLayer.clearLayers();
   if (T) {
-    const lid = document.body.classList.contains('lidarMap');
+    const lid = document.body.classList.contains('lidarMap'), isChg = $('colour').value === 'chg';
     areaLayer.addLayer(L.polygon([ll(T.x0, T.y0), ll(T.x1, T.y0), ll(T.x1, T.y1), ll(T.x0, T.y1)],
-      lid ? { color: '#9fb4be', weight: 1, opacity: 0.32, dashArray: '3 5', fill: false, interactive: false }
-          : { color: '#ffffff', weight: 1.5, opacity: 0.8, dashArray: '2 4', fill: false, interactive: false }));
+      lid
+        ? (isChg
+            ? { color: '#ff9f6b', weight: 1.2, opacity: 0.48, dashArray: '4 5', fill: false, interactive: false }
+            : { color: '#9fb4be', weight: 1, opacity: 0.2, dashArray: '2 6', fill: false, interactive: false })
+        : { color: '#ffffff', weight: 1.4, opacity: 0.65, dashArray: '3 5', fill: false, interactive: false }));
     if (!map.hasLayer(camMarker)) camMarker.addTo(map);
   }
 }
@@ -2225,52 +2228,90 @@ function showLoadedOnMap() {
 }
 
 // (no square follows the pointer: click drops the pin and its square; double-click or Load around view loads)
-// pick a spot: click drops the white pin with the square it will load (drag the pin to adjust); Load on the pin (or
-// click the pin, or double-click the map) loads it, with the size next to it. Dragging the map still pans.
+// Option A clean 2D selection: clicking drops a minimal target dot + slim bottom-center action pill (no white box over the raster).
+// Footprint outline appears softly only while dragging the dot, hovering action buttons, or changing area size.
 const PIN = (() => {
-  const icon = L.divIcon({ className: 'swPin', iconSize: [30, 40], iconAnchor: [15, 38], tooltipAnchor: [0, -36],
-    html: '<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39s13-12.6 13-23A13 13 0 0 0 2 16c0 10.4 13 23 13 23z" fill="#fff" stroke="#1d2a31" stroke-width="1.2"/><circle cx="15" cy="15.5" r="4.6" fill="#1d2a31"/></svg>' });
-  const sq = L.polygon([], { color: '#ffffff', weight: 2, fill: true, fillColor: '#ffffff', fillOpacity: 0.08, interactive: false });
-  let mk = null, here = false, dragged = 0;
+  const mkIcon = chg => L.divIcon({ className: chg ? 'swDot chg' : 'swDot', iconSize: [16, 16], iconAnchor: [8, 8], html: '<i></i>' });
+  const sq = L.polygon([], { color: '#4fd1c5', weight: 1.5, dashArray: '5 5', fill: true, fillColor: '#4fd1c5', fillOpacity: 0.04, interactive: false });
+  const bar = document.createElement('div');
+  bar.id = 'mapAct'; bar.className = 'hidden';
+  document.body.appendChild(bar);
+  let mk = null, dragging = false, hovering = false, dragged = 0, szTimer = 0, boxHooks = null;
   const covered = (E, N) => { const R = +$('radius').value; return tilesIn(E - R, N - R, E + R, N + R).length > 0; };
   const pos = () => { const { lat, lng } = mk.getLatLng(); return utm(lat, lng); };
-  function refresh() {
-    if (!mk) return; const [E, N] = pos(), R = +$('radius').value, ok = covered(E, N);
-    const lid = document.body.classList.contains('lidarMap'), isChg = $('colour').value === 'chg';
-    if (lid && here) { hide(); return; }   // keep 2D LiDAR & Change Detection unobstructed once loaded (no white box over the raster)
-    sq.setLatLngs(sqLatLngs(E, N, R)).setStyle(lid
-      ? { color: ok ? (isChg ? '#ff9f6b' : '#4fd1c5') : '#ff8a7a', weight: 1.5, dashArray: '5 5', fillOpacity: ok ? 0.03 : 0.06 }
-      : { color: ok ? '#ffffff' : '#ff8a7a', weight: 2, dashArray: ok ? null : '4 5', fillOpacity: 0.08 });
+
+  function syncFootprint() {
+    if (!mk) { if (map.hasLayer(sq)) map.removeLayer(sq); return; }
+    const want = dragging || hovering || !!szTimer;
+    if (!want) { if (map.hasLayer(sq)) map.removeLayer(sq); return; }
+    const [E, N] = pos(), R = +$('radius').value, ok = covered(E, N);
+    const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
+    const col = !ok ? '#ff8a7a' : isChg ? '#ff9f6b' : '#4fd1c5';
+    sq.setLatLngs(sqLatLngs(E, N, R)).setStyle({ color: col, fillColor: col, weight: 1.5, dashArray: '5 5', fillOpacity: ok ? 0.045 : 0.08 });
     if (!map.hasLayer(sq)) sq.addTo(map);
-    if (lid && ok) {
-      const xBtn = '<button type="button" class="pinX" title="Dismiss preview">✕</button>';
-      mk.setTooltipContent(isChg
-        ? `<button type="button" class="pinChg" title="Load &amp; run Change Detection here in 2D">Compare 2D</button><button type="button" class="pinGo" style="margin-left:4px;margin-right:0">3D</button>${xBtn}`
-        : `<button type="button" class="pinGo">Load 3D</button><button type="button" class="pinChg" title="Load &amp; view Change Detection directly in 2D LiDAR">Change 2D</button>${xBtn}`);
-      mk.openTooltip();
-    } else {
-      mk.setTooltipContent(here ? 'Loaded area' : 'No LiDAR here');
-      if (ok && !here) mk.closeTooltip(); else mk.openTooltip();   // a plain white pin: click it to load
+  }
+  function szOptions() {
+    return [...$('radius').options].map(o => `<option value="${o.value}"${o.value === $('radius').value ? ' selected' : ''}>${esc(o.textContent)}</option>`).join('');
+  }
+  function renderBar() {
+    if (boxHooks) {
+      const hasCmp = typeof CHG !== 'undefined' && CHG.files && CHG.files.length > 0;
+      bar.innerHTML = `<span class="maMeta">${esc(boxHooks.label)}</span>` +
+        `<button type="button" class="maPri" data-a="3d">Open in 3D</button>` +
+        (hasCmp ? `<button type="button" class="maSec" data-a="chg" title="Load &amp; run Change Detection in 2D">Change 2D</button>` : '') +
+        `<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
+      bar.classList.remove('hidden');
+      return;
     }
-    const el = mk.getTooltip()?.getElement(); if (el && !el._wired) { el._wired = true; L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
-      el.addEventListener('click', e => {
-        if (e.target.closest('.pinGo')) { e.target.blur(); go(); }
-        else if (e.target.closest('.pinChg')) { e.target.blur(); go({ stay2d: true, change: true }); }
-        else if (e.target.closest('.pinX')) { e.target.blur(); hide(); }
-      }); }
+    if (!mk) { bar.classList.add('hidden'); return; }
+    const lid = document.body.classList.contains('lidarMap'), isChg = lid && $('colour').value === 'chg';
+    const hasCmp = typeof CHG !== 'undefined' && CHG.files && CHG.files.length > 0;
+    const sz = `<select class="maSz" title="Area size">${szOptions()}</select>`;
+    bar.innerHTML = isChg
+      ? `<button type="button" class="maPri chg" data-a="chg">Run Change here</button>${sz}<button type="button" class="maSec" data-a="3d">Open 3D</button><button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`
+      : `<button type="button" class="maPri" data-a="3d">Open in 3D</button>${sz}${lid && hasCmp ? `<button type="button" class="maSec" data-a="chg" title="Load &amp; view Change Detection directly in 2D">Change 2D</button>` : ''}<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
+    bar.classList.remove('hidden');
+  }
+  bar.addEventListener('pointerdown', e => e.stopPropagation());
+  bar.addEventListener('mouseenter', () => { hovering = true; syncFootprint(); });
+  bar.addEventListener('mouseleave', () => { hovering = false; syncFootprint(); });
+  bar.addEventListener('change', e => {
+    const sel = e.target.closest('.maSz'); if (!sel) return;
+    $('radius').value = sel.value;
+    try { localStorage.setItem('sw.radius', sel.value); } catch (err) {}
+    if (typeof MAP2D !== 'undefined') MAP2D.syncR();
+    clearTimeout(szTimer); szTimer = setTimeout(() => { szTimer = 0; syncFootprint(); }, 1100);
+    syncFootprint();
+  });
+  bar.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    b.blur();
+    const a = b.dataset.a;
+    if (boxHooks) {
+      const h = boxHooks;
+      if (a === '3d') h.on3D();
+      else if (a === 'chg') h.onChg();
+      else if (a === 'x') h.onClear();
+      return;
+    }
+    if (a === '3d') go();
+    else if (a === 'chg') go({ stay2d: true, change: true });
+    else if (a === 'x') hide();
+  });
+
+  function refresh() {
+    if (boxHooks) { renderBar(); return; }
+    if (!mk) return;
+    const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
+    mk.setIcon(mkIcon(isChg));
+    renderBar();
+    syncFootprint();
   }
   async function go(opts = {}) {
     if (!mk || loading) return;
     const stay2d = !!opts.stay2d, change = !!opts.change;
-    if (here && !change) return;
     const [E, N] = pos(); if (!covered(E, N)) return toast('No LiDAR here', 1200);
-    if (here && change) {
-      $('colour').value = 'chg';
-      if (!CHG.files.length) { toast('Choose a comparison LiDAR folder for Change Detection', 3200); CHG.pick('dir'); return; }
-      await applyColour('chg');
-      if (typeof LMAP !== 'undefined' && LMAP.on) { LMAP.refresh(); hide(); }
-      return;
-    }
     const wasChg = $('colour').value === 'chg';
     hide(); if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
     if (!stay2d && document.body.classList.contains('bigmap')) toggleBig(false);
@@ -2281,24 +2322,49 @@ const PIN = (() => {
       if (!CHG.files.length) { toast('Choose a comparison LiDAR folder for Change Detection', 3200); CHG.pick('dir'); }
       else if (!wasChg) await applyColour('chg');
     }
-    if (stay2d && typeof LMAP !== 'undefined' && LMAP.on) { LMAP.refresh(); hide(); }
+    if (stay2d && typeof LMAP !== 'undefined' && LMAP.on) { LMAP.refresh(); drawMini(); hide(); }
   }
   const defaultGo = () => (document.body.classList.contains('lidarMap') && $('colour').value === 'chg') ? go({ stay2d: true, change: true }) : go();
   function place(latlng, isHere) {
-    here = !!isHere; if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
-    if (here && document.body.classList.contains('lidarMap')) { hide(); return; }
+    if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
+    if (isHere) { hide(); return; }
+    const [E, N] = utm(latlng.lat, latlng.lng);
+    if (!covered(E, N)) { hide(); toast('No LiDAR covers this spot', 1500); return; }
+    if (typeof BOX2D !== 'undefined' && BOX2D.hasBox) BOX2D.cancel();
+    boxHooks = null;
+    const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
     if (!mk) {
-      mk = L.marker(latlng, { icon, draggable: true, autoPan: true, keyboard: false }).bindTooltip('', { permanent: true, interactive: true, direction: 'top', className: 'swSel', offset: [0, -2] }).addTo(map);
-      mk.on('drag', () => { here = false; const [E, N] = pos(); sq.setLatLngs(sqLatLngs(E, N, +$('radius').value)); });
-      mk.on('dragstart', () => { dragged = performance.now(); }); mk.on('dragend', () => { dragged = performance.now(); refresh(); });
+      mk = L.marker(latlng, { icon: mkIcon(isChg), draggable: true, autoPan: true, keyboard: false }).addTo(map);
+      mk.on('dragstart', () => { dragging = true; dragged = performance.now(); syncFootprint(); });
+      mk.on('drag', () => { syncFootprint(); });
+      mk.on('dragend', () => { dragging = false; dragged = performance.now(); const [e2, n2] = pos(); if (!covered(e2, n2)) { hide(); toast('No LiDAR covers this spot', 1500); return; } syncFootprint(); });
       mk.on('click', e => { L.DomEvent.stopPropagation(e); if (performance.now() - dragged > 250) defaultGo(); });
-    } else mk.setLatLng(latlng);
-    refresh();
+    } else {
+      mk.setLatLng(latlng); mk.setIcon(mkIcon(isChg));
+    }
+    renderBar();
+    syncFootprint();
   }
-  function hide() { if (mk) { map.removeLayer(mk); mk = null; } map.removeLayer(sq); }
+  function showBox(w, h, on3D, onChg, onClear) {
+    if (mk) { map.removeLayer(mk); mk = null; }
+    if (map.hasLayer(sq)) map.removeLayer(sq);
+    boxHooks = { label: `${Math.round(w)} × ${Math.round(h)} m`, on3D, onChg, onClear };
+    renderBar();
+  }
+  function clearBox() {
+    if (!boxHooks) return;
+    boxHooks = null;
+    if (!mk) bar.classList.add('hidden'); else renderBar();
+  }
+  function hide() {
+    clearTimeout(szTimer); szTimer = 0; dragging = false; hovering = false; boxHooks = null;
+    if (mk) { map.removeLayer(mk); mk = null; }
+    if (map.hasLayer(sq)) map.removeLayer(sq);
+    bar.classList.add('hidden');
+  }
   map.doubleClickZoom.disable();
-  map.on('dblclick', e => { if (!INDEX || (typeof CHG !== 'undefined' && CHG.armed) || (typeof PROF2D !== 'undefined' && PROF2D.armed) || (typeof BOX2D !== 'undefined' && BOX2D.busy)) return; place(e.latlng); defaultGo(); });
-  return { place, hide, refresh, here: () => { if (!T) return; if (document.body.classList.contains('lidarMap')) { hide(); return; } place(ll((T.x0 + T.x1) / 2, (T.y0 + T.y1) / 2), true); } };
+  map.on('dblclick', e => { if (!INDEX || (typeof CHG !== 'undefined' && CHG.armed) || (typeof PROF2D !== 'undefined' && PROF2D.armed) || (typeof BOX2D !== 'undefined' && BOX2D.busy)) return; place(e.latlng); if (mk) defaultGo(); });
+  return { place, hide, refresh, showBox, clearBox, here: () => { hide(); }, get active() { return !!(mk || boxHooks); } };
 })();
 map.on('click', e => {
   if (!INDEX) return toast('Open your LiDAR folder first.');
@@ -2320,7 +2386,10 @@ try { const r0 = localStorage.getItem('sw.radius'); if (r0 && [...$('radius').op
 // expand / collapse
 function toggleBig(on) {
   document.body.classList.toggle('bigmap', on ?? !document.body.classList.contains('bigmap'));
-  if (!document.body.classList.contains('bigmap') && typeof LMAP !== 'undefined' && LMAP.on) LMAP.setOn(false);
+  if (!document.body.classList.contains('bigmap')) {
+    if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.setOn(false);
+    if (typeof PIN !== 'undefined') PIN.hide();
+  }
   if (document.body.classList.contains('bigmap')) plc.unlock();
   $('bigBtn').textContent = document.body.classList.contains('bigmap') ? '✕' : '⤢';
   setTimeout(() => map.invalidateSize(), 50);
@@ -6104,6 +6173,7 @@ const LAYOUT = (() => {
       if (typeof CHG !== 'undefined' && CHG.armed) { CHG.arm(false); return; }
       if (typeof PROF2D !== 'undefined' && (PROF2D.armed || PROF2D.open)) { PROF2D.cancel(); sw(); return; }
       if (typeof BOX2D !== 'undefined' && (BOX2D.armed || BOX2D.hasBox)) { BOX2D.cancel(); sw(); return; }
+      if (typeof PIN !== 'undefined' && PIN.active) { PIN.hide(); return; }
       toggleBig(false);
     }
   });

@@ -103,7 +103,7 @@ export function createLidar2D(ctx) {
       covVis();
       if (map.boxZoom) { if (v) map.boxZoom.disable(); else map.boxZoom.enable(); }
       drawMini();
-      if (PIN) { if (v) PIN.refresh(); else PIN.here(); }
+      if (PIN) { if (v || document.body.classList.contains('bigmap')) PIN.refresh(); else PIN.hide(); }
       if (!v) {
         cancelAnimationFrame(mt);
         PROF2D.cancel(); BOX2D.cancel();
@@ -351,6 +351,7 @@ export function createLidar2D(ctx) {
       if (rect) { map.removeLayer(rect); rect = null; }
       if (tip) { map.removeLayer(tip); tip = null; }
       curWin = null;
+      if (PIN && PIN.clearBox) PIN.clearBox();
     }
     function setCursor(c) { if (map.getContainer) map.getContainer().style.cursor = c; }
     function cancel() {
@@ -385,14 +386,14 @@ export function createLidar2D(ctx) {
         if (!CHG.files.length) { toast('Choose a comparison LiDAR folder for Change Detection', 3200); CHG.pick('dir'); }
         else if (!wasChg) await applyColour('chg');
       }
-      if (stay2d && LMAP.on) { LMAP.refresh(); PIN.hide(); }
+      if (stay2d && LMAP.on) { LMAP.refresh(); drawMini(); PIN.hide(); }
     }
 
     const mc = map.getContainer();
     mc.addEventListener('mousedown', e => {
       if (!LMAP.on || !getINDEX() || e.button !== 0) return;
       if (!armed && !e.shiftKey) return;
-      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox')) return;
+      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox,#mapAct')) return;
       e.preventDefault(); e.stopPropagation();
       if (PROF2D.armed) PROF2D.toggle(false);
       PIN.hide(); clearBox();
@@ -431,20 +432,12 @@ export function createLidar2D(ctx) {
         loadCustom(curWin, true, true);
         return;
       }
-      const topCenter = ll((x0 + x1) / 2, y1);
       if (tip) { map.removeLayer(tip); tip = null; }
-      tip = L.tooltip({ permanent: true, interactive: true, direction: 'top', className: 'swSel', offset: [0, -6] })
-        .setLatLng(topCenter)
-        .setContent(`${(x1 - x0).toFixed(0)}×${(y1 - y0).toFixed(0)} m <button type="button" class="pinGo" style="margin-left:6px">Load 3D</button><button type="button" class="pinChg">Change 2D</button><button type="button" class="pinX">✕</button>`)
-        .addTo(map);
-      const el = tip.getElement();
-      if (el) {
-        L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
-        el.addEventListener('click', ev => {
-          if (ev.target.closest('.pinGo')) { ev.target.blur(); loadCustom(curWin, false, false); }
-          else if (ev.target.closest('.pinChg')) { ev.target.blur(); loadCustom(curWin, true, true); }
-          else if (ev.target.closest('.pinX')) { ev.target.blur(); clearBox(); }
-        });
+      if (PIN && PIN.showBox) {
+        PIN.showBox(x1 - x0, y1 - y0,
+          () => loadCustom(curWin, false, false),
+          () => loadCustom(curWin, true, true),
+          () => clearBox());
       }
     });
 
