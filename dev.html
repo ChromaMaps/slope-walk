@@ -805,7 +805,7 @@ const TILECACHE = (() => {
       return best.entry;
     },
     put(k, e) { if (!this.fits(e.bytes)) return; const o = map.get(k); if (o) { map.delete(k); bytes -= o.bytes; } map.set(k, e); bytes += e.bytes; trim(); },
-    clear() { map.clear(); bytes = 0; if (typeof STREAM !== 'undefined') STREAM.clearCache(); },
+    clear() { map.clear(); bytes = 0; if (typeof DRAIN !== 'undefined' && DRAIN.clearCache) DRAIN.clearCache(); if (typeof STREAM !== 'undefined') STREAM.clearCache(); },
     resetStats() { hits = 0; misses = 0; },
     get stats() { return { n: map.size, mb: bytes / 2 ** 20, hits, misses }; },
   };
@@ -1015,6 +1015,7 @@ function finishGrid(H, nx, ny, cell, box, meta) {
   if (imgTex) { imgTex.dispose(); imgTex = null; imgFor = null; }
   imgPending = null;
   DRAIN.cancel();                 // a drainage job for the old terrain is now useless
+  if (typeof CHG !== 'undefined' && CHG.clearProbe) CHG.clearProbe();
   WATER.clear();              // it held a reference to the previous terrain (≈100–250 MB)
   onNewTerrainForTruck();
   T = { x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cell, nx, ny, H, GX, GY, HS: new Uint8Array(nx * ny), hsKey: '', curv: {}, zmin, zmax, z0: zmin,
@@ -1245,7 +1246,9 @@ const DRAIN = (() => {
     if (!(m.hi > m.lo)) m.hi = m.lo + 1;
     return m;
   }
-  return { run, cancel };
+  function clearCache() { last = null; }
+  addEventListener('pagehide', () => { cancel(); last = null; if (url) { URL.revokeObjectURL(url); url = null; } });
+  return { run, cancel, clearCache };
 })();
 function twiAt(t, dr, i) {
   if (dr.dir[i] === 255) return NaN;
@@ -1274,7 +1277,7 @@ function makeTexture(kind) {
     if (z !== z) { px[o + 3] = 0; continue; }
     const hs = HS[i] / 255;
     let r, g, b;
-    if (kind === 'hill' || (kind === 'chg' && !CHd)) { const v = 75 + 180 * hs; r = v; g = v * 0.99; b = v * 0.96; }
+    if (kind === 'hill' || (kind === 'chg' && !CHd) || (kind === 'wet' && !DRn)) { const v = 75 + 180 * hs; r = v; g = v * 0.99; b = v * 0.96; }
     else if (kind === 'chg') {
       // diverging over a pale hillshade: red = ground gained (fill, deposit, bulge), blue = ground lost (cut, erosion, slumping out)
       const d = CHd[i] * cSg, v = 70 + 170 * hs, ad = Math.abs(d), op = CHG.opacity ?? 0.9;
@@ -1322,7 +1325,7 @@ function makeTexture(kind) {
 }
 function renderLegend(kind) {
   const L = $('legend');
-  if (kind !== 'chg') { L.classList.remove('chMin'); L.style.left = L.style.top = L.style.right = L.style.bottom = ''; }
+  if (kind !== 'chg') { L.classList.remove('chMin'); L.style.left = L.style.top = L.style.right = L.style.bottom = ''; L.style.pointerEvents = ''; if (typeof CHG !== 'undefined' && CHG.clearProbe) CHG.clearProbe(); }
   if (kind === 'slope') {
     L.innerHTML = '<div class="k" style="margin-bottom:4px">Slope angle</div>' +
       SLOPE_CLASSES.map(c => `<div class="lr"><i style="background:rgb(${c[2]})"></i>${c[3]}</div>`).join('');
@@ -1362,7 +1365,7 @@ function renderLegend(kind) {
 // ---------- mesh ----------
 // After a buffer/texture is on the GPU, the CPU copy is dead weight: release it (three.js-recommended pattern)
 function dropCPU() { this.array = null; }
-function dropImage(tex) { tex.onUpdate = () => { tex.image = { width: tex.image.width, height: tex.image.height }; tex.onUpdate = null; }; return tex; }
+function dropImage(tex) { tex.onUpdate = () => { const img = tex.image; const w = img?.width || 0, h = img?.height || 0; if (img && img.tagName === 'CANVAS') { img.width = 0; img.height = 0; } tex.image = { width: w, height: h }; tex.onUpdate = null; }; return tex; }
 
 function buildMesh() {
   if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
@@ -1397,7 +1400,7 @@ function buildMesh() {
   T.meshGrid = { vx, vy, step };
   if (texture) texture.dispose();
   const kind = $('colour').value;
-  texture = makeTexture(kind === 'img' ? 'hill' : kind);
+  texture = makeTexture(kind === 'img' || (kind === 'wet' && !T.DR) ? 'hill' : kind);
   mesh = new THREE.Mesh(g, SNOWMAT(new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide })));
   mesh.scale.y = vex;
   scene.add(mesh);
@@ -1520,6 +1523,7 @@ const CHG = (() => {
     const ep = [...epsgs].join(', '), mism = !!ep && [...epsgs].some(e => String(e) !== String(WORK_EPSG) && !defineEPSG(e));   // only a CRS we can't reproject is a problem now
     T.CH = { D, D0: D, med, med0: med, id: ++C.id, cover: n / N, ep, mism, S: null };
     busy('Lining up the two flights…'); await tick();
+    if (T !== myT) { busy(null); return; }
     try { const cr = coreg(A, B, D, nx, ny, cell); if (cr) { Object.assign(T.CH, { DA: cr.D, shift: cr, medA: cr.med }); if (C.coreg) { T.CH.D = cr.D; T.CH.med = cr.med; } } } catch (e) { console.warn('coreg', e); } finally { busy(null); }
     const ab = smp.map(d => Math.abs(d - (C.align ? med : 0))).sort((x, y) => x - y), p98 = ab[Math.floor(ab.length * 0.98)] || 1;
     C.lim = 2;                                                    // default range ±2 m (p98 of the change was shown in the console)
@@ -1674,6 +1678,7 @@ const CHG = (() => {
   }
   let armed = false, probeMk = null;
   function clearProbeMk() { if (probeMk && typeof map !== 'undefined') { map.removeLayer(probeMk); probeMk = null; } }
+  function clearProbe() { clearProbeMk(); const el = $('chProbe'); if (el) el.remove(); if (armed) arm(false); }
   function showProbe(o) {
     let el = $('chProbe'); if (!el) { el = document.createElement('div'); el.id = 'chProbe'; el.style.cssText = 'position:fixed;right:14px;bottom:90px;z-index:60;background:rgba(18,22,28,.94);color:#e8ecef;border:1px solid #3a4450;border-radius:10px;padding:10px 12px;font:12px/1.5 system-ui;max-width:330px;box-shadow:0 10px 28px rgba(0,0,0,.45)'; document.body.append(el); }
     clearProbeMk();
@@ -1726,8 +1731,8 @@ const CHG = (() => {
         el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
         if (onMove) onMove(x, y);
       };
-      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
-      addEventListener('pointermove', move); addEventListener('pointerup', up);
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
     });
   }
   function wire() {
@@ -1755,7 +1760,7 @@ const CHG = (() => {
   }
   // the crosshair / cursor readout: change at that spot
   function at(E, N) { if (!T || !T.CH || $('colour').value !== 'chg') return NaN; const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell); if (c < 0 || r < 0 || c >= T.nx || r >= T.ny) return NaN; return view()[r * T.nx + c] * C.sign; }
-  return Object.assign(C, { compute, legend, wire, at, stats, view, probe, probeAt, arm, get armed() { return armed; }, pick: k => (k === 'dir' ? inD : inF).click() });
+  return Object.assign(C, { compute, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? inD : inF).click() });
 })();
 // snow cover on the terrain: settles where the ground is gentle (from the true, unexaggerated normal), thins out on
 // steep faces, with a broken edge; it covers the colour map but the lighting still shows the relief
@@ -1780,7 +1785,6 @@ function SNOWMAT(m) {
 async function applyColour(kind) {
   if (!mesh) return;
   if (typeof STREAM !== 'undefined') STREAM.onColourChange(kind);
-  if (typeof LMAP !== 'undefined' && LMAP.on) setTimeout(() => LMAP.refresh(), 400);   // the LiDAR map shows the colouring too
   const req = ++colourReq, m = mesh;
   if (kind === 'img') {
     if (!(imgFor === T && imgTex && m.geometry.attributes.uv1)) {
@@ -5542,13 +5546,14 @@ const SNOW = (() => {
   }
   const label = v => v < 0.03 ? 'None' : v < 0.3 ? 'Light' : v < 0.65 ? 'Moderate' : 'Heavy';
   // snow haze: fog closer and whiter; a little overcast
+  const _snowFogC = new THREE.Color(0xdfe6ec), _snowSkyC = new THREE.Color(0xc9d2da);
   const fog0 = atmosFog;
   atmosFog = () => {
     fog0(); const fg = scene.fog; if (!fg || !on || f < 0.02) return;
-    const k = f; fg.near *= 1 - 0.7 * k; fg.far *= 1 - 0.65 * k; fg.color.lerp(new THREE.Color(0xdfe6ec), 0.5 * k);
+    const k = f; fg.near *= 1 - 0.7 * k; fg.far *= 1 - 0.65 * k; fg.color.lerp(_snowFogC, 0.5 * k);
   };
   const hook0 = atmosHook;
-  atmosHook = () => { hook0(); if (on && f > 0.02) { sun.intensity *= 1 - 0.45 * f; SKY.lerp(new THREE.Color(0xc9d2da), 0.55 * f); renderer.setClearColor(SKY); atmosFog(); } };
+  atmosHook = () => { hook0(); if (on && f > 0.02) { sun.intensity *= 1 - 0.45 * f; SKY.lerp(_snowSkyC, 0.55 * f); renderer.setClearColor(SKY); atmosFog(); } };
   function setOn(v, quiet) {
     if (v && !T) { toast('Load terrain first', 1500); return; }
     on = v; pts.visible = v && f > 0.02; $('snowBtn').classList.toggle('on', v); $('snowGrp').classList.toggle('hidden', !v);
@@ -5559,7 +5564,7 @@ const SNOW = (() => {
   // the two choices drive the (hidden) sliders, so sharing in a room and saving keep working unchanged
   const segSync = () => { for (const g of document.querySelectorAll('.snSeg')) { const v = +$(g.dataset.for).value, bs = [...g.children]; let best = bs[0]; for (const b of bs) if (Math.abs(+b.dataset.v - v) < Math.abs(+best.dataset.v - v)) best = b; bs.forEach(b => b.classList.toggle('on', b === best)); } };
   for (const g of document.querySelectorAll('.snSeg')) g.onclick = e => { const b = e.target.closest('button'); if (!b) return; b.blur(); const inp = $(g.dataset.for); inp.value = b.dataset.v; inp.dispatchEvent(new Event('input')); segSync(); };
-  setInterval(() => { if (!document.hidden) segSync(); }, 1000); segSync();
+  setInterval(() => { if (!document.hidden && on) segSync(); }, 1000); segSync();
   $('snowFall').oninput = e => { f = +e.target.value / 100; $('snowFallV').textContent = label(f); pts.visible = on && f > 0.02; TOD.reapply(); kick(); };
   $('snowCover').oninput = e => { cover = +e.target.value / 100; $('snowCoverV').textContent = Math.round(cover * 100) + '%'; kick(); };
   return {
