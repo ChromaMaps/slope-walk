@@ -126,8 +126,8 @@ export function createPOV(ctx) {
         if (!cfg.enabled) { stream.getTracks().forEach(t => t.stop()); camLoading = false; return; }
         const vid = document.createElement('video');
         vid.srcObject = stream; vid.muted = true; vid.playsInline = true;
-        await vid.play();
         camStream = stream; camVid = vid;
+        await vid.play();
         if (!camLandmarker) {
           const mp = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
           const vision = await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
@@ -384,7 +384,8 @@ export function createPOV(ctx) {
         warmT = false; kick();
         toast(backMode === 'on' ? 'Rear / Trailer camera: On (B)' : 'Rear camera: Auto in Reverse (B)', 1600);
       } else if (mode === 'heli') {
-        const showing = bellyMode === 'on' || (bellyMode === 'auto' && heli && (heli.landed || heli.agl < 35 || heli.vel.y < -1.5));
+        const slingAgl = (SLING && SLING.active) ? 45 : 35;
+        const showing = bellyMode === 'on' || (bellyMode === 'auto' && heli && (heli.landed || heli.agl < slingAgl || heli.vel.y < -1.5));
         bellyMode = showing ? 'off' : 'on';
         warmH = false; kick();
         toast(bellyMode === 'on' ? 'MFD: Belly landing camera (B)' : 'MFD: Moving map (B)', 1600);
@@ -552,14 +553,15 @@ export function createPOV(ctx) {
           cable.visible = true;
         } else cable.visible = false;
       } else {
-        if (pos.y > floor) {
+        const dropFloor = isFinite(g) ? floor : pos.y;
+        if (pos.y > dropFloor) {
           vel.y -= 9.81 * h;
           pos.addScaledVector(vel, h);
-          if (pos.y <= floor) { pos.y = floor; vel.set(0, 0, 0); }
+          if (pos.y <= dropFloor) { pos.y = dropFloor; vel.set(0, 0, 0); }
         } else {
-          pos.y = floor; vel.set(0, 0, 0);
+          pos.y = dropFloor; vel.set(0, 0, 0);
         }
-        loadAgl = Math.max(0, pos.y - floor);
+        loadAgl = Math.max(0, pos.y - dropFloor);
         cable.visible = false;
       }
 
@@ -694,7 +696,7 @@ export function createPOV(ctx) {
       if (presetObj && (presetObj.soma || presetObj.nightride)) {
         const gen = metaGen;
         fetchMeta(presetObj, gen);
-        metaTimer = setInterval(() => fetchMeta(presetObj, gen), 20000);
+        metaTimer = setInterval(() => { if (!document.hidden && targetGain() > 0) fetchMeta(presetObj, gen); }, 20000);
       }
       try {
         audio.src = url;

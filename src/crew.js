@@ -25,16 +25,22 @@ const HAIR = ['#2b211b', '#6b4a2d', '#b88a4a', '#1d1d1f', '#8a3b22'], VEST = '#d
 const OUTFIT = { rain: { body: '#f2d22e', trim: '#e3e9ec', low: '#f2d22e' }, winter: { body: '#e8692b', trim: '#e3e9ec', low: '#28344a', fur: '#cdbb9b', toque: '#7a2f3a' } };
 const col = new THREE.Color();
 function paintGeo(g, hex) { col.set(hex); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
+function mergeDispose(gs) { const m = mergeGeometries(gs); for (const g of gs) g.dispose(); return m; }
 function vox(list) {                                    // [w, h, d, x, y, z, hex] boxes → one geometry with vertex colours
-  const gs = list.map(([w, h, d, x, y, z, hex]) => paintGeo(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex));
-  const m = mergeGeometries(gs); gs.forEach(g => g.dispose()); return m;
+  return mergeDispose(list.map(([w, h, d, x, y, z, hex]) => paintGeo(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex)));
 }
-const plain = list => mergeGeometries(list.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)));
+const plain = list => mergeDispose(list.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)));
 function strap(A, B, w, t, hex) { const L = A.distanceTo(B); return paintGeo(new THREE.BoxGeometry(w, t, L).applyMatrix4(new THREE.Matrix4().lookAt(A, B, new THREE.Vector3(0, 0, 1))).translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2), hex); }
 const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true }), bodyMatI = bodyMat.clone();   // bodyMatI: instanced meshes (own program)
 const screenMat = new THREE.MeshBasicMaterial({ color: '#9fdcff' });
 const SHARED = new WeakSet([bodyMat, bodyMatI, screenMat]);
-const geoCache = new Map(), cached = (k, f) => { if (!geoCache.has(k)) { const v = f(); if (v && typeof v === 'object') { SHARED.add(v); if (v.map) SHARED.add(v.map); } geoCache.set(k, v); } return geoCache.get(k); };
+function markShared(v) {
+  if (!v || typeof v !== 'object') return;
+  if (v.isBufferGeometry || v.isMaterial || v.isTexture) { SHARED.add(v); if (v.map) SHARED.add(v.map); return; }
+  SHARED.add(v);
+  for (const val of Object.values(v)) if (val && typeof val === 'object' && (val.isBufferGeometry || val.isMaterial || val.isTexture)) markShared(val);
+}
+const geoCache = new Map(), cached = (k, f) => { if (!geoCache.has(k)) { const v = f(); markShared(v); geoCache.set(k, v); } return geoCache.get(k); };
 function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const HIP = 0.78, SEAT_DROP = 0.72, GESTURES = ['wave', 'point', 'thumbs', 'shrug', 'clap', 'laugh', 'look'];
 const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
@@ -67,12 +73,12 @@ function makeCharacter({ hat = HATS[0], seed = 1, variety = false, body: kind = 
     visor: cached('visor', () => vox([[.5, .14, .05, 0, .31, .255, '#1b2228'], [.46, .03, .03, 0, .39, .27, '#e3e9ec']])),
     tab: cached('tab', () => vox([[.36, .26, .03, 0, 0, 0, '#22272b']])),
     stake: cached('stake', () => vox([[.03, .55, .03, 0, -.27, 0, '#c9cfd3']])), flag: cached('flag', () => plain([[.014, .2, .3, 0, -.09, .15]])),
-    belt: cached('belt', () => mergeGeometries([strap(new THREE.Vector3(-.2, .62, .19), new THREE.Vector3(.24, .06, .19), .09, .022, '#2a2f33'), vox([[.6, .07, .03, 0, .06, .2, '#2a2f33'], [.08, .08, .03, .24, .07, .215, '#b9c0c4']])])),
+    belt: cached('belt', () => mergeDispose([strap(new THREE.Vector3(-.2, .62, .19), new THREE.Vector3(.24, .06, .19), .09, .022, '#2a2f33'), vox([[.6, .07, .03, 0, .06, .2, '#2a2f33'], [.08, .08, .03, .24, .07, .215, '#b9c0c4']])])),
     thumb: cached('thumb', () => vox([[.05, .11, .05, -.05, -.56, .1, '#d79e72']])),
-    camera: cached('camera', () => mergeGeometries([vox([[.2, .13, .09, 0, .4, .22, '#1d2124'], [.09, .09, .07, .02, .4, .29, '#3b4146'], [.05, .05, .02, .02, .4, .33, '#5d8fb0'], [.05, .03, .04, -.06, .48, .22, '#1d2124']]),
+    camera: cached('camera', () => mergeDispose([vox([[.2, .13, .09, 0, .4, .22, '#1d2124'], [.09, .09, .07, .02, .4, .29, '#3b4146'], [.05, .05, .02, .02, .4, .33, '#5d8fb0'], [.05, .03, .04, -.06, .48, .22, '#1d2124']]),
       strap(new THREE.Vector3(-.15, .6, .12), new THREE.Vector3(-.08, .42, .22), .03, .02, '#1d2124'), strap(new THREE.Vector3(.15, .6, .12), new THREE.Vector3(.08, .42, .22), .03, .02, '#1d2124')])),
     clip: cached('clip', () => vox([[.04, .32, .24, 0, -.66, .1, '#8a6a45'], [.045, .28, .2, .005, -.67, .1, '#f4f2ea'], [.05, .04, .1, .006, -.5, .1, '#9aa3a8']])),
-    pack: cached('pack', () => mergeGeometries([vox([[.42, .46, .18, 0, .34, -.26, '#3f5a3a'], [.44, .1, .2, 0, .6, -.26, '#344a30'], [.3, .16, .06, 0, .22, -.36, '#344a30'], [.04, .5, .06, -.17, .32, -.2, '#2a3a28'], [.04, .5, .06, .17, .32, -.2, '#2a3a28']])])),
+    pack: cached('pack', () => mergeDispose([vox([[.42, .46, .18, 0, .34, -.26, '#3f5a3a'], [.44, .1, .2, 0, .6, -.26, '#344a30'], [.3, .16, .06, 0, .22, -.36, '#344a30'], [.04, .5, .06, -.17, .32, -.2, '#2a3a28'], [.04, .5, .06, .17, .32, -.2, '#2a3a28']])])),
     mud1: cached('mud1', () => vox([[.27, .12, .37, 0, -.72, .04, MUD], [.26, .05, .27, 0, -.6, .03, '#6a5440']])),
     mud2: cached('mud2', () => vox([[.235, .2, .255, 0, -.48, 0, '#6a5440'], [.1, .08, .02, .04, -.3, .125, MUD], [.08, .06, .02, -.06, -.2, .125, MUD]])),
   };
@@ -97,7 +103,7 @@ function makeCharacter({ hat = HATS[0], seed = 1, variety = false, body: kind = 
   const lids = M(G.lids); lids.visible = false;
   head.position.y = .62; head.add(M(G.head), hatM, setM, helmM, lids);
   let tail = null; if (G.tail) { tail = new THREE.Group(); tail.position.set(0, .36, -.27); tail.add(M(G.tail)); head.add(tail); }
-  const tab = new THREE.Group(), scr = new THREE.Mesh(new THREE.PlaneGeometry(.31, .21), screenMat); scr.position.z = -.016; scr.rotation.y = Math.PI; tab.add(M(C.tab), scr);
+  const tab = new THREE.Group(), scr = new THREE.Mesh(cached('tabScr', () => new THREE.PlaneGeometry(.31, .21)), screenMat); scr.position.z = -.016; scr.rotation.y = Math.PI; tab.add(M(C.tab), scr);
   tab.position.set(0, .3, .44); tab.rotation.x = .6;
   const inHand = new THREE.Group(); inHand.add(M(C.stake), M(C.flag, hatMat)); inHand.position.set(0, -.66, .04);
   const capeG = cached('cape', () => plain([[.52, .38, .035, 0, -.19, 0], [.56, .04, .05, 0, -.37, 0]]));
@@ -245,7 +251,11 @@ function disposeObj(root) {
     for (const m of mats) {
       if (!m || SHARED.has(m) || seen.has(m)) continue;
       seen.add(m);
-      if (m.map && m.map.isCanvasTexture && !SHARED.has(m.map) && !seen.has(m.map)) { seen.add(m.map); m.map.dispose(); }
+      if (m.map && m.map.isCanvasTexture && !SHARED.has(m.map) && !seen.has(m.map)) {
+        seen.add(m.map);
+        if (m.map.image && m.map.image.tagName === 'CANVAS') { m.map.image.width = 0; m.map.image.height = 0; }
+        m.map.dispose();
+      }
       m.dispose();
     }
   });
@@ -413,10 +423,10 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
   }
   drawBackHud(null);
   const mirrors = { rear: mirRear, left: mirLeft, right: mirRight, back: backCam, backHud };
-  function drawTruckDash(st) {
+  function drawTruckGauges(st) {
     const kmh = Math.abs(st.speed || 0) * 3.6, v = st.speed || 0, gear = Math.abs(v) < 0.25 ? 'P' : v < 0 ? 'R' : 'D';
     const rpm = Math.min(6, 0.8 + (kmh / 18) % 3.2 + (kmh > 60 ? 1.4 : 0));
-    const pDeg = (st.pitch || 0) * 57.2958, rDeg = (st.roll || 0) * 57.2958, hdg = (((st.hdg || 0) % 360) + 360) % 360;
+    const hdg = (((st.hdg || 0) % 360) + 360) % 360;
     // 1. Instrument cluster (384 × 112)
     gg.fillStyle = '#090d11'; gg.fillRect(0, 0, 384, 112);
     const dial = (cx, val, max, lab) => {
@@ -434,6 +444,10 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     gg.fillStyle = '#ffd27a'; gg.font = '700 12px monospace'; gg.fillText('4×4 HI', 192, 76);
     gg.fillStyle = '#8fa3ae'; gg.font = '600 11px monospace'; gg.fillText(`${String(Math.round(hdg)).padStart(3, '0')}°`, 192, 91);
     gtex.needsUpdate = true;
+  }
+  function drawTruckScreen(st) {
+    const kmh = Math.abs(st.speed || 0) * 3.6;
+    const pDeg = (st.pitch || 0) * 57.2958, rDeg = (st.roll || 0) * 57.2958, hdg = (((st.hdg || 0) % 360) + 360) % 360;
     // 2. Center console field display: pitch/roll inclinometer + UTM + live FM channel & scrolling song (384 × 224)
     sg.fillStyle = '#081018'; sg.fillRect(0, 0, 384, 224);
     sg.fillStyle = '#122230'; sg.fillRect(0, 0, 384, 30);
@@ -481,7 +495,7 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     }
     stex.needsUpdate = true;
   }
-  drawTruckDash({});
+  drawTruckGauges({}); drawTruckScreen({});
   const whip = mesh(new THREE.CylinderGeometry(.012, .02, 2.6, 5)); whip.position.set(.95, 2.8, 2.95);
   const flag = mesh(new THREE.BoxGeometry(.02, .22, .34).translate(0, 0, .17), new THREE.MeshLambertMaterial({ color: '#ff7a1a' })); flag.position.set(.95, 3.98, 2.95); g.add(whip, flag);
   // wheels live in the body frame (as in Slope Walk's physics: steer group y = suspension, steer.rotation.y, spin.rotation.x)
@@ -506,7 +520,8 @@ function makeTruck({ paint = '#f1f2ee', stripe = '#3aa0e0' } = {}) {
     flag.rotation.y = Math.sin(t * 3.3) * .3 + Math.min(.8, Math.abs(speed) * .05);
     if (inCab && (dashT -= dt) <= 0) {
       dashT = 0.1;
-      if (!backHud.visible) drawTruckDash(st);
+      drawTruckGauges(st);
+      if (!backHud.visible) drawTruckScreen(st);
       else drawBackHud(st.radio);
     }
   });
@@ -829,7 +844,7 @@ function makeArgo({ paint = '#5c625f' } = {}) {
     cage.push(new THREE.BoxGeometry(.07, .07, L).applyMatrix4(new THREE.Matrix4().lookAt(A, B, Math.abs(y1 - y0) > L * .9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0))).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); };
   for (const sx of [-1, 1]) { const x = sx * .84; tube(x, 1.1, -.95, x, 2.25, -.85); tube(x, 1.1, 1.3, x, 2.25, 1.25); tube(x, 2.25, -.85, x, 2.25, 1.25); tube(x, 1.6, -.9, x, 1.6, 1.28); }
   tube(-.84, 2.25, -.85, .84, 2.25, -.85); tube(-.84, 2.25, 1.25, .84, 2.25, 1.25); tube(-.84, 2.25, .2, .84, 2.25, .2);
-  g.add(mesh(mergeGeometries(cage), new THREE.MeshLambertMaterial({ color: '#17191b' })));
+  g.add(mesh(mergeDispose(cage), new THREE.MeshLambertMaterial({ color: '#17191b' })));
   g.add(paintable([
     [1.84, .1, 3.2, 0, .74, 0, P], [1.6, .3, 3.0, 0, .6, 0, I], ...[-1, 1].map(sx => [.1, .4, 3.2, sx * .9, .99, 0, P]), [1.84, .4, .1, 0, .99, 1.58, P],
     [1.84, .3, .32, 0, .92, -1.72, P], [1.6, .22, .22, 0, .72, -1.92, P], [1.84, .1, .5, 0, 1.12, -1.45, P], ...[-1, 1].map(sx => [.4, .06, 3.3, sx * .75, .82, 0, P]),
@@ -883,7 +898,9 @@ function makeArgo({ paint = '#5c625f' } = {}) {
       else if ((u -= Math.PI * loopR) < straight) { z = ARGO_D.half - u; y = .645; an = Math.PI; }
       else { u -= straight; an = Math.PI + u / loopR; z = -ARGO_D.half + Math.sin(an) * loopR; y = .34 - Math.cos(an) * (loopR - .035); }
       q.setFromEuler(e.set(-an, 0, 0));
-      for (const [i, sx] of [[0, -1], [1, 1]]) { m4.compose(pv.set(sx * ARGO_D.track / 2, y, z), q, one); lugs.setMatrixAt(k + i * nL, m4); } }
+      m4.compose(pv.set(-ARGO_D.track / 2, y, z), q, one); lugs.setMatrixAt(k, m4);
+      m4.compose(pv.set(ARGO_D.track / 2, y, z), q, one); lugs.setMatrixAt(k + nL, m4);
+    }
     lugs.instanceMatrix.needsUpdate = true;
   }
   layLugs();
@@ -928,7 +945,7 @@ function makeTrailer({ paint = '#3b4248', argoPaint = '#5c625f', cargo = true } 
   const tm = new THREE.MeshLambertMaterial({ color: '#17191b' }), rm = new THREE.MeshLambertMaterial({ color: '#c3c9cd' }), wheels = [];
   for (const z of TRAILER_D.axles) for (const sx of [-1, 1]) { const w = new THREE.Group(); w.add(mesh(tyre, tm), mesh(rim, rm), mesh(hub, tm)); w.position.set(sx * TRAILER_D.half, TRAILER_D.wheelR, z); g.add(w); wheels.push(w); }
   // the Argo, strapped down: four ratchet straps from the deck edge to the tub, chocks at the tracks
-  let argo = null;
+  let argo = null, strapsM = null;
   if (cargo) {
     argo = makeArgo({ paint: argoPaint }); argo.root.position.set(0, D + ARGO_D.cgH, 3.3); g.add(argo.root);
     const st = [];
@@ -937,11 +954,9 @@ function makeTrailer({ paint = '#3b4248', argoPaint = '#5c625f', cargo = true } 
       st.push(paintGeo(new THREE.BoxGeometry(.07, .05, .1).translate(sx * .9, D + .25, (z + tz) / 2), '#8d969b'));   // ratchet
     }
     st.push(vox([[.5, .1, .14, -.72, D + .05, 1.95, K], [.5, .1, .14, .72, D + .05, 1.95, K], [.5, .1, .14, -.72, D + .05, 4.62, K], [.5, .1, .14, .72, D + .05, 4.62, K]]));
-    g.add(mesh(mergeGeometries(st)));
+    strapsM = mesh(mergeDispose(st)); g.add(strapsM);
   }
   let roll = 0;
-  // unloading path for the Argo, u: 0 = strapped on the deck … 1 = on the ground behind the lowered ramp (trailer-local)
-  const strapsM = g.children[g.children.length - 1];
   // the tracks ride the deck, then the ramp, then the ground: height under the front and back ends sets height and pitch
   const surf = z => z <= Z_EDGE ? D : z >= Z_FOOT ? 0 : D * (Z_FOOT - z) / (Z_FOOT - Z_EDGE), AH = 1.25;   // AH: half the track contact length
   function cargoAt(u) {
@@ -949,7 +964,7 @@ function makeTrailer({ paint = '#3b4248', argoPaint = '#5c625f', cargo = true } 
     const yf = surf(z - AH), yb = surf(z + AH);
     r.position.set(0, (yf + yb) / 2 + ARGO_D.cgH / Math.cos(Math.atan2(yf - yb, 2 * AH)), z);
     r.rotation.set(Math.atan2(yf - yb, 2 * AH), 0, 0);                                      // front higher → nose up
-    strapsM.visible = u < .02;
+    if (strapsM) strapsM.visible = u < .02;
   }
   return { root, wheels, argo, paintMat, ramp, cargoAt, dispose() { disposeObj(root); }, setRamp: k => { ramp.rotation.x = RAMP_DOWN * k; }, setPaint: c => paintMat.color.set(c),
     update(dt, { speed = 0 } = {}) { roll -= speed * dt / TRAILER_D.wheelR; for (const w of wheels) w.rotation.x = roll; } };
@@ -1008,7 +1023,7 @@ const leadGeo = (P, r = .009, hex = DARK) => P.slice(1).map((B, i) => tube(P[i],
 // SI: red casing, silver locking cap. opts.vwp: a VWP lead hangs from under the cap (VWPs sit in the SI casing)
 function makeSI(opts = {}) {
   const root = new THREE.Group();
-  root.add(mesh(cached(opts.vwp ? 'inSIv2' : 'inSI2', () => mergeGeometries([
+  root.add(mesh(cached(opts.vwp ? 'inSIv2' : 'inSI2', () => mergeDispose([
     cyl(.085, .92, 0, .44, 0, RED, 16), cyl(.102, .12, 0, .94, 0, ALU, 16), cyl(.07, .02, 0, 1.01, 0, '#e2e6e9', 16),
     paintGeo(new THREE.BoxGeometry(.05, .07, .05).translate(.1, .93, 0), '#8d969b'),
     ...(opts.vwp ? leadGeo(vwpLead(.9, .1)) : []),
@@ -1018,12 +1033,12 @@ function makeSI(opts = {}) {
 // water level standpipe: white PVC casing with a white PVC cap
 function makeWell() {
   const root = new THREE.Group();
-  root.add(mesh(cached('inWL3', () => mergeGeometries([cyl(.055, .86, 0, .41, 0, '#f1f1ea', 14), cyl(.064, .07, 0, .87, 0, '#fbfbf6', 14), cyl(.05, .012, 0, .91, 0, '#e8e8e0', 14)]))));
+  root.add(mesh(cached('inWL3', () => mergeDispose([cyl(.055, .86, 0, .41, 0, '#f1f1ea', 14), cyl(.064, .07, 0, .87, 0, '#fbfbf6', 14), cyl(.05, .012, 0, .91, 0, '#e8e8e0', 14)]))));
   return stat(root, 'Water level');
 }
 function makeSurveyPin() {
   const root = new THREE.Group();
-  root.add(mesh(cached('inSP', () => mergeGeometries([
+  root.add(mesh(cached('inSP', () => mergeDispose([
     cyl(.012, .14, 0, .05, 0, '#7a4a2a', 8), cyl(.03, .035, 0, .125, 0, '#ff7a1a', 10),
     paintGeo(new THREE.BoxGeometry(.04, .9, .012).translate(.18, .45, 0), '#e2cc9a'), paintGeo(new THREE.BoxGeometry(.012, .2, .05).translate(.18, .82, .03), '#ff4fa3'),
   ]))));
@@ -1037,7 +1052,7 @@ function makeSurveyPin() {
 function makeSAA() {
   const root = new THREE.Group(), PX = .8, EW = .4, EH = .5, ED = .2, EY = 1.35, EX = PX - .27, EZ = -.06 - ED / 2, front = EZ - ED / 2;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  root.add(mesh(cached('inSAA9', () => mergeGeometries([
+  root.add(mesh(cached('inSAA9', () => mergeDispose([
     cyl(.085, .92, 0, .44, 0, RED, 16), cyl(.1, .1, 0, .95, 0, '#2f8f3a', 16), cyl(.06, .015, 0, 1.005, 0, '#3aa846', 16),          // the SI's red casing, now with the SAA's green cap
     cyl(.03, 3.0, PX, 1.5, 0, GALV, 12), cyl(.034, .04, PX, 3.0, 0, '#8d969b', 12),                                                        // pole
     cyl(.012, .75, PX, 3.42, 0, '#7d8489', 8), cyl(.022, .14, PX, 3.08, 0, '#b9bec2', 8),                                                   // whip antenna + clamp
@@ -1096,11 +1111,11 @@ function makeSAA() {
   ctrl.position.set(EX - .12, EY + .145, EZ + .042); ctrl.rotation.y = Math.PI; root.add(ctrl);
   // solar panel, portrait, steep tilt, on the side arm
   const panel = new THREE.Group(); panel.position.set(PX + .32, 2.2, -.1); panel.rotation.set(.32, 0, 0); root.add(panel);
-  panel.add(mesh(cached('inPanel2', () => mergeGeometries([paintGeo(new THREE.BoxGeometry(.46, .6, .03), '#d0d4d7'), paintGeo(new THREE.BoxGeometry(.42, .56, .01).translate(0, 0, -.017), '#1d2a3f'),
+  panel.add(mesh(cached('inPanel2', () => mergeDispose([paintGeo(new THREE.BoxGeometry(.46, .6, .03), '#d0d4d7'), paintGeo(new THREE.BoxGeometry(.42, .56, .01).translate(0, 0, -.017), '#1d2a3f'),
     ...[-.07, .07].map(x => paintGeo(new THREE.BoxGeometry(.004, .56, .004).translate(x * 1.5, 0, -.023), '#8a9ab0')), ...[-.21, -.14, -.07, 0, .07, .14, .21].map(y => paintGeo(new THREE.BoxGeometry(.42, .003, .004).translate(0, y, -.023), '#8a9ab0'))]))));
   // the door: hinged on its left edge (as you face it), swings out to the left; wiring sheet in a clear pocket, mesh pouch
   const door = new THREE.Group(); door.position.set(EX + EW / 2, EY, front); root.add(door);
-  door.add(mesh(cached('inDoor3', () => mergeGeometries([paintGeo(new THREE.BoxGeometry(EW, EH, .03).translate(-EW / 2, 0, -.015), '#f2f2ec'), paintGeo(new THREE.BoxGeometry(EW - .03, EH - .03, .01).translate(-EW / 2, 0, .004), '#e6e6df'),
+  door.add(mesh(cached('inDoor3', () => mergeDispose([paintGeo(new THREE.BoxGeometry(EW, EH, .03).translate(-EW / 2, 0, -.015), '#f2f2ec'), paintGeo(new THREE.BoxGeometry(EW - .03, EH - .03, .01).translate(-EW / 2, 0, .004), '#e6e6df'),
     ...[.16, -.16].map(y => paintGeo(new THREE.BoxGeometry(.03, .045, .02).translate(-EW + .005, y, -.02), '#c4c9cd')), ...[.18, -.18].map(y => paintGeo(new THREE.BoxGeometry(.02, .06, .03).translate(.005, y, -.01), '#b9bec2')),
     paintGeo(new THREE.BoxGeometry(EW - .1, .15, .015).translate(-EW / 2, -.15, .012), '#17191b')]))));
   const sheet = decal('saaSheet', EW - .1, .24, 220, 150, (g, w, h) => { g.fillStyle = '#f6f6f1'; g.fillRect(0, 0, w, h); g.strokeStyle = '#333'; g.lineWidth = 1.5; g.strokeRect(6, 6, w - 12, h - 12);
@@ -1117,7 +1132,7 @@ function makeInstrument(type, opts = {}) {
   if (t.startsWith('saa')) return makeSAA();
   if (t.includes('water') || t.includes('standpipe') || t.includes('well')) return makeWell();
   if (t.includes('survey') || t.includes('pin')) return makeSurveyPin();
-  return makeSI();
+  return makeSI(opts);
 }
   return { makeInstrument, INSTR_TYPES, makeTrailer, towStep, poseTrailer, TRAILER_D, makeCharacter, makeTruck, makeHeli, makeArgo, boardPose, HATS, GESTURES, TRK_D, HELI_D, ARGO_D, vox, plain, bodyMat, disposeObj };
 })();
