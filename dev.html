@@ -496,7 +496,7 @@ import { CREW } from './src/crew.js';
 import { createLidar2D } from './src/lidar2d.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
-var STREAM, PROF2D, BOX2D, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
+var STREAM, PROF2D, BOX2D, MEAS2D, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
 //  Keys: a remapped key is translated, before anything else sees it, into the key the app expects, so every part of
@@ -2331,6 +2331,7 @@ const PIN = (() => {
     const [E, N] = utm(latlng.lat, latlng.lng);
     if (!covered(E, N)) { hide(); toast('No LiDAR covers this spot', 1500); return; }
     if (typeof BOX2D !== 'undefined' && BOX2D.hasBox) BOX2D.cancel();
+    if (typeof MEAS2D !== 'undefined' && MEAS2D.open) MEAS2D.cancel();
     boxHooks = null;
     const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
     if (!mk) {
@@ -2363,7 +2364,11 @@ const PIN = (() => {
     bar.classList.add('hidden');
   }
   map.doubleClickZoom.disable();
-  map.on('dblclick', e => { if (!INDEX || (typeof CHG !== 'undefined' && CHG.armed) || (typeof PROF2D !== 'undefined' && PROF2D.armed) || (typeof BOX2D !== 'undefined' && BOX2D.busy)) return; place(e.latlng); if (mk) defaultGo(); });
+  map.on('dblclick', e => {
+    if (typeof MEAS2D !== 'undefined' && MEAS2D.armed) { MEAS2D.finish(); return; }
+    if (!INDEX || (typeof CHG !== 'undefined' && CHG.armed) || (typeof PROF2D !== 'undefined' && PROF2D.armed) || (typeof BOX2D !== 'undefined' && BOX2D.busy)) return;
+    place(e.latlng); if (mk) defaultGo();
+  });
   return { place, hide, refresh, showBox, clearBox, here: () => { hide(); }, get active() { return !!(mk || boxHooks); } };
 })();
 map.on('click', e => {
@@ -2378,6 +2383,10 @@ map.on('click', e => {
     PROF2D.onMapClick(e.latlng);
     return;
   }
+  if (typeof MEAS2D !== 'undefined' && MEAS2D.armed) {
+    MEAS2D.onMapClick(e.latlng);
+    return;
+  }
   PIN.place(e.latlng);
 });
 $('radius').onchange = () => { PIN.refresh(); try { localStorage.setItem('sw.radius', $('radius').value); } catch (e) { } if (typeof MAP2D !== 'undefined') MAP2D.syncR(); };
@@ -2388,11 +2397,12 @@ function toggleBig(on) {
   document.body.classList.toggle('bigmap', on ?? !document.body.classList.contains('bigmap'));
   if (!document.body.classList.contains('bigmap')) {
     if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.setOn(false);
+    if (typeof MEAS2D !== 'undefined' && MEAS2D.open) MEAS2D.cancel();
     if (typeof PIN !== 'undefined') PIN.hide();
   }
   if (document.body.classList.contains('bigmap')) plc.unlock();
   $('bigBtn').textContent = document.body.classList.contains('bigmap') ? '✕' : '⤢';
-  setTimeout(() => map.invalidateSize(), 50);
+  setTimeout(() => { map.invalidateSize(); if (typeof LMAP !== 'undefined' && LMAP.updateScale) LMAP.updateScale(); }, 50);
 }
 $('bigBtn').onclick = () => toggleBig();
 
@@ -6127,7 +6137,8 @@ const LAYOUT = (() => {
     '<label class="lop hidden" id="lidOpW" title="Blend Change Detection colours over LiDAR hillshade"><span>Change</span><input type="range" id="lidOp" min="0" max="1" step="0.05" value="0.9"></label>' +
     '<button type="button" class="lbtn chg hidden" id="lidAnalyze" title="Run Change Detection across the current visible map area">Analyze view</button>' +
     '<button type="button" class="lbtn" id="lidBox" title="Drag a custom box on the 2D LiDAR map (or hold Shift + drag anytime)">Box</button>' +
-    '<button type="button" class="lbtn" id="lidProf" title="Click two points on the 2D LiDAR map to plot an elevation &amp; Before/After change profile">Profile</button>');
+    '<button type="button" class="lbtn" id="lidProf" title="Click two points anywhere on the 2D LiDAR map to plot an elevation &amp; Change profile">Profile</button>' +
+    '<button type="button" class="lbtn" id="lidMeas" title="Click points on the 2D LiDAR map to measure distance, bearing, elevation &amp; grade">Measure</button>');
   head.insertBefore(lidTools, sw1.nextSibling);
   let opT = 0;
   lidTools.querySelector('#lidBlend').addEventListener('input', e => {
@@ -6161,6 +6172,7 @@ const LAYOUT = (() => {
     if (e.target.closest('#lidAnalyze')) { e.target.blur(); if (typeof LMAP !== 'undefined' && LMAP.analyzeView) LMAP.analyzeView(); return; }
     if (e.target.closest('#lidBox')) { e.target.blur(); if (typeof BOX2D !== 'undefined') BOX2D.toggle(); sw(); return; }
     if (e.target.closest('#lidProf')) { e.target.blur(); if (typeof PROF2D !== 'undefined') PROF2D.toggle(); sw(); return; }
+    if (e.target.closest('#lidMeas')) { e.target.blur(); if (typeof MEAS2D !== 'undefined') MEAS2D.toggle(); sw(); return; }
   });
   function sw() {
     bM.classList.toggle('open', mapOpen());
@@ -6176,13 +6188,18 @@ const LAYOUT = (() => {
     lidTools.querySelector('#lidAnalyze').classList.toggle('hidden', !isChg);
     lidTools.querySelector('#lidBox').classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
     lidTools.querySelector('#lidProf').classList.toggle('on', typeof PROF2D !== 'undefined' && PROF2D.armed);
+    lidTools.querySelector('#lidMeas').classList.toggle('on', typeof MEAS2D !== 'undefined' && MEAS2D.armed);
   }
   addEventListener('click', e => { const b = e.target.closest('.mswitch button'); if (!b || b.disabled) return; b.blur(); openMap(b.dataset.k); });
   setInterval(() => { if (!document.hidden) sw(); }, 600);
   addEventListener('keydown', e => {
+    if (e.key === 'Enter' && body.classList.contains('bigmap') && !e.target.closest('input') && typeof MEAS2D !== 'undefined' && MEAS2D.armed) {
+      e.preventDefault(); MEAS2D.finish(); sw(); return;
+    }
     if (e.key === 'Escape' && body.classList.contains('bigmap') && !e.target.closest('input')) {
       if (typeof CHG !== 'undefined' && CHG.armed) { CHG.arm(false); return; }
       if (typeof PROF2D !== 'undefined' && (PROF2D.armed || PROF2D.open)) { PROF2D.cancel(); sw(); return; }
+      if (typeof MEAS2D !== 'undefined' && (MEAS2D.armed || MEAS2D.open)) { MEAS2D.cancel(); sw(); return; }
       if (typeof BOX2D !== 'undefined' && (BOX2D.armed || BOX2D.hasBox)) { BOX2D.cancel(); sw(); return; }
       if (typeof PIN !== 'undefined' && PIN.active) { PIN.hide(); return; }
       toggleBig(false);
@@ -8538,8 +8555,8 @@ addEventListener('mousemove', e => {
   camera.quaternion.setFromEuler(ey); plc.dispatchEvent({ type: 'change' }); kick();
 }, true);
 
-// 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D) -> src/lidar2d.js
-const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D } = createLidar2D({
+// 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D, MEAS2D) -> src/lidar2d.js
+const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D } = createLidar2D({
   $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
   flyToLL: (...a) => flyToLL(...a),
   covLayer, drawMini, heightAt, cellVal,
@@ -8547,7 +8564,7 @@ const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D } = createLidar2D({
   applyColour, toast, PIN, PHOTOS, CHG, MAP2D,
   getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
 });
-PROF2D = _PROF2D; BOX2D = _BOX2D;
+PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D;
 
 // Sites panel: one tab per kind of thing — Sites (KMZ), Pins, Instruments, Routes — with counts
 (() => {
@@ -8606,7 +8623,7 @@ const START = (() => {
   getSiteLL: () => T ? ll(T.cx, T.cy) : null,
 }));
 
-window.__slopeWalk = { DCAM, TAPE, CHG, SIM, LMAP, STREAM, PROF2D, BOX2D, HEADTRACK, MIRRORS, SLING, RADIO, tilesIn: (...a) => tilesIn(...a), SNOW, WALKS, INSTR, MAP2D, applyColour: k => applyColour(k), busy: m => busy(m), CREW, TOW, MYCREW, PINS, ME, get truckModel() { return truckModel; }, get heliModel() { return heliModel; }, get driveKind() { return driveKind; }, orbit, PHOTOS, MP, AREA, JUMP, TP, get mode() { return mode; }, get truck() { return truck; }, get heli() { return heli; }, HELI, stepHeli, TRK, stepTruck, spawnTruck, groundY: (x, z) => groundY(x, z), setMode, renderer, pick, scene, cam: camera, parseGo, contourGroup, heightAt, get mesh() { return mesh; }, get T() { return T; }, get SITES() { return SITES; }, get INDEX() { return INDEX; }, indexEntries, goSite, loadArea, loadKmz };
+window.__slopeWalk = { DCAM, TAPE, CHG, SIM, LMAP, STREAM, PROF2D, BOX2D, MEAS2D, HEADTRACK, MIRRORS, SLING, RADIO, tilesIn: (...a) => tilesIn(...a), SNOW, WALKS, INSTR, MAP2D, applyColour: k => applyColour(k), busy: m => busy(m), CREW, TOW, MYCREW, PINS, ME, get truckModel() { return truckModel; }, get heliModel() { return heliModel; }, get driveKind() { return driveKind; }, orbit, PHOTOS, MP, AREA, JUMP, TP, get mode() { return mode; }, get truck() { return truck; }, get heli() { return heli; }, HELI, stepHeli, TRK, stepTruck, spawnTruck, groundY: (x, z) => groundY(x, z), setMode, renderer, pick, scene, cam: camera, parseGo, contourGroup, heightAt, get mesh() { return mesh; }, get T() { return T; }, get SITES() { return SITES; }, get INDEX() { return INDEX; }, indexEntries, goSite, loadArea, loadKmz };
 </script>
 </body>
 </html>

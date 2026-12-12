@@ -551,8 +551,8 @@
   #mapAct .maX{border:0;background:none;color:#8fa3ae;font:700 13px system-ui;padding:3px 7px;border-radius:999px;cursor:pointer}
   #mapAct .maX:hover{color:#fff;background:rgba(255,255,255,.1)}
   html.phone #mapAct{bottom:14px;max-width:calc(100vw - 24px);overflow-x:auto}
-  #profBox{position:fixed;left:24px;bottom:24px;z-index:33;width:min(560px,calc(100vw - 320px));background:rgba(14,20,25,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:10px 12px 8px;color:#e6ecef;box-shadow:0 16px 36px rgba(0,0,0,.5);font:12px/1.4 system-ui}
-  html.phone #profBox{left:12px;right:12px;bottom:14px;width:auto}
+  #profBox{position:fixed;left:20px;bottom:62px;z-index:33;width:min(560px,calc(100vw - 320px));background:rgba(14,20,25,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:10px 12px 8px;color:#e6ecef;box-shadow:0 16px 36px rgba(0,0,0,.5);font:12px/1.4 system-ui}
+  html.phone #profBox{left:12px;right:12px;bottom:56px;width:auto}
   #profBox .phd{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;cursor:grab;user-select:none} #profBox .phd:active{cursor:grabbing}
   #profBox .phd b{font-size:13px} #profBox .phd .pmeta{color:#9fb0ba;font-size:11px}
   #profBox .phd .pbtns{margin-left:auto;display:flex;gap:6px}
@@ -561,6 +561,20 @@
   #profBox svg{display:block;width:100%;height:176px;cursor:crosshair;user-select:none}
   #profBox .pread{margin-top:4px;font-size:11.5px;color:#cfd8dc;font-variant-numeric:tabular-nums;min-height:17px}
   body:not(.bigmap) #profBox{display:none!important}
+  body.bigmap.lidarMap #read{display:block!important}
+  #lidScale{position:fixed;left:18px;bottom:18px;z-index:32;display:inline-flex;align-items:center;gap:10px;padding:5px 11px;border-radius:999px;background:rgba(14,20,25,.82);border:1px solid rgba(255,255,255,.14);color:#e6ecef;font:11.5px/1 system-ui;font-variant-numeric:tabular-nums;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  body:not(.bigmap) #lidScale{display:none!important}
+  #lidScale .scN{display:inline-flex;align-items:center;gap:3px;font-weight:700;color:#4fd1c5;letter-spacing:.03em}
+  #lidScale .scN i{display:inline-block;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:7px solid #4fd1c5}
+  #lidScale .scBar{height:6px;border:1.8px solid #e6ecef;border-top:0;min-width:24px;box-sizing:border-box}
+  #measBox{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:34;display:inline-flex;align-items:center;gap:8px;padding:6px 8px 6px 13px;border-radius:999px;background:rgba(14,20,25,.92);border:1px solid rgba(79,209,197,.35);color:#e6ecef;font:12px system-ui;font-variant-numeric:tabular-nums;box-shadow:0 10px 28px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);white-space:nowrap}
+  body:not(.bigmap) #measBox{display:none!important}
+  #measBox b{color:#4fd1c5;font-weight:700}
+  #measBox .msep{opacity:.3}
+  #measBox button{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#e6ecef;border-radius:999px;padding:3px 9px;font:11px system-ui;cursor:pointer}
+  #measBox button:hover{background:rgba(255,255,255,.16);color:#fff}
+  .measLbl{background:rgba(14,20,25,.88)!important;border:1px solid rgba(79,209,197,.45)!important;color:#eef4f8!important;font:600 11px/1.2 system-ui!important;padding:2px 6px!important;border-radius:999px!important;box-shadow:0 2px 8px rgba(0,0,0,.4)!important}
+  .measLbl::before{display:none!important}
   #legend .chgDrag{display:flex;align-items:center;gap:6px;cursor:grab;user-select:none;margin:-2px -2px 4px;padding:2px 2px 4px;border-bottom:1px solid rgba(255,255,255,.08)}
   #legend .chgDrag:active{cursor:grabbing}
   #legend .chgGrip{color:#6f808a;font-size:12px;letter-spacing:-1px;line-height:1}

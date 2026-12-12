@@ -1,9 +1,10 @@
 // ======================================================================
 //  2D LiDAR Map Suite (src/lidar2d.js)
-//  Exports createLidar2D(ctx) -> { LMAP, PROF2D, BOX2D }
-//    - LMAP:   2D LiDAR canvas overlay on Leaflet (hillshade, slope, change, photos)
-//    - PROF2D: 2D cross-section profile (Elevation + Before/After Δz strip)
+//  Exports createLidar2D(ctx) -> { LMAP, PROF2D, BOX2D, MEAS2D }
+//    - LMAP:   2D LiDAR canvas overlay on Leaflet (hillshade, slope, change, blend, hover readout, GIS scale bar)
+//    - PROF2D: Works-anywhere 2D cross-section profile (Elevation + Before/After Δz strip)
 //    - BOX2D:  Drag-to-draw custom rectangular area loader on 2D LiDAR
+//    - MEAS2D: 2D multi-point distance, bearing, elevation & slope-grade ruler
 // ======================================================================
 export function createLidar2D(ctx) {
   const {
@@ -12,7 +13,7 @@ export function createLidar2D(ctx) {
     toast, PIN, PHOTOS, CHG, MAP2D, getT, getINDEX, getLoading,
   } = ctx;
 
-  let PROF2D, BOX2D;
+  let PROF2D, BOX2D, MEAS2D;
 
   // ---- LMAP: LiDAR layer on Leaflet (exact view sync with satellite + full-map Hillshade/Slope + Sat blend + Analyze View) ----
   const LMAP = (() => {
@@ -74,6 +75,104 @@ export function createLidar2D(ctx) {
       if (!wasChg) await applyColour('chg');
       if (on) { freeLoaded(); gather(); drawMini(); }
     }
+
+    // Works-anywhere 2D DEM sampler: high-res loaded T when inside it, otherwise bilinearly interpolated cached overview DEM
+    function sampleAt(E, N) {
+      const T = getT();
+      if (T && E >= T.x0 && E <= T.x1 && N >= T.y0 && N <= T.y1) {
+        const z = heightAt(E, N);
+        if (isFinite(z)) {
+          const gx = cellVal(T.GX, E, N), gy = cellVal(T.GY, E, N);
+          const slope = isFinite(gx) && isFinite(gy) ? Math.atan(Math.hypot(gx, gy)) * 57.29578 : NaN;
+          const aspect = isFinite(gx) && isFinite(gy) && slope > 0.5 ? (Math.atan2(-gx, -gy) * 180 / Math.PI + 360) % 360 : NaN;
+          return { z, slope, aspect, hiRes: true };
+        }
+      }
+      if (!srcs.size || !getINDEX()) return null;
+      const cand = tilesIn(E, N, E, N);
+      for (const t of cand) {
+        const hit = srcs.get(t);
+        if (!hit || !hit.r || !hit.r.d) continue;
+        const { d, sw, sh, cx, cy, ok } = hit.r;
+        const u = ((E - t.x0) / Math.max(1e-6, t.x1 - t.x0)) * sw - 0.5;
+        const v = ((t.y1 - N) / Math.max(1e-6, t.y1 - t.y0)) * sh - 0.5;
+        const c0 = Math.max(0, Math.min(sw - 1, Math.floor(u)));
+        const r0 = Math.max(0, Math.min(sh - 1, Math.floor(v)));
+        const c1 = Math.min(sw - 1, c0 + 1), r1 = Math.min(sh - 1, r0 + 1);
+        const fx = Math.max(0, Math.min(1, u - c0)), fy = Math.max(0, Math.min(1, v - r0));
+        const z00 = d[r0 * sw + c0], z10 = d[r0 * sw + c1], z01 = d[r1 * sw + c0], z11 = d[r1 * sw + c1];
+        let z = NaN;
+        if (ok(z00) && ok(z10) && ok(z01) && ok(z11)) {
+          z = (z00 * (1 - fx) + z10 * fx) * (1 - fy) + (z01 * (1 - fx) + z11 * fx) * fy;
+        } else {
+          const near = d[Math.round(Math.max(0, Math.min(sh - 1, v))) * sw + Math.round(Math.max(0, Math.min(sw - 1, u)))];
+          if (ok(near)) z = near;
+        }
+        if (!isFinite(z)) continue;
+        const cr = Math.max(0, Math.min(sh - 1, Math.round(v))), cc = Math.max(0, Math.min(sw - 1, Math.round(u)));
+        const val = (cc2, rr2) => {
+          const x = d[Math.max(0, Math.min(sh - 1, rr2)) * sw + Math.max(0, Math.min(sw - 1, cc2))];
+          return ok(x) ? x : z;
+        };
+        const dx = (val(cc + 1, cr) - val(cc - 1, cr)) / (2 * cx);
+        const dy = (val(cc, cr - 1) - val(cc, cr + 1)) / (2 * cy);
+        const slope = Math.atan(Math.hypot(dx, dy)) * 57.29578;
+        const aspect = slope > 0.5 ? (Math.atan2(-dx, -dy) * 180 / Math.PI + 360) % 360 : NaN;
+        return { z, slope, aspect, hiRes: false };
+      }
+      return null;
+    }
+
+    // Dynamic GIS metric scale bar + North arrow (bottom-left on full-screen 2D map)
+    const scaleEl = document.createElement('div');
+    scaleEl.id = 'lidScale';
+    scaleEl.innerHTML = '<span class="scN"><i></i>N</span><span class="scBar" id="lidScBar"></span><span id="lidScLbl">100 m</span>';
+    document.body.appendChild(scaleEl);
+    const NICE_M = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
+    function updateScale() {
+      if (!document.body.classList.contains('bigmap')) return;
+      const sz = map.getSize();
+      if (!sz || sz.x < 60 || sz.y < 60) return;
+      const y = sz.y * 0.5, p1 = map.containerPointToLatLng([sz.x * 0.5, y]), p2 = map.containerPointToLatLng([sz.x * 0.5 + 100, y]);
+      const mPer100 = map.distance(p1, p2);
+      if (!isFinite(mPer100) || mPer100 <= 0) return;
+      const mpp = mPer100 / 100;
+      let best = NICE_M[NICE_M.length - 1];
+      for (const m of NICE_M) { if (m / mpp >= 56 && m / mpp <= 145) { best = m; break; } if (m / mpp > 145) { best = m; break; } }
+      const px = Math.max(24, Math.min(160, Math.round(best / mpp)));
+      const bEl = $('lidScBar'), lEl = $('lidScLbl');
+      if (bEl) bEl.style.width = px + 'px';
+      if (lEl) lEl.textContent = best >= 1000 ? `${best / 1000} km` : `${best} m`;
+    }
+    map.on('zoomend moveend resize', updateScale);
+
+    // Live 2D LiDAR hover readout (works across entire folder using high-res T or cached overview DEM)
+    const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    let lastHover = 0;
+    map.on('mousemove', e => {
+      if (!on || !document.body.classList.contains('bigmap')) return;
+      const now = performance.now();
+      if (now - lastHover < 65) return;
+      lastHover = now;
+      const [E, N] = utm(e.latlng.lat, e.latlng.lng);
+      const s = sampleAt(E, N);
+      const rt = $('readTitle'), rs = $('rSlope'), rr = $('rRest'), rm = $('rMore');
+      if (!rt || !rs || !rr || !rm) return;
+      if (!s) {
+        rt.textContent = '2D LiDAR';
+        rs.textContent = '–';
+        rr.innerHTML = `E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
+        rm.innerHTML = '';
+        return;
+      }
+      rt.textContent = s.hiRes ? '2D LiDAR' : '2D LiDAR (~)';
+      rs.textContent = isFinite(s.slope) ? `${s.slope.toFixed(1)}°` : '–';
+      const dc = s.hiRes && CHG && CHG.at ? CHG.at(E, N) : NaN;
+      const chgTxt = isFinite(dc) ? ` · Δ <b style="color:${dc < 0 ? '#8fb4ff' : '#ff8a7a'}">${dc >= 0 ? '+' : '−'}${Math.abs(dc).toFixed(2)} m</b>` : '';
+      rr.innerHTML = `Elev ${s.hiRes ? '' : '~'}${s.z.toFixed(s.hiRes ? 2 : 1)} m${chgTxt}<br>E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
+      const asp = isFinite(s.aspect) ? `Faces ${DIRS[Math.round(s.aspect / 45) % 8]} (${s.aspect.toFixed(0)}°)` : '';
+      rm.innerHTML = [asp, s.hiRes ? 'High-res DEM' : 'Overview DEM'].filter(Boolean).join('<br>');
+    });
     function mount() {
       if (pane) return;
       pane = map.createPane('lidarPane'); pane.style.zIndex = 250; pane.style.pointerEvents = 'none';
@@ -154,15 +253,15 @@ export function createLidar2D(ctx) {
       if (PIN) { if (v || document.body.classList.contains('bigmap')) PIN.refresh(); else PIN.hide(); }
       if (!v) {
         cancelAnimationFrame(mt);
-        PROF2D.cancel(); BOX2D.cancel();
+        PROF2D.cancel(); BOX2D.cancel(); if (MEAS2D) MEAS2D.cancel();
         freeLoaded();
         shrinkT = setTimeout(() => { if (!on && cv) { cv.width = 0; cv.height = 0; } }, 300);
       }
-      if (v) { draw(); gather().catch(e => console.warn('lidar map', e)); setTimeout(redraw, 300); }
+      if (v) { draw(); updateScale(); gather().catch(e => console.warn('lidar map', e)); setTimeout(redraw, 300); }
       if (instant) requestAnimationFrame(() => { if (cv) cv.style.transition = 'opacity .25s'; });
     }
     addEventListener('pagehide', () => { clearTimeout(shrinkT); freeLoaded(); srcs.clear(); if (cv) { cv.width = 0; cv.height = 0; } });
-    return { setOn, setAlpha, analyzeView, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; if (building) dirty = true; else gather(); } };
+    return { setOn, setAlpha, analyzeView, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; if (building) dirty = true; else gather(); } };
   })();
 
   // ---- PROF2D: 2D LiDAR cross-section profile (Elevation + Before/After Change) ----
@@ -187,13 +286,14 @@ export function createLidar2D(ctx) {
     function toggle(force) {
       const next = force !== undefined ? !!force : !armed;
       if (next) {
-        if (!getT()) { toast('Load an area first (click a spot or drag a Box) to plot a profile', 2600); return; }
+        if (!getINDEX() && !getT()) { toast('Open a LiDAR folder first to plot a profile', 2200); return; }
         BOX2D.cancel();
+        if (MEAS2D) MEAS2D.cancel();
         if (CHG && CHG.armed) CHG.arm(false);
         PIN.hide();
         clearMap(); closeBox();
         armed = true; setCursor('crosshair');
-        toast('Click start (A) and end (B) points on the 2D LiDAR map for a cross-section profile', 2600);
+        toast('Click start (A) and end (B) points anywhere on the 2D LiDAR map for a profile', 2600);
       } else {
         armed = false; setCursor('');
         if (!box) clearMap();
@@ -227,28 +327,30 @@ export function createLidar2D(ctx) {
 
     function buildProfile(E0, N0, E1, N1, len) {
       const T = getT();
-      if (!T) { clearMap(); return; }
-      const Nsamp = Math.max(40, Math.min(240, Math.round(len / Math.max(0.5, T.cell * 0.8))));
+      const step = T ? Math.max(0.5, T.cell * 0.8) : Math.max(2, len / 180);
+      const Nsamp = Math.max(40, Math.min(240, Math.round(len / step)));
       const hasCH = !!(T && T.CH && $('colour').value === 'chg');
       const chView = hasCH ? CHG.view() : null;
       const medOff = hasCH && CHG.align ? T.CH.med : 0;
       const samples = [];
-      let zmin = Infinity, zmax = -Infinity, maxGain = 0, maxLoss = 0, validN = 0;
+      let zmin = Infinity, zmax = -Infinity, maxGain = 0, maxLoss = 0, validN = 0, hiN = 0, ovN = 0, chN = 0;
 
       for (let i = 0; i <= Nsamp; i++) {
         const f = i / Nsamp, E = E0 + (E1 - E0) * f, N = N0 + (N1 - N0) * f, d = len * f;
-        const zLoaded = heightAt(E, N);
-        const gx = cellVal(T.GX, E, N), gy = cellVal(T.GY, E, N);
-        const slope = isFinite(gx) && isFinite(gy) ? Math.atan(Math.hypot(gx, gy)) * 57.29578 : NaN;
+        const sp = LMAP.sampleAt(E, N);
+        const zLoaded = sp ? sp.z : NaN;
+        const slope = sp ? sp.slope : NaN;
         let zNew = zLoaded, zOld = NaN, dz = NaN;
         if (isFinite(zLoaded)) {
           validN++;
-          if (hasCH) {
+          if (sp.hiRes) hiN++; else ovN++;
+          if (hasCH && sp.hiRes) {
             const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell);
             if (c >= 0 && r >= 0 && c < T.nx && r < T.ny) {
               const idx = r * T.nx + c, dRaw = T.CH.D[idx];
               const dShown = chView ? chView[idx] * CHG.sign : NaN;
               if (dRaw === dRaw) {
+                chN++;
                 const zOther = zLoaded - (dRaw - medOff);
                 if (CHG.sign > 0) { zNew = zLoaded; zOld = zOther; }
                 else { zNew = zOther; zOld = zLoaded; }
@@ -263,12 +365,12 @@ export function createLidar2D(ctx) {
         }
         samples.push({ f, d, E, N, zNew, zOld, dz, slope });
       }
-      if (validN < 2) { toast('Profile line does not cross the loaded LiDAR area', 2200); clearMap(); return; }
+      if (validN < 2) { toast('Profile line does not cross visible LiDAR tiles (wait a moment for tiles to load)', 2400); clearMap(); return; }
       pts = samples;
-      renderChart(len, zmin, zmax, hasCH, maxGain, maxLoss);
+      renderChart(len, zmin, zmax, hasCH && chN > 1, maxGain, maxLoss, ovN > 0 && hiN === 0);
     }
 
-    function renderChart(len, zmin, zmax, hasCH, maxGain, maxLoss) {
+    function renderChart(len, zmin, zmax, hasCH, maxGain, maxLoss, isOvOnly) {
       closeBox();
       const W = 520, H = hasCH ? 176 : 152, pl = 44, pr = 12, pt = 10, pb = 22, pw = W - pl - pr;
       const eH = hasCH ? 96 : (H - pt - pb);
@@ -318,9 +420,12 @@ export function createLidar2D(ctx) {
 
       const yr = CHG.years ? [Math.max(...CHG.years), Math.min(...CHG.years)] : null;
       const lblNew = yr ? String(yr[0]) : 'Newer', lblOld = yr ? String(yr[1]) : 'Older';
+      const endDz = firstValid && lastValid ? (lastValid.zNew - firstValid.zNew) : NaN;
+      const avgGrade = isFinite(endDz) && len > 0.5 ? (endDz / len) * 100 : NaN;
+      const ovTag = isOvOnly ? ' · Overview DEM' : '';
       const meta = hasCH
         ? `Relief ${(zmax - zmin).toFixed(1)} m · <span style="color:#4fd1c5">${lblNew}</span> vs <span style="color:#b8c7d1">${lblOld}</span> · <span style="color:#ff8a7a">+${maxGain.toFixed(2)} m</span> / <span style="color:#8fb4ff">${maxLoss.toFixed(2)} m</span>`
-        : `Relief ${(zmax - zmin).toFixed(1)} m · ${zmin.toFixed(1)}–${zmax.toFixed(1)} m`;
+        : `Relief ${(zmax - zmin).toFixed(1)} m${isFinite(avgGrade) ? ` · Grade ${avgGrade >= 0 ? '+' : ''}${avgGrade.toFixed(1)}%` : ''} · ${zmin.toFixed(1)}–${zmax.toFixed(1)} m${ovTag}`;
 
       const yTicks = [hi, (lo + hi) / 2, lo].map(z =>
         `<line x1="${pl}" y1="${sy(z).toFixed(1)}" x2="${W - pr}" y2="${sy(z).toFixed(1)}" stroke="rgba(255,255,255,.09)" stroke-width="1"/>` +
@@ -330,7 +435,7 @@ export function createLidar2D(ctx) {
 
       box = document.createElement('div');
       box.id = 'profBox';
-      box.innerHTML = `<div class="phd" title="Drag to move"><span style="color:#6f808a;letter-spacing:-1px">⋮⋮</span><b>Profile · ${len < 1000 ? len.toFixed(0) + ' m' : (len / 1000).toFixed(2) + ' km'}</b><span class="pmeta">${meta}</span><div class="pbtns"><button type="button" id="profNew">New line</button><button type="button" id="profX">✕</button></div></div>
+      box.innerHTML = `<div class="phd" title="Drag to move"><span style="color:#6f808a;letter-spacing:-1px">⋮⋮</span><b>Profile · ${len < 1000 ? len.toFixed(0) + ' m' : (len / 1000).toFixed(2) + ' km'}</b><span class="pmeta">${meta}</span><div class="pbtns"><button type="button" id="profCp" title="Copy profile summary">Copy</button><button type="button" id="profNew">New line</button><button type="button" id="profX">✕</button></div></div>
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
           ${yTicks}${xTicks}
           ${fillArea ? `<path d="${fillArea}" fill="rgba(79,209,197,.16)"/>` : ''}
@@ -359,6 +464,13 @@ export function createLidar2D(ctx) {
         addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
       });
 
+      box.querySelector('#profCp').onclick = e => {
+        e.currentTarget.blur();
+        const txt = `Profile ${len < 1000 ? len.toFixed(1) + ' m' : (len / 1000).toFixed(3) + ' km'} | Relief ${(zmax - zmin).toFixed(1)} m (${zmin.toFixed(1)}–${zmax.toFixed(1)} m)` +
+          (isFinite(avgGrade) ? ` | Grade ${avgGrade >= 0 ? '+' : ''}${avgGrade.toFixed(1)}%` : '') +
+          (hasCH ? ` | Change +${maxGain.toFixed(2)} m / ${maxLoss.toFixed(2)} m` : '');
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Profile summary copied', 1400)).catch(() => {});
+      };
       box.querySelector('#profX').onclick = e => { e.currentTarget.blur(); cancel(); };
       box.querySelector('#profNew').onclick = e => { e.currentTarget.blur(); toggle(true); };
       const svg = box.querySelector('svg'), curL = box.querySelector('#profCur'), dot = box.querySelector('#profDot'), rd = box.querySelector('#profRead');
@@ -413,6 +525,7 @@ export function createLidar2D(ctx) {
       if (next) {
         if (!getINDEX()) { toast('Open your LiDAR folder first.', 1600); return; }
         PROF2D.cancel();
+        if (MEAS2D) MEAS2D.cancel();
         if (CHG && CHG.armed) CHG.arm(false);
         PIN.hide(); clearBox();
         armed = true; setCursor('crosshair');
@@ -441,9 +554,10 @@ export function createLidar2D(ctx) {
     mc.addEventListener('mousedown', e => {
       if (!LMAP.on || !getINDEX() || e.button !== 0) return;
       if (!armed && !e.shiftKey) return;
-      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox,#mapAct')) return;
+      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox,#mapAct,#measBox')) return;
       e.preventDefault(); e.stopPropagation();
       if (PROF2D.armed) PROF2D.toggle(false);
+      if (MEAS2D && MEAS2D.armed) MEAS2D.cancel();
       PIN.hide(); clearBox();
       drawing = true;
       map.dragging.disable();
@@ -498,5 +612,141 @@ export function createLidar2D(ctx) {
     };
   })();
 
-  return { LMAP, PROF2D, BOX2D };
+  // ---- MEAS2D: 2D multi-point distance, bearing, elevation & grade ruler ----
+  MEAS2D = (() => {
+    const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const fmtD = m => m < 1000 ? `${m.toFixed(1)} m` : `${(m / 1000).toFixed(3)} km`;
+    const bearingOf = (dE, dN) => { const a = (Math.atan2(dE, dN) * 180 / Math.PI + 360) % 360; return `${String(Math.round(a)).padStart(3, '0')}° ${DIRS[Math.round(a / 45) % 8]}`; };
+    let armed = false, verts = [], poly = null, rubber = null, rubTip = null, box = null;
+    const grp = L.layerGroup();
+
+    function setCursor(c) { if (map.getContainer) map.getContainer().style.cursor = c; }
+    function closeBox() { if (box) { box.remove(); box = null; } }
+    function clearMap() {
+      grp.clearLayers();
+      if (map.hasLayer(grp)) map.removeLayer(grp);
+      poly = null; rubber = null; rubTip = null; verts = [];
+    }
+    function cancel() {
+      armed = false; setCursor('');
+      clearMap(); closeBox();
+    }
+    function finish() {
+      armed = false; setCursor('');
+      if (rubber) { grp.removeLayer(rubber); rubber = null; }
+      if (rubTip) { grp.removeLayer(rubTip); rubTip = null; }
+      if (verts.length < 2) cancel();
+      else updateBox();
+    }
+    function toggle(force) {
+      const next = force !== undefined ? !!force : !armed;
+      if (next) {
+        PROF2D.cancel(); BOX2D.cancel();
+        if (CHG && CHG.armed) CHG.arm(false);
+        PIN.hide();
+        clearMap(); closeBox();
+        armed = true; setCursor('crosshair');
+        toast('Click points to measure distance, bearing & grade (double-click or Esc to finish)', 2600);
+      } else if (verts.length >= 2) {
+        finish();
+      } else {
+        cancel();
+      }
+    }
+
+    function stats() {
+      let horiz = 0, slope3d = 0, hasZ = true;
+      for (let i = 1; i < verts.length; i++) {
+        const a = verts[i - 1], b = verts[i];
+        const dh = Math.hypot(b.E - a.E, b.N - a.N);
+        horiz += dh;
+        if (isFinite(a.z) && isFinite(b.z)) slope3d += Math.hypot(dh, b.z - a.z);
+        else hasZ = false;
+      }
+      const first = verts[0], last = verts[verts.length - 1], prev = verts[verts.length - 2];
+      const dz = first && last && isFinite(first.z) && isFinite(last.z) ? last.z - first.z : NaN;
+      const gradePct = isFinite(dz) && horiz > 0.5 ? (dz / horiz) * 100 : NaN;
+      const gradeDeg = isFinite(dz) && horiz > 0.5 ? Math.atan(Math.abs(dz) / horiz) * 57.29578 : NaN;
+      const brg = prev && last ? bearingOf(last.E - prev.E, last.N - prev.N) : '';
+      return { horiz, slope3d: hasZ ? slope3d : NaN, dz, gradePct, gradeDeg, brg };
+    }
+
+    function updateBox() {
+      if (verts.length < 2) { closeBox(); return; }
+      const s = stats();
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'measBox';
+        box.addEventListener('pointerdown', e => e.stopPropagation());
+        box.addEventListener('click', e => {
+          e.stopPropagation();
+          const b = e.target.closest('button'); if (!b) return;
+          b.blur();
+          if (b.dataset.m === 'new') toggle(true);
+          else if (b.dataset.m === 'cp') {
+            const cur = stats();
+            const txt = `Distance ${fmtD(cur.horiz)}` +
+              (isFinite(cur.slope3d) ? ` (3D ${fmtD(cur.slope3d)})` : '') +
+              (isFinite(cur.dz) ? ` | Δz ${cur.dz >= 0 ? '+' : '−'}${Math.abs(cur.dz).toFixed(1)} m (${cur.gradePct >= 0 ? '+' : ''}${cur.gradePct.toFixed(1)}% / ${cur.gradeDeg.toFixed(1)}°)` : '') +
+              (cur.brg ? ` | Bearing ${cur.brg}` : '');
+            if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Measurement copied', 1400)).catch(() => {});
+          } else if (b.dataset.m === 'x') cancel();
+        });
+        document.body.appendChild(box);
+      }
+      const bits = [`<b>${fmtD(s.horiz)}</b>`];
+      if (isFinite(s.slope3d) && Math.abs(s.slope3d - s.horiz) >= 0.2) bits.push(`3D ${fmtD(s.slope3d)}`);
+      if (isFinite(s.dz)) bits.push(`Δz ${s.dz >= 0 ? '+' : '−'}${Math.abs(s.dz).toFixed(1)} m (${s.gradePct >= 0 ? '+' : ''}${s.gradePct.toFixed(1)}% · ${s.gradeDeg.toFixed(1)}°)`);
+      if (s.brg) bits.push(s.brg);
+      box.innerHTML = bits.join('<span class="msep"> · </span>') +
+        `<button type="button" data-m="cp" title="Copy measurement">Copy</button>` +
+        `<button type="button" data-m="new">New</button>` +
+        `<button type="button" data-m="x" title="Clear (Esc)">✕</button>`;
+    }
+
+    function onMapClick(latlng) {
+      if (!armed) return;
+      const [E, N] = utm(latlng.lat, latlng.lng);
+      const sp = LMAP.sampleAt(E, N);
+      const z = sp ? sp.z : NaN;
+      if (verts.length) {
+        const last = verts[verts.length - 1];
+        if (Math.hypot(E - last.E, N - last.N) < 0.5) return;
+      }
+      if (!map.hasLayer(grp)) grp.addTo(map);
+      verts.push({ E, N, z, ll: latlng });
+      const first = verts.length === 1;
+      L.circleMarker(latlng, { radius: first ? 5.5 : 4.5, color: '#fff', weight: 2, fillColor: first ? '#4fd1c5' : '#ffd27a', fillOpacity: 1, interactive: false }).addTo(grp);
+      if (verts.length >= 2) {
+        const prev = verts[verts.length - 2];
+        const segLen = Math.hypot(E - prev.E, N - prev.N);
+        if (!poly) poly = L.polyline(verts.map(v => v.ll), { color: '#4fd1c5', weight: 2.5, interactive: false }).addTo(grp);
+        else poly.setLatLngs(verts.map(v => v.ll));
+        const midLL = L.latLng((prev.ll.lat + latlng.lat) / 2, (prev.ll.lng + latlng.lng) / 2);
+        L.tooltip({ permanent: true, direction: 'center', className: 'measLbl', interactive: false })
+          .setLatLng(midLL).setContent(fmtD(segLen)).addTo(grp);
+        updateBox();
+      }
+    }
+
+    map.on('mousemove', e => {
+      if (!armed || !verts.length) return;
+      const prev = verts[verts.length - 1];
+      if (!rubber) rubber = L.polyline([prev.ll, e.latlng], { color: '#4fd1c5', weight: 2, dashArray: '5 5', interactive: false }).addTo(grp);
+      else rubber.setLatLngs([prev.ll, e.latlng]);
+      const [E, N] = utm(e.latlng.lat, e.latlng.lng);
+      const d = Math.hypot(E - prev.E, N - prev.N);
+      const txt = `${fmtD(d)} · ${bearingOf(E - prev.E, N - prev.N)}`;
+      if (!rubTip) rubTip = L.tooltip({ permanent: true, direction: 'top', offset: [0, -8], className: 'measLbl', interactive: false }).setLatLng(e.latlng).setContent(txt).addTo(grp);
+      else rubTip.setLatLng(e.latlng).setContent(txt);
+    });
+
+    return {
+      toggle, cancel, finish, onMapClick,
+      get armed() { return armed; },
+      get open() { return verts.length > 0 || !!box; },
+    };
+  })();
+
+  return { LMAP, PROF2D, BOX2D, MEAS2D };
 }
