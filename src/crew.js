@@ -152,8 +152,11 @@ function makeCharacter({ hat = HATS[0], seed = 1, variety = false, body: kind = 
     const go = (1 - s.sit) * (1 - s.fly), amp = Math.min(.95, s.spd * .42) * go, sw = Math.sin(s.ph) * amp, run = Math.min(1, Math.max(0, (s.spd - 2) / 2));
     legL.rotation.set(sw - 1.5 * s.sit, 0, 0); legR.rotation.set(-sw - 1.5 * s.sit, 0, 0);
     const hold = Math.max(s.photo, s.sit), reach = 1.0 - .55 * s.lap;
-    armL.rotation.set(-sw * .85 * (1 - hold) - reach * s.sit - 1.15 * s.photo - run * .35 * go, 0, -.04 + .22 * s.photo);
-    armR.rotation.set(sw * .85 * (1 - hold) * (1 - s.tape) - reach * s.sit - 1.15 * s.photo - .75 * s.tape - run * .35 * go, 0, .04 - .22 * s.photo - .12 * s.tape);
+    const inHeli = seated && ride === 'heli';
+    armL.position.x = inHeli ? -ax + .055 : -ax;
+    armR.position.x = inHeli ? ax - .055 : ax;
+    armL.rotation.set(-sw * .85 * (1 - hold) - (inHeli ? .82 : reach) * s.sit - 1.15 * s.photo - run * .35 * go, 0, (inHeli ? .26 : -.04) + .22 * s.photo);
+    armR.rotation.set(sw * .85 * (1 - hold) * (1 - s.tape) - (inHeli ? .72 : reach) * s.sit - 1.15 * s.photo - .75 * s.tape - run * .35 * go, 0, (inHeli ? -.16 : .04) - .22 * s.photo - .12 * s.tape);
     tapeM.visible = s.tape > .05;
     body.position.y = Math.abs(Math.sin(s.ph)) * .06 * Math.min(1, s.spd) * go - SEAT_DROP * s.sit * tall;
     upper.rotation.set((.05 * Math.min(1, s.spd) + .18 * run) * go + .06 * s.photo, 0, 0);
@@ -803,7 +806,7 @@ function makeHeli({ paint = '#d8453c', trim = '#f1f2ee' } = {}) {
   disc.position.copy(blades.position); g.add(disc);
   const tail = new THREE.Group(); tail.position.set(.14, 2.3, 7.15); g.add(tail); tail.add(mesh(vox([[.04, 1.45, .12, 0, 0, 0, K], [.04, .12, 1.45, 0, 0, 0, K]])));
   const y0 = 1.24 - HELI_D.skidH;
-  const seats = [{ p: new THREE.Vector3(.45, y0, -.62), role: 'drive' }, { p: new THREE.Vector3(-.45, y0, -.62), role: 'ride' }, { p: new THREE.Vector3(-.45, y0, .68), role: 'ride' }, { p: new THREE.Vector3(.45, y0, .68), role: 'ride' }];
+  const seats = [{ p: new THREE.Vector3(.40, y0, -.62), role: 'drive' }, { p: new THREE.Vector3(-.40, y0, -.62), role: 'ride' }, { p: new THREE.Vector3(-.42, y0, .68), role: 'ride' }, { p: new THREE.Vector3(.42, y0, .68), role: 'ride' }];
   const doors = seats.map(s => new THREE.Vector3(Math.sign(s.p.x) * 1.6, -HELI_D.skidH, s.p.z));
   // light anchors in the body frame, for the glow sprites (port, starboard, tail, beacon)
   const lights = [[-.98, .1, .1], [.98, .1, .1], [0, .51, 7.42], [0, 1.7, 1.45]];
@@ -1151,7 +1154,7 @@ function makeSurveyPin() {
 function makeSAA() {
   const root = new THREE.Group(), PX = .8, EW = .4, EH = .5, ED = .2, EY = 1.35, EX = PX - .27, EZ = -.06 - ED / 2, front = EZ - ED / 2;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  root.add(mesh(cached('inSAA9', () => mergeDispose([
+  root.add(mesh(cached('inSAA10', () => mergeDispose([
     cyl(.085, .92, 0, .44, 0, RED, 16), cyl(.1, .1, 0, .95, 0, '#2f8f3a', 16), cyl(.06, .015, 0, 1.005, 0, '#3aa846', 16),          // the SI's red casing, now with the SAA's green cap
     cyl(.03, 3.0, PX, 1.5, 0, GALV, 12), cyl(.034, .04, PX, 3.0, 0, '#8d969b', 12),                                                        // pole
     cyl(.012, .75, PX, 3.42, 0, '#7d8489', 8), cyl(.022, .14, PX, 3.08, 0, '#b9bec2', 8),                                                   // whip antenna + clamp
@@ -1162,11 +1165,24 @@ function makeSAA() {
     paintGeo(new THREE.BoxGeometry(.012, EH, ED).translate(EX - EW / 2 - .006, EY, EZ), '#efefe9'), paintGeo(new THREE.BoxGeometry(EW, .012, ED).translate(EX, EY + EH / 2 - .006, EZ), '#efefe9'),
     paintGeo(new THREE.BoxGeometry(EW, .012, ED).translate(EX, EY - EH / 2 + .006, EZ), '#efefe9'),
     ...[.16, -.16].map(y => paintGeo(new THREE.BoxGeometry(.03, .05, .02).translate(EX - EW / 2 + .008, EY + y, front + .02), '#c4c9cd')),
-    // inside: logger (top left) with terminal strips, charge controller (top right) with its terminal block, interface (low left), looms, coil, desiccant
-    paintGeo(new THREE.BoxGeometry(.21, .09, .035).translate(EX + .06, EY + .15, EZ + .055), '#202427'), paintGeo(new THREE.BoxGeometry(.19, .018, .02).translate(EX + .065, EY + .19, EZ + .035), '#2e9e4f'),
-    paintGeo(new THREE.BoxGeometry(.03, .025, .015).translate(EX + .15, EY + .12, EZ + .035), '#2e9e4f'), cyl(.007, .02, EX - .02, EY + .12, EZ + .03, '#c9a227', 8),
-    paintGeo(new THREE.BoxGeometry(.12, .06, .03).translate(EX - .12, EY + .14, EZ + .058), '#1c1f22'), paintGeo(new THREE.BoxGeometry(.1, .018, .012).translate(EX - .13, EY + .108, EZ + .045), '#2a2d30'),
-    paintGeo(new THREE.BoxGeometry(.04, .1, .03).translate(EX + .14, EY - .07, EZ + .058), '#202427'), paintGeo(new THREE.BoxGeometry(.016, .03, .015).translate(EX + .155, EY - .05, EZ + .04), '#2e9e4f'), paintGeo(new THREE.BoxGeometry(.016, .03, .015).translate(EX + .155, EY - .095, EZ + .04), '#2e9e4f'),
+    // inside: detailed field hardware (Campbell-style datalogger, Morningstar-style solar controller, Measurand SAA-232 interface)
+    // 1) Datalogger (top-left): brushed aluminum housing, dark end-caps, Phoenix green terminal blocks, brass ground lug
+    paintGeo(new THREE.BoxGeometry(.214, .092, .036).translate(EX + .06, EY + .15, EZ + .056), '#c4cbd0'),
+    paintGeo(new THREE.BoxGeometry(.206, .084, .006).translate(EX + .06, EY + .15, EZ + .038), '#23282d'),
+    paintGeo(new THREE.BoxGeometry(.188, .018, .018).translate(EX + .064, EY + .192, EZ + .037), '#2a9d4e'),
+    paintGeo(new THREE.BoxGeometry(.030, .026, .016).translate(EX + .152, EY + .122, EZ + .036), '#2a9d4e'),
+    cyl(.006, .018, EX - .022, EY + .122, EZ + .034, '#d4af37', 8),
+    paintGeo(new THREE.BoxGeometry(.034, .014, .010).translate(EX + .04, EY + .118, EZ + .036), '#9aa4ac'),
+    // 2) Solar charge controller (top-right): ribbed aluminum heatsink + dark body + 6-screw terminal strip
+    paintGeo(new THREE.BoxGeometry(.124, .064, .030).translate(EX - .12, EY + .142, EZ + .058), '#1c2126'),
+    ...[-.048, -.032, -.016, 0, .016, .032, .048].map(dx => paintGeo(new THREE.BoxGeometry(.005, .068, .008).translate(EX - .12 + dx, EY + .142, EZ + .072), '#98a2aa')),
+    paintGeo(new THREE.BoxGeometry(.108, .017, .016).translate(EX - .12, EY + .108, EZ + .046), '#2b3238'),
+    ...[-.042, -.025, -.008, .009, .026, .043].map(dx => cyl(.0035, .006, EX - .12 + dx, EY + .108, EZ + .039, '#cfd6dc', 6)),
+    // 3) SAA-to-RS232 interface (mid-left): DIN rail + slate converter module + dual green Phoenix blocks
+    paintGeo(new THREE.BoxGeometry(.068, .016, .006).translate(EX + .14, EY - .07, EZ + .074), '#b0b8be'),
+    paintGeo(new THREE.BoxGeometry(.044, .104, .032).translate(EX + .14, EY - .07, EZ + .058), '#232930'),
+    paintGeo(new THREE.BoxGeometry(.016, .032, .016).translate(EX + .156, EY - .046, EZ + .040), '#2a9d4e'),
+    paintGeo(new THREE.BoxGeometry(.016, .032, .016).translate(EX + .156, EY - .094, EZ + .040), '#2a9d4e'),
     // wiring, dressed like the real panel: square runs with red / black pairs side by side, one horizontal loom across
     // the middle, cable ties on it, a spare-cable coil by the gland. All on one plane just proud of the backplate.
     ...(() => { const z = EZ + .064, R = '#d8263a', B = '#17191b', w = .0032, out = [];
@@ -1180,14 +1196,22 @@ function makeSAA() {
       run([[-.165, -.04], [-.185, -.04], [-.185, -EH / 2 + .01]], DARK, .004);          // modem coax down to a bottom gland
       for (const x of [-.05, .02, .1]) out.push(paintGeo(new THREE.BoxGeometry(.006, .03, .012).translate(EX + x, EY + .03, z + .004), '#f2f2ee'));    // cable ties on the loom
       return out; })(),
-    cyl(.018, .03, EX + .18, EY - EH / 2 - .015, EZ + .04, '#5b6166', 8),                                                                       // SAA cable gland                                                                                // cable gland
+    cyl(.018, .03, EX + .18, EY - EH / 2 - .015, EZ + .04, '#5b6166', 8),                                                                       // SAA cable gland
     // battery box under the enclosure, conduit down the pole and across to the casing, solar lead
     tube(V(EX + .18, EY - EH / 2 - .03, EZ + .04), V(PX - .03, EY - .4, -.06), .03, '#1d2023'),
     ...leadGeo([V(EX + .18, EY - EH / 2 - .03, EZ + .04), V(PX - .03, EY - .4, -.06), V(PX - .03, .4, -.05), V(PX - .1, .05, -.08), V(.5, .03, -.2), V(.2, .03, -.12), V(.06, .3, -.02)]).map(g => g.scale(1, 1, 1)),
     ...[[PX - .03, EY - .4, -.06], [PX - .03, .4, -.05], [PX - .1, .05, -.08], [.5, .03, -.2], [.2, .03, -.12]].map(([x, y, z], i, A) => i < A.length - 1 ? tube(V(x, y, z), V(...A[i + 1]), .03, '#1d2023') : tube(V(x, y, z), V(.07, .25, -.03), .03, '#1d2023')),
-    // battery on the enclosure floor (left as you face it) wired to the charge controller; cellular modem with its coax up to the whip
-    paintGeo(new THREE.BoxGeometry(.13, .095, .07).translate(EX + .1, EY - EH / 2 + .06, EZ + .02), '#1f2326'), cyl(.008, .015, EX + .06, EY - EH / 2 + .114, EZ + .04, '#d8263a', 8), cyl(.008, .015, EX + .1, EY - EH / 2 + .114, EZ + .04, '#17191b', 8),
-    paintGeo(new THREE.BoxGeometry(.06, .085, .03).translate(EX - .13, EY - .04, EZ + .058), '#3a4654'), cyl(.004, .012, EX - .115, EY + .005, EZ + .04, '#3cd070', 6),
+    // 4) 12V SLA AGM Battery (floor, left) with lid seam, red/black terminal boots & brass spade posts
+    paintGeo(new THREE.BoxGeometry(.134, .088, .072).translate(EX + .1, EY - EH / 2 + .056, EZ + .02), '#23282d'),
+    paintGeo(new THREE.BoxGeometry(.136, .014, .074).translate(EX + .1, EY - EH / 2 + .104, EZ + .02), '#171a1d'),
+    paintGeo(new THREE.BoxGeometry(.020, .014, .016).translate(EX + .06, EY - EH / 2 + .115, EZ + .04), '#d8263a'),
+    paintGeo(new THREE.BoxGeometry(.020, .014, .016).translate(EX + .10, EY - EH / 2 + .115, EZ + .04), '#17191b'),
+    cyl(.004, .010, EX + .06, EY - EH / 2 + .124, EZ + .04, '#d4af37', 6), cyl(.004, .010, EX + .10, EY - EH / 2 + .124, EZ + .04, '#d4af37', 6),
+    // 5) Cellular Modem (AirLink-style ribbed aluminum chassis, gold SMA coax jack, status LED bezel)
+    paintGeo(new THREE.BoxGeometry(.064, .094, .032).translate(EX - .13, EY - .04, EZ + .058), '#2e3844'),
+    ...[-.030, -.015, 0, .015, .030].map(dy => paintGeo(new THREE.BoxGeometry(.068, .005, .024).translate(EX - .13, EY - .04 + dy, EZ + .060), '#475565')),
+    cyl(.0055, .014, EX - .166, EY - .04, EZ + .054, '#d4af37', 8),
+    cyl(.0045, .010, EX - .114, EY + .008, EZ + .046, '#d4af37', 6),
     // coax out the bottom, a drip loop under the box, across to the pole and up its side to the whip
     ...leadGeo([V(EX - .185, EY - EH / 2 - .02, EZ + .02), V(EX - .185, EY - EH / 2 - .045, EZ + .02), V(PX - .045, EY - EH / 2 - .045, EZ + .02), V(PX - .045, EY - EH / 2 - .045, -.035),
       V(PX - .035, EY - EH / 2, -.035), V(PX - .035, 2.95, -.035), V(PX, 3.05, -.03)], .004),   // coax: down from the gland, square along under the box, up the pole
@@ -1202,12 +1226,84 @@ function makeSAA() {
   const card = decal('saaHum', .045, .08, 64, 112, (g, w, h) => { g.fillStyle = '#f7f7f2'; g.fillRect(0, 0, w, h); for (const y of [28, 58, 88]) { g.fillStyle = '#1b1f22'; g.beginPath(); g.arc(40, y, 12, 0, 7); g.fill(); g.fillStyle = '#5aa9e6'; g.beginPath(); g.arc(40, y, 9, 0, 7); g.fill(); }
     g.fillStyle = '#555'; for (const y of [24, 54, 84]) g.fillRect(6, y, 18, 3); });
   card.position.set(EX - .0, EY - .12, EZ + ED / 2 - .022); card.rotation.y = Math.PI; root.add(card);
-  const face = decal('saaLogger', .2, .08, 200, 80, (g, w, h) => { g.fillStyle = '#202427'; g.fillRect(0, 0, w, h); g.fillStyle = '#9aa3a8'; g.font = '600 15px system-ui,sans-serif'; g.fillText('DATALOGGER', 74, 34);
-    g.fillStyle = '#c9ced2'; g.fillRect(84, 48, 34, 14); g.fillRect(132, 52, 16, 7); g.fillStyle = '#2e9e4f'; g.fillRect(8, 50, 28, 18); g.fillStyle = '#c9a227'; g.beginPath(); g.arc(176, 56, 6, 0, 7); g.fill(); });
-  face.position.set(EX + .06, EY + .145, EZ + .036); face.rotation.y = Math.PI; root.add(face);
-  const ctrl = decal('saaCtrl', .11, .05, 132, 60, (g, w, h) => { g.fillStyle = '#1c1f22'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2c300'; g.font = '700 13px system-ui,sans-serif'; g.fillText('SOLAR 10A', 8, 18);
-    for (const [x, c] of [[70, '#3cd070'], [88, '#f2c300'], [106, '#e53935']]) { g.fillStyle = c; g.beginPath(); g.arc(x, 34, 4, 0, 7); g.fill(); } });
-  ctrl.position.set(EX - .12, EY + .145, EZ + .042); ctrl.rotation.y = Math.PI; root.add(ctrl);
+  // 1) Datalogger faceplate (CR1000X-style: labeled green Phoenix screw strips, ports, LEDs)
+  const face = decal('saaLogger2', .204, .082, 256, 104, (g, w, h) => {
+    g.fillStyle = '#1e242a'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#9aa6b0'; g.lineWidth = 3; g.strokeRect(2, 2, w - 4, h - 4);
+    // Top green Phoenix terminal strip with individual brass screws
+    g.fillStyle = '#258f47'; g.fillRect(10, 6, 236, 18);
+    for (let i = 0; i < 16; i++) { g.fillStyle = '#d4af37'; g.beginPath(); g.arc(18 + i * 14.6, 15, 3, 0, 7); g.fill(); }
+    // Brand & model header
+    g.fillStyle = '#eef4f8'; g.font = '700 15px monospace'; g.fillText('CR1000X', 14, 46);
+    g.fillStyle = '#7fa3b8'; g.font = '600 10px monospace'; g.fillText('DATALOGGER · TELEMETRY', 92, 46);
+    // Status LEDs (PWR / STAT / COM)
+    for (const [x, c, lb] of [[20, '#3ef08a', 'PWR'], [54, '#ffd27a', 'COM'], [88, '#4fd1c5', 'LOG']]) {
+      g.fillStyle = c; g.beginPath(); g.arc(x, 66, 4.5, 0, 7); g.fill();
+      g.fillStyle = '#9fb2bf'; g.font = '600 9px monospace'; g.fillText(lb, x - 9, 82);
+    }
+    // CS I/O DB9 + Ethernet + USB-C + 12V terminal block
+    g.fillStyle = '#aeb8c0'; g.fillRect(118, 58, 34, 18); g.fillStyle = '#161a1e'; g.fillRect(123, 62, 24, 10);
+    g.fillStyle = '#aeb8c0'; g.fillRect(160, 58, 22, 18); g.fillStyle = '#161a1e'; g.fillRect(164, 62, 14, 10);
+    g.fillStyle = '#258f47'; g.fillRect(192, 56, 48, 22);
+    for (let i = 0; i < 3; i++) { g.fillStyle = '#d4af37'; g.beginPath(); g.arc(202 + i * 14, 67, 3, 0, 7); g.fill(); }
+    g.fillStyle = '#8fa3ae'; g.font = '600 8px monospace'; g.fillText('CS I/O   ETH     12V  G', 118, 92);
+  });
+  face.position.set(EX + .06, EY + .148, EZ + .034); face.rotation.y = Math.PI; root.add(face);
+  // 2) Solar Charge Controller faceplate (Morningstar SunSaver-style)
+  const ctrl = decal('saaCtrl2', .116, .056, 160, 78, (g, w, h) => {
+    g.fillStyle = '#181e24'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2c300'; g.fillRect(0, 0, w, 16);
+    g.fillStyle = '#11161a'; g.font = '800 10px system-ui,sans-serif'; g.fillText('SUNSAVER 10A · SOLAR', 8, 12);
+    for (const [x, c, lb] of [[32, '#3ef08a', 'CHG'], [80, '#4fd1c5', 'BATT'], [128, '#ffd27a', 'LOAD']]) {
+      g.fillStyle = c; g.beginPath(); g.arc(x, 34, 5, 0, 7); g.fill();
+      g.fillStyle = '#c4d2dc'; g.font = '700 9px monospace'; g.textAlign = 'center'; g.fillText(lb, x, 50);
+    }
+    g.fillStyle = '#2b343c'; g.fillRect(6, 56, w - 12, 16);
+    g.fillStyle = '#9db2c0'; g.font = '600 8px monospace'; g.textAlign = 'center';
+    g.fillText('SOL + -   BAT + -   LD + -', w / 2, 67);
+  });
+  ctrl.position.set(EX - .12, EY + .144, EZ + .041); ctrl.rotation.y = Math.PI; root.add(ctrl);
+  // 3) Cellular Modem faceplate (Sierra Wireless AirLink LTE-style)
+  const modemDec = decal('saaModem', .058, .086, 96, 144, (g, w, h) => {
+    g.fillStyle = '#26313d'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#627487'; g.lineWidth = 2; g.strokeRect(2, 2, w - 4, h - 4);
+    g.fillStyle = '#eef4f8'; g.font = '700 11px monospace'; g.fillText('AIRLINK', 10, 22);
+    g.fillStyle = '#4fd1c5'; g.font = '700 9px monospace'; g.fillText('4G LTE · CELL', 10, 36);
+    const leds = [['PWR', '#3ef08a'], ['NET', '#3ef08a'], ['SIG', '#4fd1c5'], ['ACT', '#ffd27a'], ['GPS', '#3ef08a']];
+    leds.forEach(([lb, c], i) => {
+      const y = 56 + i * 16;
+      g.fillStyle = c; g.beginPath(); g.arc(18, y, 4, 0, 7); g.fill();
+      g.fillStyle = '#cfdce5'; g.font = '700 10px monospace'; g.fillText(lb, 30, y + 3.5);
+    });
+    g.fillStyle = '#14191e'; g.fillRect(10, 128, 76, 10);
+  });
+  modemDec.position.set(EX - .13, EY - .04, EZ + .041); modemDec.rotation.y = Math.PI; root.add(modemDec);
+  // 4) SAA-232 Interface faceplate
+  const intfDec = decal('saaIntf', .038, .096, 72, 160, (g, w, h) => {
+    g.fillStyle = '#1e242b'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4a5763'; g.lineWidth = 2; g.strokeRect(2, 2, w - 4, h - 4);
+    g.fillStyle = '#3aa846'; g.fillRect(6, 8, w - 12, 18);
+    g.fillStyle = '#ffffff'; g.font = '800 11px monospace'; g.textAlign = 'center'; g.fillText('SAA-232', w / 2, 21);
+    for (const [y, c, lb] of [[48, '#3ef08a', 'PWR'], [70, '#ffd27a', 'TX'], [92, '#4fd1c5', 'RX']]) {
+      g.fillStyle = c; g.beginPath(); g.arc(18, y, 4, 0, 7); g.fill();
+      g.fillStyle = '#c8d6df'; g.font = '700 10px monospace'; g.textAlign = 'left'; g.fillText(lb, 28, y + 3.5);
+    }
+    g.fillStyle = '#8da0ad'; g.font = '600 9px monospace'; g.textAlign = 'center';
+    g.fillText('RS-232', w / 2, 124); g.fillText('INTERF.', w / 2, 138);
+  });
+  intfDec.position.set(EX + .135, EY - .07, EZ + .041); intfDec.rotation.y = Math.PI; root.add(intfDec);
+  // 5) 12V SLA AGM Battery front label
+  const batDec = decal('saaBat', .122, .072, 180, 104, (g, w, h) => {
+    g.fillStyle = '#21262b'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d8263a'; g.fillRect(0, 0, w, 20);
+    g.fillStyle = '#ffffff'; g.font = '800 12px system-ui,sans-serif'; g.fillText('12V · 12Ah AGM', 10, 14);
+    g.fillStyle = '#e5edf2'; g.font = '700 12px monospace'; g.fillText('SEALED LEAD-ACID', 10, 42);
+    g.fillStyle = '#9aaab5'; g.font = '600 10px monospace'; g.fillText('FLOAT: 13.5–13.8V', 10, 62);
+    g.fillText('CYCLE: 14.4–15.0V', 10, 78);
+    g.fillStyle = '#ff6b6b'; g.font = '800 14px monospace'; g.fillText('+', 154, 44);
+    g.fillStyle = '#9aaab5'; g.fillText('−', 154, 78);
+  });
+  batDec.position.set(EX + .10, EY - EH / 2 + .056, EZ - .017); batDec.rotation.y = Math.PI; root.add(batDec);
   // solar panel, portrait, steep tilt, on the side arm
   const panel = new THREE.Group(); panel.position.set(PX + .32, 2.2, -.1); panel.rotation.set(.32, 0, 0); root.add(panel);
   panel.add(mesh(cached('inPanel2', () => mergeDispose([paintGeo(new THREE.BoxGeometry(.46, .6, .03), '#d0d4d7'), paintGeo(new THREE.BoxGeometry(.42, .56, .01).translate(0, 0, -.017), '#1d2a3f'),

@@ -433,8 +433,11 @@ export function createPOV(ctx) {
         out.push(m);
       }
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.026, 6, 12), new THREE.MeshLambertMaterial({ color: '#9aa3a8' }));
-      ring.position.set(0, yTop + 0.05, 0);
+      ring.position.set(0, yTop + 0.06, 0);
       out.push(ring);
+      const shackle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.14, 8), new THREE.MeshLambertMaterial({ color: '#ff6a1a' }));
+      shackle.position.set(0, yTop + 0.15, 0);
+      out.push(shackle);
       return out;
     }
 
@@ -451,7 +454,7 @@ export function createPOV(ctx) {
         ...[-.64, 0, .64].map(z => [1.52, .62, .05, 0, .36, z, '#e86a1f']),
       ]), CREW.bodyMat));
       makeBridle(0.72, 0.62, 0.62, 1.85).forEach(m => g.add(m));
-      topOff = 1.90; halfH = 0.05;
+      topOff = 2.02; halfH = 0.05;
       loadMesh = g; root.add(g);
     }
 
@@ -523,13 +526,13 @@ export function createPOV(ctx) {
         const damp = Math.exp(-h * 0.55);
         vel.x *= damp; vel.z *= damp; vel.y *= Math.exp(-h * 0.8);
         pos.addScaledVector(vel, h);
-        Ltop.set(pos.x, pos.y + topOff, pos.z);
-        dir.copy(Ltop).sub(H);
+        // constrain total distance from heli belly hook H to cargo base along the rigid bridle + cable
+        const totalLen = LINE_LEN + topOff;
+        dir.copy(pos).sub(H);
         const dist = dir.length();
-        if (dist > LINE_LEN && dist > 1e-4) {
+        if (dist > totalLen && dist > 1e-4) {
           dir.divideScalar(dist);
-          const pull = dist - LINE_LEN;
-          pos.addScaledVector(dir, -pull);
+          pos.addScaledVector(dir, -(dist - totalLen));
           const vn = vel.dot(dir);
           if (vn > 0) vel.addScaledVector(dir, -vn * 1.15);
         }
@@ -545,16 +548,6 @@ export function createPOV(ctx) {
           loadAgl = pos.y - fl2;
           yaw += wrapPI(heli.yaw - yaw) * Math.min(1, h * 1.4);
         }
-        Ltop.set(pos.x, pos.y + topOff, pos.z);
-        dir.copy(Ltop).sub(H);
-        const cLen = dir.length();
-        if (cLen > 0.1) {
-          mid.copy(H).add(Ltop).multiplyScalar(0.5);
-          cable.position.copy(mid);
-          cable.scale.set(1, cLen, 1);
-          cable.quaternion.setFromUnitVectors(UP_V, dir.divideScalar(cLen));
-          cable.visible = true;
-        } else cable.visible = false;
       } else {
         const dropFloor = isFinite(g) ? floor : pos.y;
         if (pos.y > dropFloor) {
@@ -568,14 +561,27 @@ export function createPOV(ctx) {
         cable.visible = false;
       }
 
+      // orient the load FIRST so we can attach the cable to the exact rotated world position of the bridle ring/shackle
       root.position.copy(pos);
       if (hooked && loadAgl > 0.2) {
-        Ltop.set(pos.x, pos.y + topOff, pos.z);
-        dir.copy(H).sub(Ltop).normalize();
+        dir.copy(H).sub(pos);
+        if (dir.lengthSq() > 1e-6) dir.normalize(); else dir.copy(UP_V);
         tmpQ.setFromUnitVectors(UP_V, dir);
         root.quaternion.copy(tmpQ).multiply(tmpQ2.setFromAxisAngle(UP_V, -yaw));
       } else {
         root.quaternion.setFromAxisAngle(UP_V, -yaw);
+      }
+      if (hooked) {
+        Ltop.set(0, topOff, 0).applyQuaternion(root.quaternion).add(pos);
+        dir.copy(Ltop).sub(H);
+        const cLen = dir.length();
+        if (cLen > 0.1) {
+          mid.copy(H).add(Ltop).multiplyScalar(0.5);
+          cable.position.copy(mid);
+          cable.scale.set(1, cLen, 1);
+          cable.quaternion.setFromUnitVectors(UP_V, dir.divideScalar(cLen));
+          cable.visible = true;
+        } else cable.visible = false;
       }
       root.visible = true;
     }

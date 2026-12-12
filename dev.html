@@ -6051,14 +6051,12 @@ const LAYOUT = (() => {
   bM.onclick = e => { e.currentTarget.blur(); if (MAP2D.on) MAP2D.exit(); else if (body.classList.contains('bigmap')) toggleBig(false); else openMap(); };
   const swHtml = '<button type="button" data-k="sat">Satellite</button><button type="button" data-k="lidar">LiDAR</button>';
   const sw1 = h('div', { class: 'mswitch', title: 'Satellite map or the LiDAR from above' }, swHtml); head.insertBefore(sw1, head.firstChild);
-  // Dedicated 2D LiDAR mini-toolbar (only visible in 2D LiDAR mode): layer switcher, opacity, compare, custom box, cross-section profile, quick 3D entry
+  // Dedicated 2D LiDAR mini-toolbar (only visible in 2D LiDAR mode): layer switcher, opacity, custom box, cross-section profile
   const lidTools = h('div', { id: 'lidTools', title: '2D LiDAR layer & Change Detection tools' },
     '<div class="lseg"><button type="button" data-c="hill">Hillshade</button><button type="button" data-c="slope">Slope</button><button type="button" data-c="chg">Change</button></div>' +
     '<label class="lop hidden" id="lidOpW" title="Blend Change Detection colours over LiDAR hillshade"><span>Opacity</span><input type="range" id="lidOp" min="0" max="1" step="0.05" value="0.9"></label>' +
-    '<button type="button" class="lbtn" id="lidCmp" title="Pick or change the comparison LiDAR folder">Compare…</button>' +
     '<button type="button" class="lbtn" id="lidBox" title="Drag a custom box on the 2D LiDAR map (or hold Shift + drag anytime)">Box</button>' +
-    '<button type="button" class="lbtn" id="lidProf" title="Click two points on the 2D LiDAR map to plot an elevation &amp; Before/After change profile">Profile</button>' +
-    '<button type="button" class="lbtn hidden" id="lid3d" title="Enter 3D view at the loaded area">3D ↗</button>');
+    '<button type="button" class="lbtn" id="lidProf" title="Click two points on the 2D LiDAR map to plot an elevation &amp; Before/After change profile">Profile</button>');
   head.insertBefore(lidTools, sw1.nextSibling);
   let opT = 0;
   lidTools.querySelector('#lidOp').addEventListener('input', e => {
@@ -6084,10 +6082,8 @@ const LAYOUT = (() => {
       PIN.refresh(); sw();
       return;
     }
-    if (e.target.closest('#lidCmp')) { e.target.blur(); CHG.pick('dir'); return; }
     if (e.target.closest('#lidBox')) { e.target.blur(); if (typeof BOX2D !== 'undefined') BOX2D.toggle(); sw(); return; }
     if (e.target.closest('#lidProf')) { e.target.blur(); if (typeof PROF2D !== 'undefined') PROF2D.toggle(); sw(); return; }
-    if (e.target.closest('#lid3d')) { e.target.blur(); toggleBig(false); return; }
   });
   function sw() {
     bM.classList.toggle('open', mapOpen());
@@ -6098,12 +6094,8 @@ const LAYOUT = (() => {
     for (const b of lidTools.querySelectorAll('.lseg button')) b.classList.toggle('on', b.dataset.c === col || (b.dataset.c === 'hill' && !['slope', 'chg'].includes(col)));
     lidTools.querySelector('#lidOpW').classList.toggle('hidden', col !== 'chg');
     const opIn = lidTools.querySelector('#lidOp'); if (document.activeElement !== opIn) opIn.value = String(CHG.opacity ?? 0.9);
-    const cmpB = lidTools.querySelector('#lidCmp'), hasC = CHG.files && CHG.files.length;
-    cmpB.classList.toggle('has', !!hasC);
-    cmpB.textContent = hasC ? `${(CHG.name || 'Compare').slice(0, 14)} (${CHG.files.length})` : 'Compare…';
     lidTools.querySelector('#lidBox').classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
     lidTools.querySelector('#lidProf').classList.toggle('on', typeof PROF2D !== 'undefined' && PROF2D.armed);
-    lidTools.querySelector('#lid3d').classList.toggle('hidden', !T);
   }
   addEventListener('click', e => { const b = e.target.closest('.mswitch button'); if (!b || b.disabled) return; b.blur(); openMap(b.dataset.k); });
   setInterval(() => { if (!document.hidden) sw(); }, 600);
@@ -6156,30 +6148,12 @@ const LAYOUT = (() => {
     camera.getWorldDirection(fwd);
     const hd = veh ? veh.yaw : mode === 'orbit' ? Math.atan2(fwd.x, -fwd.z) : Math.atan2(fwd.x, -fwd.z);
     const E = pp.x + T.cx, N = T.cy - pp.z;
-    const sig = `${E.toFixed(1)},${N.toFixed(1)},${hd.toFixed(3)},${MP.active ? Math.round(now / 250) : 0},${STREAM && STREAM.active ? STREAM.rev : 0}`;
+    const sig = `${E.toFixed(1)},${N.toFixed(1)},${hd.toFixed(3)},${MP.active ? Math.round(now / 250) : 0}`;
     if (!fresh && sig === lastSig && now - last < 1000) return; lastSig = sig; last = now;
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#0c1114'; cx.fillRect(0, 0, W, W);
     cx.translate(W / 2, W / 2); cx.rotate(-hd); cx.scale(k, k);
     cx.drawImage(img, T.x0 - E, -(T.y1 - N), T.x1 - T.x0, T.y1 - T.y0);       // map metres: +x east, +y south
-    if (STREAM && STREAM.active) {
-      for (const c of STREAM.chunksForMap()) {
-        const rx = c.x0 - E, ry = -(c.y0 + c.size - N);
-        if (c.state === 'ready') {
-          cx.fillStyle = c.lod === 0 ? 'rgba(79,209,197,.14)' : 'rgba(79,209,197,.05)';
-          cx.fillRect(rx, ry, c.size, c.size);
-          cx.strokeStyle = c.lod === 0 ? 'rgba(79,209,197,.55)' : 'rgba(79,209,197,.24)';
-          cx.lineWidth = (c.lod === 0 ? 1.6 : 1) / k;
-          cx.setLineDash([]);
-          cx.strokeRect(rx, ry, c.size, c.size);
-        } else {
-          cx.strokeStyle = 'rgba(255,210,122,.42)';
-          cx.lineWidth = 1.2 / k;
-          cx.setLineDash([6 / k, 5 / k]);
-          cx.strokeRect(rx, ry, c.size, c.size);
-        }
-      }
-      cx.setLineDash([]);
-    } else {
+    if (!(STREAM && STREAM.active)) {
       cx.strokeStyle = 'rgba(224,164,58,.85)'; cx.lineWidth = 2 / k; cx.strokeRect(T.x0 - E, -(T.y1 - N), T.x1 - T.x0, T.y1 - T.y0);
     }
     const dot = (e, n, r, fill, ring) => { cx.beginPath(); cx.arc(e - E, -(n - N), r / k, 0, 7); cx.fillStyle = fill; cx.fill(); if (ring) { cx.lineWidth = 1.5 / k; cx.strokeStyle = ring; cx.stroke(); } };
@@ -8076,7 +8050,7 @@ const SIM = (() => {
     x.strokeStyle = '#5fb3ff'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 12; i++) { const y = 30 + i * 10.5, v = 170 + Math.sin(i * .5) * 18 + (i > 7 ? (i - 7) * 4 : 0); i ? x.lineTo(v, y) : x.moveTo(v, y); } x.stroke();
     x.fillStyle = '#cfe3f1'; x.font = '10px monospace'; for (let i = 0; i < 9; i++) x.fillText(`${(5 - i * .5).toFixed(1)}  ${String(20 + i * 13).padStart(4)} ${String(-8 + i * 3).padStart(4)}`, 8, 40 + i * 14);
     const sc = new THREE.Mesh(new THREE.PlaneGeometry(.22, .145), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); sc.rotation.x = -Math.PI / 2; sc.position.y = .0095; t.add(sc);
-    t.position.set(0, -.7, .12); t.rotation.set(-1.15, 0, Math.PI); return t;
+    t.position.set(.05, -.66, .08); t.rotation.set(-.42, Math.PI, 0); return t;
   }
 
 
@@ -8091,8 +8065,17 @@ const SIM = (() => {
     const ang = Math.atan2(camera.position.x - P.x, camera.position.z - P.z), th = ang + Math.PI;
     const wl = kind === 'wl', top = wl ? .84 : .9, rad = wl ? .055 : .085;
     const casing = cyl(rad, top, wl ? mats.pvc : mats.red, 18); casing.position.y = top / 2; g.add(casing);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(rad * (wl ? .82 : .45), 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x090a0a })); hole.position.y = top + .001; g.add(hole);
-    if (!wl) { const inner = cyl(.035, .05, mats.alu, 16); inner.position.y = top + .005; g.add(inner); }
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(rad * (wl ? .82 : .58), 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050607 })); hole.position.y = top + (wl ? .001 : .026); g.add(hole);
+    if (!wl) {
+      // hollow open-top aluminum casing lip + dark recessed bore so the probe & cable visibly go INSIDE the casing
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(.048, .048, .05, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xd5d9dc, roughness: .35, metalness: .7, side: THREE.DoubleSide }));
+      rim.position.y = top + .005; g.add(rim);
+      const lip = new THREE.Mesh(new THREE.RingGeometry(.038, .050, 18).rotateX(-Math.PI / 2), mats.alu);
+      lip.position.y = top + .03; g.add(lip);
+      const bore = new THREE.Mesh(new THREE.CircleGeometry(.039, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x040506 }));
+      bore.position.y = top + .029; g.add(bore);
+      hole.visible = false;
+    }
     const [kx, kz] = rotY(-.45, -.15, th), capOff = wl ? cyl(.064, .07, mats.pvc, 14) : cyl(.102, .12, mats.alu, 16);
     capOff.rotation.x = Math.PI / 2; capOff.position.set(kx, gyAt(P, kx, kz) + (wl ? .064 : .102), kz); g.add(capOff);
     const ch = CREW.makeCharacter({ hat: CREW.HATS[0], seed: 7, body: ME.b, gear: 'none', outfit: CREWENV.outfit });
@@ -8108,8 +8091,14 @@ const SIM = (() => {
     } else if (kind === 'si') {
       s.reel = siReel(); s.reel.rotation.y = th; g.add(s.reel); const [rx, rz] = rotY(.2, 1.15, th); s.reel.position.set(cx + rx, gyAt(P, cx + rx, cz + rz), cz + rz);   // straight ahead, just past the casing
       s.probe = siProbe(); s.probe.rotation.y = Math.PI / 4; g.add(s.probe);
+      // casing-rim pulley assembly so the cable feeds cleanly over the rim and straight down inside the SI casing
+      const pul = new THREE.Group();
+      const clamp = cyl(.052, .04, mats.grey, 14); clamp.position.y = top + .01; pul.add(clamp);
+      const yoke = new THREE.Mesh(new THREE.BoxGeometry(.024, .11, .05), mats.alu); yoke.position.set(0, top + .08, .035); pul.add(yoke);
+      const wheel = cyl(.042, .016, mats.yellow, 18); wheel.rotation.z = Math.PI / 2; wheel.position.set(0, top + .12, .042); pul.add(wheel);
+      pul.rotation.y = th; g.add(pul); s.pul = pul;
       const [qx, qz] = rotY(.6, .3, th); s.coil = new THREE.Group(); s.coil.position.set(cx + qx, gyAt(P, cx + qx, cz + qz), cz + qz); g.add(s.coil);
-      s.tab = tablet(); ch.armL.add(s.tab); s.bottom = 5; s.d = -.5; s.phase = 'insert';
+      s.tab = tablet(); ch.armL.add(s.tab); s.bottom = 5; s.d = -.38; s.phase = 'insert';
     } else {
       const [rx, rz] = rotY(0, 1.25, th); s.horse = sawhorse(); s.horse.rotation.y = th + Math.PI; s.horse.position.set(rx, gyAt(P, rx, rz), rz); g.add(s.horse);   // 1.25 m beyond the casing, reel feeding off the top towards it
       s.build = saaParts(); s.build.P.rotation.y = Math.PI; g.add(s.build.P); s.ham = hammer(); s.ham.visible = false; ch.armR.add(s.ham);
@@ -8190,29 +8179,29 @@ const SIM = (() => {
     if (m.geometry !== UNIT) m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(c, 24, m.userData.r, 5, false);
     m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1);
   }
+  // smooth multi-point curved cable (natural arch over probe/pulley and straight down into the casing)
+  function splineCord(m, pts) {
+    const c = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', .45);
+    if (m.geometry !== UNIT) m.geometry.dispose();
+    m.geometry = new THREE.TubeGeometry(c, 32, m.userData.r, 6, false);
+    m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1);
+  }
   const handIn = arm => g.worldToLocal(arm.localToWorld(HW.copy(HAND))).clone();
   const sm = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
   function moveCrew(x, z, face) { const s = st; s.ch.root.position.set(x, gyAt(s.P, x, z), z); s.ch.root.rotation.y = face; }
 
   // ---- per frame ----
   let hintT = 0;
-  const _simV = new THREE.Vector3();
   function frame(dt) {
     if (!S.on) {
-      if (hintO && hintO.m) {                                   // the card sits beside the instrument, about head height
-        _simV.copy(hintO.m.root.position); _simV.y += 1.1 * vex; _simV.project(camera);
-        const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
-        const on = _simV.z < 1 && Math.abs(_simV.x) < 1 && Math.abs(_simV.y) < 1, x = (_simV.x + 1) * 0.5 * w + 22, y = (1 - _simV.y) * 0.5 * h - 26;
-        hint.style.transform = on ? `translate(${Math.min(x, innerWidth - 200).toFixed(0)}px, ${Math.max(70, Math.min(y, innerHeight - 140)).toFixed(0)}px)` : `translate(${(innerWidth / 2 - 90).toFixed(0)}px, ${(innerHeight - 190).toFixed(0)}px)`;
-      }
       if ((hintT -= dt) > 0) return; hintT = .2;
       const o = INSTR.stations.length ? nearest() : null;
       if (o !== hintO) {
         hintO = o; hint.classList.toggle('hidden', !o);
         const pad = PAD.idx != null;
-        if (o) hint.innerHTML = `<div class="hd"><b>${esc(lbl(o))}</b><span>${kindOf(o) === 'wl' ? 'Standpipe' : 'Inclinometer'}</span></div>` + (kindOf(o) === 'wl'
-          ? `<button type="button" data-k="wl" class="act"><kbd>${pad ? 'A' : 'E'}</kbd>Take a water level</button>`
-          : `<button type="button" data-k="si" class="act"><kbd>${pad ? 'A' : 'E'}</kbd>Read the SI</button><button type="button" data-k="saa" class="act"><kbd>I</kbd>Install an SAA</button>`);
+        if (o) hint.innerHTML = `<div class="hd"><b>${esc(lbl(o))}</b><span>${kindOf(o) === 'wl' ? 'Standpipe' : 'SI'}</span></div>` + (kindOf(o) === 'wl'
+          ? `<button type="button" data-k="wl" class="act"><kbd>${pad ? 'A' : 'E'}</kbd>Water level</button>`
+          : `<button type="button" data-k="si" class="act"><kbd>${pad ? 'A' : 'E'}</kbd>Read SI</button><button type="button" data-k="saa" class="act"><kbd>I</kbd>Install SAA</button>`);
       }
       return;
     }
@@ -8233,10 +8222,13 @@ const SIM = (() => {
     else saaFrame(dt, s, C);
     // view down the pipe
     const pov = view === 'pov' && s.kind !== 'saa', depth = s.wl ? s.d : Math.max(0, s.d);
-    s.ch.root.visible = !pov; s.inside.visible = pov; s.inRope.visible = pov && depth > 0; s.inProbe.visible = pov && depth > 0; if (s.water) s.water.visible = pov;
-    if (s.coil && s.coil.userData.pul) s.coil.userData.pul.visible = !pov;
-    s.inProbe.position.set(0, s.top - depth, 0);
-    seg(s.inRope, B.set(0, s.top, 0), A.set(0, s.top - depth + (s.wl ? .15 : .7), 0), s.inRope.userData.r);
+    s.ch.root.visible = !pov; s.inside.visible = pov; s.inRope.visible = pov; s.inProbe.visible = pov && depth > 0; if (s.water) s.water.visible = pov;
+    if (s.pul) s.pul.visible = !pov && !(s.d < 0 || s.phase === 'turn');
+    if (s.line && s.kind === 'si') s.line.visible = !pov;
+    if (s.line2 && s.kind === 'si') s.line2.visible = false;
+    s.inProbe.position.set(0, s.top - depth - (s.wl ? .15 : .68), 0);
+    const cableEnd = depth > 0 ? Math.min(s.top - .04, s.top - depth) : s.top - .25;
+    seg(s.inRope, B.set(0, s.top + .06, 0), A.set(0, cableEnd, 0), s.inRope.userData.r);
     if (s.water) { const sc = s.lit ? 1 + .05 * Math.sin(performance.now() / 80) : 1; s.water.scale.set(sc, 1, sc); }
     const Cc = new THREE.Vector3(g.position.x, g.position.y + s.top, g.position.z);
     if (pov) {
@@ -8260,7 +8252,7 @@ const SIM = (() => {
     else if (s.phase === 'survey') {
       if (!s.pull) { s.wt += dt; if (s.wt > .9 && s.d > .5 + 1e-6) { s.pull = 1; s.pullFrom = s.d; } }
       else { s.pull = Math.max(0, s.pull - dt / .8); s.d = Math.max(.5, s.pullFrom - .5 * Math.min(1, (1 - s.pull) * 1.3)); if (!s.pull) { s.d = Math.max(.5, +(s.pullFrom - .5).toFixed(1)); s.look = 1; s.wt = 0; tone(1800, .06); if (s.d <= .5 + 1e-6) { s.phase = 'out'; s.wt = 0; } } }
-    } else if (s.phase === 'out') { s.d = Math.max(-.5, s.d - dt * .6); if (s.d <= -.5) { s.wt = 0; if ((s.pass || 1) === 1) { s.phase = 'turn'; s.pass = 2; } else s.phase = 'done'; } }
+    } else if (s.phase === 'out') { s.d = Math.max(-.38, s.d - dt * .6); if (s.d <= -.38) { s.wt = 0; if ((s.pass || 1) === 1) { s.phase = 'turn'; s.pass = 2; } else s.phase = 'done'; } }
     else if (s.phase === 'turn') { s.wt += dt; s.probe.rotation.y = Math.PI / 4 + Math.PI * Math.min(1, s.wt / 1.4); if (s.wt > 1.8) { s.phase = 'insert'; s.wt = 0; } }   // second pass: probe turned 180°
     else if (s.phase === 'done') { s.wt += dt; if (s.wt > 1.2) return stop(); }
     s.look = Math.max(0, s.look - dt / 1.1);
@@ -8269,14 +8261,38 @@ const SIM = (() => {
     if (Math.abs(pulled - s.coilBuilt) > .02) { buildCoil(pulled); s.coilBuilt = pulled; }
     const ins = s.d < 0 || s.phase === 'turn', w = Math.sin(s.t * 9);
     const pullU = s.pull ? Math.sin((1 - s.pull) * Math.PI) : 0;
-    if (ins) { const k = -s.d / .5; C.armR.rotation.set(-1.0 - .75 * k, 0, .02); C.armL.rotation.set(-1.0 - .75 * k, 0, -.4); C.head.rotation.x = .4 - .3 * k; }   // both hands on the probe, lowering it in               // both hands on the probe
+    if (ins) { const k = Math.min(1, -s.d / .38); C.armR.rotation.set(-1.0 - .55 * k, 0, .02); C.armL.rotation.set(-1.0 - .55 * k, 0, -.36); C.head.rotation.x = .4 - .22 * k; }
     else if (feed) { C.armR.rotation.set(-.85 + .3 * w, 0, .05); C.armL.rotation.set(-.85 - .3 * w, 0, -.35); C.head.rotation.x = .4; }   // hand over hand
-    else { C.armR.rotation.set(-.8 - .85 * pullU, 0, .1); C.armL.rotation.set(s.look > 0 ? sm(-.5, -1.25, s.look * 3) : -.5, 0, -.15); C.head.rotation.x = s.look > 0 ? .5 : .3; C.upper.rotation.x = .1 * pullU; }
+    else { C.armR.rotation.set(-.8 - .85 * pullU, 0, .1); C.armL.rotation.set(s.look > 0 ? sm(-.55, -1.18, s.look * 3) : -.55, 0, -.12); C.head.rotation.x = s.look > 0 ? .52 : .32; C.upper.rotation.x = .1 * pullU; }
     s.tab.visible = !ins && !feed;
-    const hR = handIn(C.armR), hL = handIn(C.armL), from = pulled > 0 ? coilTop() : s.reel.localToWorld(A.copy(s.reel.userData.out)).sub(g.position);
+    const hR = handIn(C.armR), from = pulled > 0 ? coilTop() : s.reel.localToWorld(A.copy(s.reel.userData.out)).sub(g.position);
     s.probe.visible = ins;
-    if (ins) { const mid = hR.clone().add(hL).multiplyScalar(.5), k = Math.min(1, -s.d / .5); s.probe.position.set(mid.x * k, s.top - s.d, mid.z * k); hang(s.line, B.set(s.probe.position.x, s.top - s.d + .72, s.probe.position.z), from); s.line2.visible = false; }   // cord straight off the top of the probe, hanging down to the reel
-    else { hang(s.line, hR, from); seg(s.line2, hR, B.set(0, s.top + .02, 0), s.line2.userData.r); s.line2.visible = true; }
+    if (s.pul) s.pul.visible = !ins;
+    if (ins) {
+      // keep probe centered straight over the open casing bore; arch the black SI cord cleanly off the top connector toward the reel
+      const py = s.top - s.d - .34;
+      s.probe.position.set(0, py, 0);
+      const pTop = new THREE.Vector3(0, py + .71, 0);
+      const dx = from.x - pTop.x, dz = from.z - pTop.z, hd = Math.hypot(dx, dz) || 1;
+      const ux = dx / hd, uz = dz / hd;
+      splineCord(s.line, [
+        pTop,
+        new THREE.Vector3(ux * .10, pTop.y + .06, uz * .10),
+        new THREE.Vector3(ux * .22, pTop.y - .16, uz * .22),
+        new THREE.Vector3(from.x * .62, Math.max(from.y + .18, s.top - .12), from.z * .62),
+        from,
+      ]);
+      s.line2.visible = false;
+    } else {
+      // continuous smooth cord from reel/coil -> worker's guiding hand -> arching over casing pulley -> plunging straight DOWN inside the open casing
+      const [px, pz] = rotY(0, .042, s.th);
+      const pulTop = new THREE.Vector3(px * .4, s.top + .155, pz * .4);
+      const rimIn = new THREE.Vector3(0, s.top + .04, 0);
+      const deepIn = new THREE.Vector3(0, s.top - .20, 0);
+      const midReel = new THREE.Vector3((from.x + hR.x) * .5, Math.min(from.y, hR.y) - .10, (from.z + hR.z) * .5);
+      splineCord(s.line, [from, midReel, hR, pulTop, rimIn, deepIn]);
+      s.line2.visible = false;
+    }
   }
   // SAA install, about a minute: reel on the sawhorse, feed it down, compression test, green cap, then the station
   // goes up in quick cartoon cuts (puff of smoke, crew somewhere else with a hammer, the part pops in)
