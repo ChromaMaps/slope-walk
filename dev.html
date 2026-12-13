@@ -721,15 +721,30 @@ addEventListener('pagehide', () => { try { _tiffPool && _tiffPool.destroy && _ti
 async function readHeader(e) {
   const file = await e.getFile();
   let tiff, img;
-  try {
-    if (file.size > 65536) {
+  // Peek TIFF header (8/16 bytes) so EOF-IFD GeoTIFFs don't waste a failed 64 KB head read + retry
+  let headOk = false;
+  if (file.size > 65536) {
+    try {
+      const hdr = await file.slice(0, 16).arrayBuffer();
+      const dv = new DataView(hdr), bo = dv.getUint16(0, false);
+      const le = bo === 0x4949;
+      if (le || bo === 0x4D4D) {
+        const ver = dv.getUint16(2, le);
+        const off = ver === 42 ? dv.getUint32(4, le)
+          : (ver === 43 && dv.getBigUint64 ? Number(dv.getBigUint64(8, le)) : 0);
+        headOk = off > 0 && off < 52000;
+      }
+    } catch (err) {}
+  }
+  if (headOk) {
+    try {
       tiff = await GeoTIFF.fromBlob(file.slice(0, 65536));
       img = await tiff.getImage();
-    } else {
+    } catch (err) {
       tiff = await GeoTIFF.fromBlob(file);
       img = await tiff.getImage();
     }
-  } catch (err) {
+  } else {
     tiff = await GeoTIFF.fromBlob(file);
     img = await tiff.getImage();
   }
@@ -740,13 +755,13 @@ async function indexEntries(entries, label) {
   busy(`Indexing ${entries.length} tiles…`); await tick();
   const tiles = [], named = [];
   let unknown = [], epsgs = new Set();
-  // Fast-path: check IndexedDB folder index cache (instant re-open of previously indexed folders)
+  // Fast-path: check IndexedDB folder index cache (instant re-open even if a couple stray files failed previously)
   const sortedNames = entries.map(e => e.path || e.name).sort();
   const cacheKey = `idxv1:${label}:${entries.length}:${sortedNames[0] || ''}:${sortedNames[sortedNames.length - 1] || ''}`;
   let hitCache = false;
   try {
     const cached = await kv.get(cacheKey);
-    if (cached && Array.isArray(cached.tiles) && cached.tiles.length === entries.length) {
+    if (cached && Array.isArray(cached.tiles) && cached.tiles.length > 0 && (cached.total === entries.length || cached.tiles.length === entries.length)) {
       const byPath = new Map(entries.map(e => [e.path || e.name, e]));
       let okAll = true;
       for (const c of cached.tiles) {
@@ -779,7 +794,7 @@ async function indexEntries(entries, label) {
         tiles.push({ ...t.e, x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, guessed: true });
       else unknown = unknown.concat(named.map(t => t.e));                                   // names don't match: read every header
     }
-    // Names that don't carry coordinates: read only the GeoTIFF header concurrently (24-way fast slice peek)
+    // Names that don't carry coordinates: read only the GeoTIFF header concurrently (24-way EOF-safe peek)
     if (unknown.length) {
       let done = 0;
       busy(`Reading tile headers 0/${unknown.length}…`); await tick();
@@ -793,9 +808,10 @@ async function indexEntries(entries, label) {
         if (done % 16 === 0 || done === unknown.length) busy(`Reading tile headers ${done}/${unknown.length}…`);
       });
     }
-    // Persist compact folder index to IndexedDB for instant future loads
-    if (tiles.length && tiles.length === entries.length) {
+    // Persist compact folder index to IndexedDB for instant future loads (even if a few stray files failed)
+    if (tiles.length) {
       kv.set(cacheKey, {
+        total: entries.length,
         epsg: epsgs.size ? [...epsgs][0] : null,
         tiles: tiles.map(t => [t.path || t.name, t.x0, t.y0, t.x1, t.y1]),
       });
@@ -1547,19 +1563,104 @@ const CHG = (() => {
   const inD = document.createElement('input'); inD.id = 'chgDir'; inD.type = 'file'; inD.multiple = true; inD.setAttribute('webkitdirectory', ''); inD.className = 'hidden';
   document.body.append(inF, inD);
   const HC = new WeakMap();
-  const C = { files: [], name: '', thr: 0.15, sign: 1, id: 0, lim: 2, align: false, smooth: 0, hdr: [], idxFor: null, slopeAware: true, minA: 20, hErr: 0.15, style: 'class', coreg: true, opacity: 0.9 };
+  const C = { files: [], name: '', thr: 0.15, sign: 1, id: 0, lim: 2, align: false, smooth: 0, hdr: [], idxFor: null, cmpGrid: null, slopeAware: true, minA: 20, hErr: 0.15, style: 'class', coreg: true, opacity: 0.9 };
+  const pathOf = f => f.path || f.webkitRelativePath || f.name;
+  const fileOf = f => f.getFile ? f.getFile() : Promise.resolve(f);
+  let savedDir = null;
+  kv.get('cmpDir').then(d => { if (d && d.kind === 'directory') savedDir = d; }).catch(() => {});
+  function takeEntries(entries, label) {
+    if (!entries.length) return toast('No GeoTIFFs in that selection', 2000);
+    C.files = entries; C.hdr = []; C.idxFor = null; C.cmpGrid = null;
+    C.name = label || (entries.length === 1 ? entries[0].name : entries.length + ' tiles');
+    const yr = t => { const m = String(t || '').match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/); return m ? +m[1] : null; };
+    const yA = yr(INDEX && INDEX.label), yB = yr(C.name) || yr(entries.slice(0, 8).map(pathOf).join(' '));
+    C.years = yA && yB && yA !== yB ? [yA, yB] : null;
+    if (C.years) C.sign = yA > yB ? 1 : -1;
+    if (T) T.CH = null;
+    $('colour').value = 'chg';
+    if (mesh) applyColour('chg');
+    else { renderLegend('chg'); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); }
+  }
   function take(list) {
-    const fs = [...list].filter(f => /\.tiff?$/i.test(f.name)); if (!fs.length) return toast('No GeoTIFFs in that selection', 2000);
-    C.files = fs; C.hdr = []; C.idxFor = null; const dir = (fs[0].webkitRelativePath || '').split('/')[0]; C.name = dir || (fs.length === 1 ? fs[0].name : fs.length + ' tiles');
-    if (T) T.CH = null; $('colour').value = 'chg'; applyColour('chg');
+    const fs = [...list].filter(f => /\.tiff?$/i.test(f.name));
+    if (!fs.length) return toast('No GeoTIFFs in that selection', 2000);
+    const dir = (fs[0].webkitRelativePath || '').split('/')[0];
+    takeEntries(fs.map(f => ({ name: f.name, path: f.webkitRelativePath || f.name, getFile: async () => f })), dir);
+  }
+  async function openCmpHandle(dir) {
+    busy('Listing comparison folder…'); await tick();
+    try {
+      const entries = [];
+      await walkHandle(dir, '', entries);
+      busy(null);
+      takeEntries(entries, dir.name);
+    } catch (err) { busy(null); toast('Could not open comparison folder: ' + err.message, 5000); }
+  }
+  async function pickDir() {
+    if (window.showDirectoryPicker) {
+      try {
+        const dir = await showDirectoryPicker({ id: 'slopewalk-cmp', mode: 'read' });
+        savedDir = dir;
+        kv.set('cmpDir', dir).catch(() => {});
+        await openCmpHandle(dir);
+        return;
+      } catch (err) { if (err.name === 'AbortError') return; console.warn('cmp picker fallback', err); }
+    }
+    inD.click();
+  }
+  async function reopenSaved() {
+    if (!savedDir) return pickDir();
+    try {
+      if ((await savedDir.queryPermission({ mode: 'read' })) !== 'granted' &&
+          (await savedDir.requestPermission({ mode: 'read' })) !== 'granted') return;
+      await openCmpHandle(savedDir);
+    } catch (err) { toast('Could not reopen comparison folder: ' + err.message, 5000); }
   }
   inF.onchange = e => { take(e.target.files); e.target.value = ''; };
   inD.onchange = e => { take(e.target.files); e.target.value = ''; };
+  // Fast comparison folder spatial lookup (1 km grid in WORK_EPSG, built once per comparison folder for instant 2D Change Preview)
+  function buildCmpGrid() {
+    const grid = new Map(), fwdCache = new Map(), invCache = new Map();
+    const getProj = ep => {
+      if (!ep || String(ep) === String(WORK_EPSG) || !defineEPSG(ep)) return null;
+      if (!fwdCache.has(ep)) {
+        fwdCache.set(ep, proj4('EPSG:' + WORK_EPSG, 'EPSG:' + ep));
+        invCache.set(ep, proj4('EPSG:' + ep, 'EPSG:' + WORK_EPSG));
+      }
+      return { fwd: fwdCache.get(ep), inv: invCache.get(ep) };
+    };
+    for (let i = 0; i < C.files.length; i++) {
+      const f = C.files[i], h = C.hdr[i];
+      if (!h) continue;
+      const pr = getProj(h.epsg);
+      let wx0 = h.x0, wy0 = h.y0, wx1 = h.x1, wy1 = h.y1;
+      if (pr) {
+        const P = [[h.x0, h.y0], [h.x1, h.y0], [h.x0, h.y1], [h.x1, h.y1]].map(p => pr.inv.forward(p));
+        wx0 = Math.min(...P.map(p => p[0])); wy0 = Math.min(...P.map(p => p[1]));
+        wx1 = Math.max(...P.map(p => p[0])); wy1 = Math.max(...P.map(p => p[1]));
+      }
+      const entry = { name: f.name, path: pathOf(f), getFile: () => fileOf(f), x0: h.x0, y0: h.y0, x1: h.x1, y1: h.y1, wx0, wy0, wx1, wy1, epsg: h.epsg || null, fwd: pr ? pr.fwd : null };
+      for (let e = Math.floor(wx0 / 1000); e < Math.ceil(wx1 / 1000); e++)
+        for (let n = Math.floor(wy0 / 1000); n < Math.ceil(wy1 / 1000); n++) {
+          const k = e + ',' + n; (grid.get(k) || grid.set(k, []).get(k)).push(entry);
+        }
+    }
+    C.cmpGrid = grid;
+  }
+  function cmpTilesIn(x0, y0, x1, y1) {
+    if (!C.cmpGrid) return [];
+    const set = new Set();
+    for (let e = Math.floor(x0 / 1000); e <= Math.floor((x1 - 1e-6) / 1000); e++)
+      for (let n = Math.floor(y0 / 1000); n <= Math.floor((y1 - 1e-6) / 1000); n++)
+        for (const t of C.cmpGrid.get(e + ',' + n) || [])
+          if (t.wx0 < x1 && t.wx1 > x0 && t.wy0 < y1 && t.wy1 > y0) set.add(t);
+    return [...set];
+  }
   // Fast comparison folder indexing: IndexedDB cache -> coordinate filename rule (1 header peek) -> 20-way concurrent header scan
   async function indexCmpFiles() {
     const fs = C.files;
-    if (!fs.length || (C.idxFor === fs && C.hdr.length === fs.length)) return;
-    const pathOf = f => f.webkitRelativePath || f.name;
+    if (!fs.length) return;
+    if (C.idxFor === fs && C.hdr.length === fs.length) { if (!C.cmpGrid) buildCmpGrid(); return; }
     C.hdr = new Array(fs.length).fill(null);
     const sorted = fs.map(pathOf).sort();
     const cacheKey = `cmpidxv1:${C.name}:${fs.length}:${sorted[0] || ''}:${sorted[sorted.length - 1] || ''}`;
@@ -1576,7 +1677,7 @@ const CHG = (() => {
             C.hdr[idx] = h; HC.set(fs[idx], h);
           }
         }
-        if (okAll) { C.idxFor = fs; return; }
+        if (okAll) { C.idxFor = fs; buildCmpGrid(); return; }
         C.hdr.fill(null);
       }
     } catch (e) {}
@@ -1589,7 +1690,7 @@ const CHG = (() => {
     }
     if (named.length) {
       let h = null;
-      try { h = await readHeader({ getFile: async () => named[0].f, name: named[0].f.name }); } catch (e) {}
+      try { h = await readHeader({ getFile: () => fileOf(named[0].f), name: named[0].f.name }); } catch (e) {}
       const w = h ? h.x1 - h.x0 : 0, ht = h ? h.y1 - h.y0 : 0, n0 = named[0];
       let rule = null;
       if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y0 - n0.N) < 1) rule = 'll';
@@ -1609,7 +1710,7 @@ const CHG = (() => {
       busy(`Indexing comparison tiles (0/${unknown.length})…`); await tick();
       await runPool(unknown, 20, async u => {
         try {
-          const h = await readHeader({ getFile: async () => u.f, name: u.f.name });
+          const h = await readHeader({ getFile: () => fileOf(u.f), name: u.f.name });
           C.hdr[u.idx] = h; HC.set(u.f, h);
         } catch (e) { HC.set(u.f, null); }
         done++;
@@ -1617,12 +1718,195 @@ const CHG = (() => {
       });
     }
     C.idxFor = fs;
+    buildCmpGrid();
     kv.set(cacheKey, {
       tiles: fs.map((f, i) => {
         const h = C.hdr[i];
         return h ? [pathOf(f), h.x0, h.y0, h.x1, h.y1, h.epsg] : [pathOf(f)];
       }),
     });
+  }
+  // Background Web Worker for Change Detection co-registration + filters (median smoothing & minA despeckle)
+  let chgW = null, chgWSeq = 0, viewReqId = 0;
+  const chgWPend = new Map();
+  function getChgWorker() {
+    if (chgW === false) return null;
+    if (!chgW) {
+      try {
+        const src = `
+        function solve3(S, y) {
+          const [a,b,c,d,e,f,g,h,k] = S, det = a*(e*k-f*h) - b*(d*k-f*g) + c*(d*h-e*g);
+          if (Math.abs(det) < 1e-12) return null;
+          const inv = [e*k-f*h, c*h-b*k, b*f-c*e, f*g-d*k, a*k-c*g, c*d-a*f, d*h-e*g, b*g-a*h, a*e-b*d].map(v => v / det);
+          return [0,1,2].map(r => inv[r*3]*y[0] + inv[r*3+1]*y[1] + inv[r*3+2]*y[2]);
+        }
+        function runCoreg(A, B, D0, nx, ny, cell) {
+          const N = nx * ny;
+          const bil = (Bs, x, y) => {
+            const c0 = Math.floor(x), r0 = Math.floor(y);
+            if (c0 < 0 || r0 < 0 || c0 >= nx - 1 || r0 >= ny - 1) return NaN;
+            const u = x - c0, w = y - r0, i = r0 * nx + c0, a = Bs[i], b = Bs[i + 1], c = Bs[i + nx], d = Bs[i + nx + 1];
+            if (a === a && b === b && c === c && d === d) return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w;
+            return Bs[Math.round(y) * nx + Math.round(x)];
+          };
+          const step = Math.max(1, Math.round(Math.sqrt(N / 250000)));
+          const nmadAt = (sc, sr) => {
+            const v = [], zero = sc === 0 && sr === 0, inc = step * 3;
+            for (let i = 0; i < N; i += inc) {
+              if (!(D0[i] === D0[i])) continue;
+              let d;
+              if (zero) d = D0[i];
+              else { const a = A[i]; if (!(a === a)) continue; const r = (i / nx) | 0, c = i - r * nx, bv = bil(B, c + sc, r + sr); if (!(bv === bv)) continue; d = a - bv; }
+              v.push(d);
+            }
+            if (v.length < 200) return null;
+            v.sort((x, y) => x - y);
+            const m = v[v.length >> 1];
+            const a = v.map(x => Math.abs(x - m)).sort((x, y) => x - y);
+            return { m, s: 1.4826 * a[a.length >> 1] };
+          };
+          let sc = 0, sr = 0; const n0 = nmadAt(0, 0); if (!n0 || !(n0.s > 0)) return null;
+          const t3 = Math.tan(3 * Math.PI / 180) * cell, t45 = cell;
+          for (let it = 0; it < 4; it++) {
+            const st = it === 0 ? n0 : nmadAt(sc, sr); if (!st || !(st.s > 0)) break;
+            const lim = Math.max(0.3, 3 * st.s), zero = sc === 0 && sr === 0;
+            let S = [0,0,0,0,0,0,0,0,0], y = [0,0,0], m = 0;
+            for (let r = 1; r < ny - 1; r += step) for (let c = 1; c < nx - 1; c += step) {
+              const i = r * nx + c; if (!(D0[i] === D0[i])) continue;
+              let d, gc, gr;
+              if (zero) {
+                d = D0[i]; if (Math.abs(d - st.m) > lim) continue;
+                gc = (B[i + 1] - B[i - 1]) * 0.5; gr = (B[i + nx] - B[i - nx]) * 0.5;
+              } else {
+                const a = A[i]; if (!(a === a)) continue;
+                const v0 = bil(B, c + sc, r + sr); if (!(v0 === v0)) continue;
+                d = a - v0; if (Math.abs(d - st.m) > lim) continue;
+                gc = (bil(B, c + 1 + sc, r + sr) - bil(B, c - 1 + sc, r + sr)) * 0.5;
+                gr = (bil(B, c + sc, r + 1 + sr) - bil(B, c + sc, r - 1 + sr)) * 0.5;
+              }
+              const g = Math.hypot(gc, gr); if (!(g > t3 && g < t45)) continue;
+              const x = [gc, gr, 1]; for (let a = 0; a < 3; a++) { y[a] += x[a] * d; for (let b = 0; b < 3; b++) S[a * 3 + b] += x[a] * x[b]; } m++;
+            }
+            if (m < 500) break;
+            const sol = solve3(S, y); if (!sol) break;
+            sc += sol[0]; sr += sol[1]; if (Math.hypot(sc, sr) > 4) return null;
+            if (Math.hypot(sol[0], sol[1]) < 0.01) break;
+          }
+          const E = sc * cell, Nn = -sr * cell;
+          if (Math.hypot(E, Nn) < 0.05) return null;
+          const n1 = nmadAt(sc, sr);
+          if (!n1 || n1.s > n0.s * 0.97) return null;
+          const Dn = new Float32Array(N).fill(NaN);
+          for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+            const i = r * nx + c;
+            if (!(D0[i] === D0[i])) continue;
+            const a = A[i]; if (!(a === a)) continue;
+            const v = bil(B, c + sc, r + sr);
+            if (v === v) Dn[i] = a - v;
+          }
+          return { D: Dn, med: n1.m, E, N: Nn, before: n0.s, after: n1.s };
+        }
+        function runView(D, GX, GY, nx, ny, cell, off, R, thr, hErr, slopeAware, minA) {
+          const N = D.length, V = new Float32Array(N);
+          if (!R) for (let i = 0; i < N; i++) V[i] = D[i] - off;
+          else {
+            const w = new Float64Array((2 * R + 1) ** 2);
+            for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+              const i = r * nx + c; if (!(D[i] === D[i])) { V[i] = NaN; continue; }
+              let k = 0;
+              for (let dr = -R; dr <= R; dr++) {
+                const rr = r + dr; if (rr < 0 || rr >= ny) continue; const o = rr * nx;
+                for (let dc = -R; dc <= R; dc++) {
+                  const cc = c + dc; if (cc < 0 || cc >= nx) continue;
+                  const v = D[o + cc]; if (v === v) { let j = k++; while (j > 0 && w[j - 1] > v) { w[j] = w[j - 1]; j--; } w[j] = v; }
+                }
+              }
+              V[i] = w[k >> 1] - off;
+            }
+          }
+          const t2 = thr * thr, h2 = hErr * hErr;
+          for (let i = 0; i < N; i++) {
+            const v = V[i]; if (!(v === v)) continue;
+            const L2 = slopeAware ? t2 + h2 * (GX[i] * GX[i] + GY[i] * GY[i]) : t2;
+            if (v * v < L2) V[i] = 0;
+          }
+          if (minA > 0) {
+            const minN = Math.max(2, Math.round(minA / (cell * cell))), lab = new Int32Array(N), q = new Int32Array(N);
+            let id = 0;
+            for (let i0 = 0; i0 < N; i0++) {
+              const v0 = V[i0]; if (!(v0 === v0) || v0 === 0 || lab[i0]) continue;
+              const sg = v0 > 0; id++; let h = 0, t = 0; q[t++] = i0; lab[i0] = id;
+              while (h < t) {
+                const i = q[h++], r = (i / nx) | 0, c = i - r * nx;
+                for (let n = 0; n < 4; n++) {
+                  const j = n === 0 ? (c > 0 ? i - 1 : -1) : n === 1 ? (c < nx - 1 ? i + 1 : -1) : n === 2 ? (r > 0 ? i - nx : -1) : (r < ny - 1 ? i + nx : -1);
+                  if (j < 0 || lab[j]) continue;
+                  const v = V[j]; if (v === v && v !== 0 && (v > 0) === sg) { lab[j] = id; q[t++] = j; }
+                }
+              }
+              if (t < minN) for (let k = 0; k < t; k++) V[q[k]] = 0;
+            }
+          }
+          return V;
+        }
+        self.onmessage = e => {
+          const msg = e.data;
+          if (msg.op === 'coreg') {
+            const res = runCoreg(msg.A, msg.B, msg.D0, msg.nx, msg.ny, msg.cell);
+            if (res) self.postMessage({ id: msg.id, res }, [res.D.buffer]);
+            else self.postMessage({ id: msg.id, res: null });
+          } else if (msg.op === 'view') {
+            const V = runView(msg.D, msg.GX, msg.GY, msg.nx, msg.ny, msg.cell, msg.off, msg.R, msg.thr, msg.hErr, msg.slopeAware, msg.minA);
+            self.postMessage({ id: msg.id, V }, [V.buffer]);
+          }
+        };`;
+        const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+        chgW = new Worker(url);
+        URL.revokeObjectURL(url);
+        chgW.onmessage = ev => {
+          const cb = chgWPend.get(ev.data.id);
+          if (cb) { chgWPend.delete(ev.data.id); cb(ev.data); }
+        };
+        chgW.onerror = () => {
+          try { chgW.terminate(); } catch (e) {}
+          chgW = false;
+          for (const cb of chgWPend.values()) cb(null);
+          chgWPend.clear();
+        };
+      } catch (e) { chgW = false; }
+    }
+    return chgW || null;
+  }
+  addEventListener('pagehide', () => { try { chgW && chgW.terminate && chgW.terminate(); } catch (e) {} chgW = null; });
+  async function coregAsync(A, B, D0, nx, ny, cell) {
+    const w = getChgWorker();
+    if (!w) return coreg(A, B, D0, nx, ny, cell);
+    const out = await new Promise(res => {
+      const id = ++chgWSeq;
+      chgWPend.set(id, res);
+      w.postMessage({ id, op: 'coreg', A, B, D0, nx, ny, cell });
+    });
+    if (!out) return coreg(A, B, D0, nx, ny, cell);
+    if (out.res) console.info('coreg: shift', out.res.E.toFixed(2), 'm E,', out.res.N.toFixed(2), 'm N; NMAD', out.res.before.toFixed(3), '→', out.res.after.toFixed(3));
+    return out.res;
+  }
+  async function prepareView() {
+    const H = T && T.CH; if (!H) return null;
+    const key = `${C.align}|${C.smooth}|${C.thr}|${C.slopeAware}|${C.minA}|${C.hErr}|${C.coreg}`;
+    if (H.vk === key && H.V) return H.V;
+    const w = getChgWorker();
+    if (!w) return view();
+    const myT = T, myReq = ++viewReqId;
+    if (H.DA) { H.D = C.coreg ? H.DA : H.D0; H.med = C.coreg ? H.medA : H.med0; }
+    const off = C.align ? H.med : 0, { nx, ny, cell, GX, GY } = T;
+    const out = await new Promise(res => {
+      const id = ++chgWSeq;
+      chgWPend.set(id, res);
+      w.postMessage({ id, op: 'view', D: H.D, GX, GY, nx, ny, cell, off, R: C.smooth | 0, thr: C.thr, hErr: C.hErr, slopeAware: C.slopeAware, minA: C.minA });
+    });
+    if (T !== myT || T.CH !== H || myReq !== viewReqId) return H.V || null;
+    if (!out || !out.V) return view();
+    H.vk = key; H.V = out.V; return H.V;
   }
   // Both epochs are read at matching oversampled resolution (not the coarse overview the 3D mesh may use) and averaged into each grid cell
   // the same way, so decimation and overview resampling don't show up as change. The median difference is the
@@ -1631,7 +1915,11 @@ const CHG = (() => {
     if (!T || !C.files.length) return;
     const myT = T, win = [T.x0, T.y0, T.x1, T.y1], { nx, ny, cell } = T, N = nx * ny;
     const span = Math.max(win[2] - win[0], win[3] - win[1]);
-    const SA = new Float64Array(N), CA = new Uint16Array(N), SB = new Float64Array(N), CB = new Uint16Array(N);
+    const want = Math.max(cell * 0.5, span > 1200 ? cell : 0.25);  // >=2x oversampled for clean averaging without 36M-pixel reads
+    // Reuse loaded T.H directly when it was already built at matching/native resolution (eliminates duplicate Year A disk reads!)
+    const needA = !(T.srcRes && T.srcRes <= Math.max(want * 1.08, (T.native || 0) * 1.02));
+    const SA = needA ? new Float64Array(N) : null, CA = needA ? new Uint16Array(N) : null;
+    const SB = new Float64Array(N), CB = new Uint16Array(N);
     let usedB = 0, usedA = 0; const epsgs = new Set();
     function acc(t, S, Cn) {
       if (t.rx > cell * 1.01) return accProj(t, null, S, Cn);       // pixels coarser than the grid: sample every cell, don't leave gaps
@@ -1651,7 +1939,6 @@ const CHG = (() => {
         }
       }
     }
-    const want = Math.max(cell * 0.5, span > 1200 ? cell : 0.25);  // >=2x oversampled for clean averaging without 36M-pixel reads
     // a comparison set in another CRS (10TM vs UTM, NAD83 vs CSRS…): read the window that covers the area in its CRS and
     // sample it bilinearly at every cell centre, reprojected. Per row, the transform is interpolated from its two ends.
     function accProj(t, fwd, S, Cn) {
@@ -1680,18 +1967,7 @@ const CHG = (() => {
     try {
       await indexCmpFiles();
       if (T !== myT) return;
-      const cur = tilesIn(win[0], win[1], win[2], win[3]);
-      let doneA = 0;
-      if (cur.length) {
-        busy(`Comparing: loaded set (0/${cur.length})…`); await tick();
-        await runPool(cur, 4, async tile => {
-          if (T !== myT) return;
-          try { const t = await readTileWindow(await tile.getFile(), tile.name, win, want, tile.path); if (t && T === myT) { acc(t, SA, CA); usedA++; } } catch (e) { console.warn('compare: current', e); }
-          doneA++;
-          busy(`Comparing: loaded set (${doneA}/${cur.length})…`);
-        });
-      }
-      if (T !== myT) return;
+      const cur = needA ? tilesIn(win[0], win[1], win[2], win[3]) : [];
       const hitsB = [];
       for (let i = 0; i < C.files.length; i++) {
         const f = C.files[i], h = C.hdr[i];
@@ -1700,21 +1976,33 @@ const CHG = (() => {
         if (h.x1 < wnd[0] || h.x0 > wnd[2] || h.y1 < wnd[1] || h.y0 > wnd[3]) continue;
         hitsB.push({ f, fwd, wnd });
       }
-      let doneB = 0;
-      if (hitsB.length) {
-        busy(`Comparing: ${C.name} (0/${hitsB.length})…`); await tick();
-        await runPool(hitsB, 4, async item => {
+      // Decode Year A (only if needed) and Year B simultaneously in one unified 6-way concurrent pool
+      const jobs = [
+        ...cur.map(tile => ({ side: 'A', tile })),
+        ...hitsB.map(item => ({ side: 'B', ...item })),
+      ];
+      let done = 0;
+      if (jobs.length) {
+        busy(`Comparing tiles (0/${jobs.length})…`); await tick();
+        await runPool(jobs, 6, async job => {
           if (T !== myT) return;
-          try {
-            const t = await readTileWindow(item.f, item.f.name, item.wnd, want, 'cmp/' + (item.f.webkitRelativePath || item.f.name));
-            if (t && T === myT) {
-              usedB++; if (t.epsg) epsgs.add(t.epsg);
-              const fwd = item.fwd || fwdFor(t.epsg);
-              if (fwd) accProj(t, fwd, SB, CB); else acc(t, SB, CB);
-            }
-          } catch (e) { console.warn('compare skip', item.f.name, e); }
-          doneB++;
-          busy(`Comparing: ${C.name} (${doneB}/${hitsB.length})…`);
+          if (job.side === 'A') {
+            try {
+              const t = await readTileWindow(await job.tile.getFile(), job.tile.name, win, want, job.tile.path);
+              if (t && T === myT) { acc(t, SA, CA); usedA++; }
+            } catch (e) { console.warn('compare: current', e); }
+          } else {
+            try {
+              const t = await readTileWindow(await fileOf(job.f), job.f.name, job.wnd, want, 'cmp/' + pathOf(job.f));
+              if (t && T === myT) {
+                usedB++; if (t.epsg) epsgs.add(t.epsg);
+                const fwd = job.fwd || fwdFor(t.epsg);
+                if (fwd) accProj(t, fwd, SB, CB); else acc(t, SB, CB);
+              }
+            } catch (e) { console.warn('compare skip', job.f.name, e); }
+          }
+          done++;
+          busy(`Comparing tiles (${done}/${jobs.length})…`);
         });
       }
     } finally { busy(null); }
@@ -1733,7 +2021,8 @@ const CHG = (() => {
     T.CH = { D, D0: D, med, med0: med, id: ++C.id, cover: n / N, ep, mism, S: null };
     busy('Lining up the two flights…'); await tick();
     if (T !== myT) { busy(null); return; }
-    try { const cr = coreg(A, B, D, nx, ny, cell); if (cr) { Object.assign(T.CH, { DA: cr.D, shift: cr, medA: cr.med }); if (C.coreg) { T.CH.D = cr.D; T.CH.med = cr.med; } } } catch (e) { console.warn('coreg', e); } finally { busy(null); }
+    try { const cr = await coregAsync(A, B, D, nx, ny, cell); if (cr && T === myT) { Object.assign(T.CH, { DA: cr.D, shift: cr, medA: cr.med }); if (C.coreg) { T.CH.D = cr.D; T.CH.med = cr.med; } } } catch (e) { console.warn('coreg', e); } finally { busy(null); }
+    if (T !== myT) return;
     const ab = smp.map(d => Math.abs(d - (C.align ? med : 0))).sort((x, y) => x - y), p98 = ab[Math.floor(ab.length * 0.98)] || 1;
     C.lim = 2;                                                    // default range ±2 m (p98 of the change was shown in the console)
     // noise floor (level of detection): robust spread of the differences on gentle ground (MAD, real change mostly falls
@@ -1746,7 +2035,7 @@ const CHG = (() => {
     else if (reproj.size) toast(`Comparison is in EPSG ${[...reproj.keys()].join(', ')}: reprojected to EPSG ${WORK_EPSG}`, 3000);
     // which is newer? a year in the folder / file names decides the sign so red is always ground gained over time
     const yr = t => { const m = String(t || '').match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/); return m ? +m[1] : null; };
-    const yA = yr(INDEX && INDEX.label) || yr((T.tiles || []).join(' ')), yB = yr(C.name) || yr(C.files.map(f => f.webkitRelativePath || f.name).join(' '));
+    const yA = yr(INDEX && INDEX.label) || yr((T.tiles || []).join(' ')), yB = yr(C.name) || yr(C.files.map(pathOf).join(' '));
     C.years = yA && yB && yA !== yB ? [yA, yB] : null;
     if (C.years) C.sign = yA > yB ? 1 : -1;
     if (Math.abs(med) > 0.08) toast(`The two sets differ by ${med >= 0 ? '+' : '−'}${Math.abs(med).toFixed(2)} m overall (median). Showing raw difference; tick "Remove offset" if it's a datum shift`, 5000);
@@ -1860,8 +2149,14 @@ const CHG = (() => {
   const crs = e => e ? `EPSG ${e}${CRSN[e] ? ' · ' + CRSN[e] : ''}` : 'unknown';
   const fm = v => v >= 1e4 ? Math.round(v).toLocaleString() : v.toFixed(v < 10 ? 1 : 0);
   function legend() {
-    if (!T || !T.CH) return `<div class="k" style="margin-bottom:4px">Change detection</div><div style="max-width:230px;font-size:12px">Pick the other year's LiDAR for this area to compare with what's loaded.</div>
-      <div class="row" style="gap:6px;margin-top:6px"><button type="button" id="chD">Choose folder</button><button type="button" id="chF" class="lnk">or files</button></div>`;
+    if (!T || !T.CH) {
+      if (C.files.length) {
+        return `<div class="k" style="margin-bottom:4px">Change detection · 2D preview</div><div style="max-width:235px;font-size:12px"><b>${esc(C.name)}</b> ready (${C.files.length} tiles). Click <b>Analyze view</b> or pick a location on the map for full-res alignment &amp; volumes.</div>
+        <div class="row" style="gap:6px;margin-top:6px"><button type="button" id="chD">Change folder</button>${C.years ? '' : '<button type="button" id="chSw">Swap newer ⇄</button>'}</div>`;
+      }
+      return `<div class="k" style="margin-bottom:4px">Change detection</div><div style="max-width:230px;font-size:12px">Pick the other year's LiDAR for this area to compare with what's loaded.</div>
+        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="chD">Choose folder</button>${savedDir ? `<button type="button" id="chRe">Reopen “${esc(savedDir.name)}”</button>` : ''}<button type="button" id="chF" class="lnk">or files</button></div>`;
+    }
     const st = stats(), H = T.CH, L = C.lim, grad = [...[1, .66, .33].map(t => CHG_LOSS(t)), [235, 235, 230], ...[.33, .66, 1].map(t => CHG_GAIN(t))].map(c => `rgb(${c.map(Math.round)})`).join(',');
     const curN = esc((INDEX && INDEX.label) || 'Loaded LiDAR'), cmpN = esc(C.name);
     // which is newer: from the years in the names, else the swap button decides (sign > 0: loaded is newer)
@@ -1910,10 +2205,10 @@ const CHG = (() => {
     const box = [E - 3, N - 3, E + 3, N + 3], out = { E, N, A: null, B: null };
     for (const e of tilesIn(...box)) { try { const t = await readTileWindow(await e.getFile(), e.name, box, 1e-6, e.path); if (!t) continue; const s = samp(t, E, N); if (s.near === s.near) { out.A = { ...s, file: e.name }; break; } } catch (err) { console.warn(err); } }
     for (let i = 0; i < C.files.length; i++) {
-      const f = C.files[i]; let h = C.hdr[i]; if (!h) { h = await readHeader({ getFile: async () => f, name: f.name }).catch(() => null); C.hdr[i] = h; } if (!h) continue;
+      const f = C.files[i]; let h = C.hdr[i]; if (!h) { h = await readHeader({ getFile: () => fileOf(f), name: f.name }).catch(() => null); C.hdr[i] = h; } if (!h) continue;
       let X = E, Y = N, ep = h.epsg; if (ep && String(ep) !== String(WORK_EPSG) && defineEPSG(ep)) [X, Y] = proj4('EPSG:' + WORK_EPSG, 'EPSG:' + ep).forward([E, N]);
       if (X < h.x0 || X > h.x1 || Y < h.y0 || Y > h.y1) continue;
-      try { const t = await readTileWindow(f, f.name, [X - 3, Y - 3, X + 3, Y + 3], 1e-6, 'cmp/' + (f.webkitRelativePath || f.name)); if (!t) continue; const s = samp(t, X, Y); if (s.near === s.near) { out.B = { ...s, file: f.name, X, Y }; break; } } catch (err) { console.warn(err); }
+      try { const t = await readTileWindow(await fileOf(f), f.name, [X - 3, Y - 3, X + 3, Y + 3], 1e-6, 'cmp/' + pathOf(f)); if (!t) continue; const s = samp(t, X, Y); if (s.near === s.near) { out.B = { ...s, file: f.name, X, Y }; break; } } catch (err) { console.warn(err); }
     }
     const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell), i = r * T.nx + c, ok = T.CH && c >= 0 && r >= 0 && c < T.nx && r < T.ny;
     out.cellRaw = ok ? T.CH.D[i] * C.sign : NaN; out.cellShown = ok ? view()[i] * C.sign : NaN; out.cell = T.cell;
@@ -1988,24 +2283,25 @@ const CHG = (() => {
     const b = id => L.querySelector('#' + id);
     if (b('chMin')) b('chMin').onclick = e => { e.stopPropagation(); C.min = !C.min; L.classList.toggle('chMin', C.min); b('chMin').textContent = C.min ? '▸' : '▾'; };
     if (b('chF')) b('chF').onclick = () => inF.click();
-    if (b('chD')) b('chD').onclick = () => inD.click();
+    if (b('chD')) b('chD').onclick = () => pickDir();
+    if (b('chRe')) b('chRe').onclick = () => reopenSaved();
     if (b('chPr')) b('chPr').onclick = () => arm();
     if (b('chVol')) b('chVol').ontoggle = e => { C.openV = e.target.open; };
     if (b('chFil')) b('chFil').ontoggle = e => { C.openF = e.target.open; };
-    if (b('chSw')) b('chSw').onclick = () => { C.sign = -C.sign; applyColour('chg'); };
+    if (b('chSw')) b('chSw').onclick = () => { C.sign = -C.sign; if (mesh) applyColour('chg'); else { renderLegend('chg'); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); } };
     if (b('chThr')) b('chThr').oninput = e => { C.thr = +e.target.value; b('chThrV').textContent = C.thr.toFixed(2); clearTimeout(thrT); thrT = setTimeout(() => applyColour('chg'), 120); };
     if (b('chLim')) b('chLim').onchange = e => { C.lim = +e.target.value; applyColour('chg'); };
     if (b('chAl')) b('chAl').onchange = e => { C.align = e.target.checked; applyColour('chg'); };
     if (b('chSty')) b('chSty').onchange = e => { C.style = e.target.value; applyColour('chg'); };
     if (b('chCo')) b('chCo').onchange = e => { C.coreg = e.target.checked; applyColour('chg'); };
-    if (b('chSm')) b('chSm').onchange = e => { C.smooth = +e.target.value; busy('Smoothing…'); setTimeout(() => { applyColour('chg'); busy(null); }, 30); };
+    if (b('chSm')) b('chSm').onchange = e => { C.smooth = +e.target.value; applyColour('chg'); };
     if (b('chSl')) b('chSl').onchange = e => { C.slopeAware = e.target.checked; applyColour('chg'); };
     if (b('chHe')) b('chHe').onchange = e => { C.hErr = +e.target.value; applyColour('chg'); };
     if (b('chMa')) b('chMa').onchange = e => { C.minA = +e.target.value; applyColour('chg'); };
   }
   // the crosshair / cursor readout: change at that spot
   function at(E, N) { if (!T || !T.CH || $('colour').value !== 'chg') return NaN; const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell); if (c < 0 || r < 0 || c >= T.nx || r >= T.ny) return NaN; return view()[r * T.nx + c] * C.sign; }
-  return Object.assign(C, { compute, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? inD : inF).click() });
+  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, cmpTilesIn, prepareView, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
 })();
 // snow cover on the terrain: settles where the ground is gentle (from the true, unexaggerated normal), thins out on
 // steep faces, with a broken edge; it covers the colour map but the lighting still shows the relief
@@ -2028,7 +2324,7 @@ function SNOWMAT(m) {
   return m;
 }
 async function applyColour(kind) {
-  if (!mesh) return;
+  if (!mesh) { renderLegend(kind); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); return; }
   if (typeof STREAM !== 'undefined') STREAM.onColourChange(kind);
   const req = ++colourReq, m = mesh;
   if (kind === 'img') {
@@ -2061,6 +2357,7 @@ async function applyColour(kind) {
     return;
   }
   if (kind === 'chg' && !T.CH && CHG.files.length) { const myT = T; await CHG.compute(); if (req !== colourReq || T !== myT) return; }
+  if (kind === 'chg' && T.CH) { const myT = T; await CHG.prepareView(); if (req !== colourReq || T !== myT) return; }
   if (texture.userData.kind !== texKey(kind)) { const old = texture; texture = makeTexture(kind); setMap(texture); old.dispose(); }
   else setMap(texture);
   renderLegend(kind);
@@ -2808,7 +3105,7 @@ $('colour').onchange = () => {
   readoutStale = true;
   $('curvScale').classList.toggle('hidden', $('colour').value !== 'curv');
   placeSun();
-  if (!mesh) return;
+  if (!mesh) { renderLegend($('colour').value); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); return; }
   const k = $('colour').value;
   if (k === 'img') return applyColour(k);
   busy('Recolouring…'); setTimeout(() => { applyColour(k); busy(null); }, 0);
@@ -6339,7 +6636,10 @@ const LAYOUT = (() => {
   lidTools.querySelector('#lidOp').addEventListener('input', e => {
     CHG.opacity = +e.target.value;
     clearTimeout(opT);
-    opT = setTimeout(() => { if (T && $('colour').value === 'chg') applyColour('chg'); }, 45);
+    opT = setTimeout(() => {
+      if (T && $('colour').value === 'chg') applyColour('chg');
+      else if (typeof LMAP !== 'undefined' && LMAP.on && $('colour').value === 'chg') LMAP.refresh();
+    }, 45);
   });
   lidTools.addEventListener('click', async e => {
     const lb = e.target.closest('.lseg button');
@@ -6348,6 +6648,7 @@ const LAYOUT = (() => {
       const k = lb.dataset.c;
       $('colour').value = k;
       if (k === 'chg' && !CHG.files.length) {
+        renderLegend('chg');
         toast('Choose a comparison LiDAR folder for Change Detection', 3000);
         CHG.pick('dir');
       } else if (T) {
@@ -6356,7 +6657,7 @@ const LAYOUT = (() => {
       } else {
         renderLegend(k);
         if (LMAP.on) LMAP.refresh();
-        if (k === 'chg') toast('Click Analyze view, click a spot, or drag a Box to run Change Detection', 2600);
+        if (k === 'chg') toast('2D Change Preview active · click Analyze view for full-res alignment & volumes', 2800);
       }
       PIN.refresh(); sw();
       return;
@@ -8139,6 +8440,47 @@ const MAP2D = (() => {
     }
     return cached.d || null;
   }
+  // Background Web Worker for overview hillshading (keeps 2D map pan/zoom UI stutter-free)
+  let ovWorker = null, ovWSeq = 0;
+  const ovWPending = new Map();
+  function getOvWorker() {
+    if (ovWorker === false) return null;
+    if (!ovWorker) {
+      try {
+        const src = `self.onmessage = e => {
+          const { id, d, sw, sh, cx, cy, nd } = e.data;
+          const px = new Uint8ClampedArray(sw * sh * 4);
+          const L0 = -Math.SQRT1_2 * Math.cos(Math.PI / 4), L1 = Math.SQRT1_2 * Math.cos(Math.PI / 4), L2 = Math.sin(Math.PI / 4);
+          const ok = v => v !== nd && v > -1000 && v === v;
+          for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
+            const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
+            const cL = c > 0 ? c - 1 : 0, cR = c < sw - 1 ? c + 1 : sw - 1, rU = r > 0 ? r - 1 : 0, rD = r < sh - 1 ? r + 1 : sh - 1;
+            const xL = d[r * sw + cL], xR = d[r * sw + cR], yU = d[rU * sw + c], yD = d[rD * sw + c];
+            const dx = ((ok(xR) ? xR : v) - (ok(xL) ? xL : v)) / (2 * cx);
+            const dy = ((ok(yU) ? yU : v) - (ok(yD) ? yD : v)) / (2 * cy);
+            const sh2 = Math.max(0, (-dx * L0 - dy * L1 + L2) / Math.hypot(dx, dy, 1)), k = 70 + 165 * sh2, o = i * 4;
+            px[o] = k; px[o + 1] = k; px[o + 2] = k * 0.98; px[o + 3] = 255;
+          }
+          self.postMessage({ id, buf: px.buffer }, [px.buffer]);
+        };`;
+        const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+        ovWorker = new Worker(url);
+        URL.revokeObjectURL(url);
+        ovWorker.onmessage = ev => {
+          const { id, buf } = ev.data, cb = ovWPending.get(id);
+          if (cb) { ovWPending.delete(id); cb(buf); }
+        };
+        ovWorker.onerror = () => {
+          try { ovWorker.terminate(); } catch (e) {}
+          ovWorker = false;
+          for (const cb of ovWPending.values()) cb(null);
+          ovWPending.clear();
+        };
+      } catch (e) { ovWorker = false; }
+    }
+    return ovWorker || null;
+  }
+  addEventListener('pagehide', () => { try { ovWorker && ovWorker.terminate && ovWorker.terminate(); } catch (e) {} ovWorker = null; });
   function buildOvHill(d, sw, sh, cx, cy, ok) {
     const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh; const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh);
     const L = [-Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];   // light from the NW, 45° up
@@ -8152,52 +8494,154 @@ const MAP2D = (() => {
     ctx.putImageData(im, 0, 0);
     return cv;
   }
+  async function buildOvHillAsync(d, sw, sh, cx, cy, nd, ok) {
+    const w = getOvWorker();
+    if (!w) return buildOvHill(d, sw, sh, cx, cy, ok);
+    const buf = await new Promise(res => {
+      const id = ++ovWSeq;
+      ovWPending.set(id, res);
+      w.postMessage({ id, d, sw, sh, cx, cy, nd });
+    });
+    if (!buf) return buildOvHill(d, sw, sh, cx, cy, ok);
+    const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), sw, sh), 0, 0);
+    return cv;
+  }
+  // Direct file.slice() sampler for uncompressed single-band GeoTIFFs (Compression === 1): reads ~1% of file with zero decompression (<3 ms/tile)
+  async function readUncompressedOv(file, img, fd, iw, ih, sw, sh, isTiled) {
+    const comp = fd.Compression == null ? 1 : fd.Compression;
+    if (comp !== 1) return null;
+    const spp = fd.SamplesPerPixel || 1;
+    if (spp !== 1) return null;
+    const bps = Array.isArray(fd.BitsPerSample) ? fd.BitsPerSample[0] : (fd.BitsPerSample || 32);
+    const sf = Array.isArray(fd.SampleFormat) ? fd.SampleFormat[0] : (fd.SampleFormat || 1);
+    const bpp = bps >> 3;
+    if (![2, 4, 8].includes(bpp)) return null;
+    const le = img.littleEndian !== false;
+    const readVal = (dv, off) => {
+      if (sf === 3) return bpp === 4 ? dv.getFloat32(off, le) : bpp === 8 ? dv.getFloat64(off, le) : NaN;
+      if (sf === 2) return bpp === 2 ? dv.getInt16(off, le) : bpp === 4 ? dv.getInt32(off, le) : NaN;
+      return bpp === 2 ? dv.getUint16(off, le) : bpp === 4 ? dv.getUint32(off, le) : NaN;
+    };
+    const out = new Float32Array(sw * sh);
+    if (!isTiled && fd.StripOffsets) {
+      const rps = fd.RowsPerStrip || ih, offsets = fd.StripOffsets;
+      const rows = Array.from({ length: sh }, (_, r) => r);
+      await runPool(rows, 8, async r => {
+        const sr = Math.min(ih - 1, Math.floor((r + 0.5) * ih / sh));
+        const si = Math.floor(sr / rps), rowIn = sr - si * rps;
+        const base = Number(offsets[si]) + rowIn * iw * bpp;
+        const dv = new DataView(await file.slice(base, base + iw * bpp).arrayBuffer());
+        for (let c = 0; c < sw; c++) {
+          const sc = Math.min(iw - 1, Math.floor((c + 0.5) * iw / sw));
+          out[r * sw + c] = readVal(dv, sc * bpp);
+        }
+      });
+      return out;
+    }
+    if (isTiled && fd.TileOffsets && fd.TileWidth && fd.TileLength) {
+      const tw = fd.TileWidth, th = fd.TileLength, offsets = fd.TileOffsets, tx = Math.ceil(iw / tw);
+      const rows = Array.from({ length: sh }, (_, r) => r);
+      await runPool(rows, 6, async r => {
+        const sr = Math.min(ih - 1, Math.floor((r + 0.5) * ih / sh));
+        const tj = Math.floor(sr / th), rowIn = sr - tj * th;
+        const byTile = new Map();
+        for (let c = 0; c < sw; c++) {
+          const sc = Math.min(iw - 1, Math.floor((c + 0.5) * iw / sw));
+          const ti = Math.floor(sc / tw);
+          (byTile.get(ti) || byTile.set(ti, []).get(ti)).push([c, sc - ti * tw]);
+        }
+        for (const [ti, cols] of byTile) {
+          const base = Number(offsets[tj * tx + ti]) + rowIn * tw * bpp;
+          const dv = new DataView(await file.slice(base, base + tw * bpp).arrayBuffer());
+          for (const [c, colIn] of cols) out[r * sw + c] = readVal(dv, colIn * bpp);
+        }
+      });
+      return out;
+    }
+    return null;
+  }
+  // Decode compact overview heights (shared by primary ovRaster & comparison ovHeightsCmp, with IndexedDB + non-COG fast paths)
+  async function decodeOvHeights(t, keyPref) {
+    const w = t.x1 - t.x0, h = t.y1 - t.y0;
+    const idbKey = `${keyPref}${t.name}:${Math.round(t.x0)},${Math.round(t.y0)},${Math.round(w)},${Math.round(h)}`;
+    const cached = await kv.get(idbKey);
+    if (cached && (cached.q || cached.d) && cached.sw && cached.sh) {
+      const d = unpackOvData(cached);
+      if (d) {
+        const nd = cached.nd, ok = v => v !== nd && v > -1000 && v === v;
+        return { d, sw: cached.sw, sh: cached.sh, cx: cached.cx, cy: cached.cy, nd, ok };
+      }
+    }
+    const file = await t.getFile();
+    const tiff = await GeoTIFF.fromBlob(file), n = await tiff.getImageCount(), img = await tiff.getImage(n - 1);
+    let nd = img.getGDALNoData();
+    if (nd == null && n > 1) { try { nd = (await tiff.getImage(0)).getGDALNoData(); } catch (e) {} }
+    const iw = img.getWidth(), ih = img.getHeight(), fd = img.fileDirectory || {};
+    const rps = fd.RowsPerStrip || ih, isTiled = !!(img.isTiled || fd.TileWidth);
+    const sparseRows = n === 1 && !isTiled && iw * ih > 250000 && rps <= ih / 16;
+    const tw = fd.TileWidth || 256, th = fd.TileLength || 256;
+    const ntx = isTiled ? Math.ceil(iw / tw) : 0, nty = isTiled ? Math.ceil(ih / th) : 0;
+    const sparseTiled = n === 1 && isTiled && iw * ih > 250000 && ntx * nty >= 36;
+    let S = sparseRows ? 64 : 112;
+    let sw = Math.max(8, Math.round(S * Math.min(1, w / h))), sh = Math.max(8, Math.round(S * Math.min(1, h / w)));
+    let d = null;
+    // Fast path 1: uncompressed GeoTIFF direct slice (zero decompression, ~1% of file bytes)
+    if (n === 1 && iw * ih > 250000 && (fd.Compression == null || fd.Compression === 1)) {
+      try { d = await readUncompressedOv(file, img, fd, iw, ih, sw, sh, isTiled); } catch (e) { d = null; }
+    }
+    // Fast path 2: compressed strip GeoTIFF without pyramids -> read sh single-row strips (~3-5% of file bytes)
+    if (!d && sparseRows) {
+      try {
+        const out = new Float32Array(sw * sh);
+        const rows = Array.from({ length: sh }, (_, r) => r);
+        await runPool(rows, 4, async r => {
+          const srcRow = Math.min(ih - 1, Math.floor((r + 0.5) * ih / sh));
+          const [row] = await readRastersFast(img, { window: [0, srcRow, iw, srcRow + 1], width: sw, height: 1, resampleMethod: 'nearest', interleave: false });
+          if (!row || row.length !== sw) throw new Error('row width mismatch');
+          out.set(row, r * sw);
+        });
+        d = out;
+      } catch (e) { d = null; }
+    }
+    // Fast path 3: compressed tiled GeoTIFF without pyramids -> decode sparse subset of internal tiles (4x-20x less I/O)
+    if (!d && sparseTiled) {
+      try {
+        const stride = Math.max(2, Math.round(Math.sqrt((ntx * nty) / 36)));
+        const xs = [], ys = [];
+        for (let ti = 0; ti < ntx; ti += stride) xs.push(ti);
+        if (xs[xs.length - 1] !== ntx - 1) xs.push(ntx - 1);
+        for (let tj = 0; tj < nty; tj += stride) ys.push(tj);
+        if (ys[ys.length - 1] !== nty - 1) ys.push(nty - 1);
+        const gw = xs.length * 2, gh = ys.length * 2;
+        const out = new Float32Array(gw * gh);
+        const jobs = [];
+        for (let j = 0; j < ys.length; j++) for (let i = 0; i < xs.length; i++) jobs.push([i, j, xs[i], ys[j]]);
+        await runPool(jobs, 4, async ([i, j, ti, tj]) => {
+          const wx0 = ti * tw, wy0 = tj * th, wx1 = Math.min(iw, wx0 + tw), wy1 = Math.min(ih, wy0 + th);
+          const [blk] = await readRastersFast(img, { window: [wx0, wy0, wx1, wy1], width: 2, height: 2, resampleMethod: 'nearest', interleave: false });
+          if (!blk || blk.length < 4) throw new Error('tile blk mismatch');
+          out[(j * 2) * gw + i * 2] = blk[0]; out[(j * 2) * gw + i * 2 + 1] = blk[1];
+          out[(j * 2 + 1) * gw + i * 2] = blk[2]; out[(j * 2 + 1) * gw + i * 2 + 1] = blk[3];
+        });
+        sw = gw; sh = gh; d = out;
+      } catch (e) { d = null; }
+    }
+    if (!d) {
+      const [raw] = await readRastersFast(img, { width: sw, height: sh, resampleMethod: 'nearest', interleave: false });
+      d = raw instanceof Float32Array ? raw : Float32Array.from(raw);
+    }
+    const ok = v => v !== nd && v > -1000 && v === v, cx = w / sw, cy = h / sh;
+    ovIdbPut(idbKey, { ...packOvData(d, ok), sw, sh, cx, cy, nd });
+    return { d, sw, sh, cx, cy, nd, ok };
+  }
   async function ovRaster(t) {
     if (ovrIdx !== INDEX) { clearOVR(); ovrIdx = INDEX; }
     if (OVR.has(t)) { const hit = OVR.get(t); OVR.delete(t); OVR.set(t, hit); return hit; }
     const p = (async () => {
-      const w = t.x1 - t.x0, h = t.y1 - t.y0;
-      const idbKey = `ovv1:${t.name}:${Math.round(t.x0)},${Math.round(t.y0)},${Math.round(w)},${Math.round(h)}`;
-      const cached = await kv.get(idbKey);
-      if (cached && (cached.q || cached.d) && cached.sw && cached.sh) {
-        const d = unpackOvData(cached);
-        if (d) {
-          const nd = cached.nd, ok = v => v !== nd && v > -1000 && v === v;
-          const cv = buildOvHill(d, cached.sw, cached.sh, cached.cx, cached.cy, ok);
-          return { cv, slopeCv: null, d, sw: cached.sw, sh: cached.sh, cx: cached.cx, cy: cached.cy, ok };
-        }
-      }
-      const tiff = await GeoTIFF.fromBlob(await t.getFile()), n = await tiff.getImageCount(), img = await tiff.getImage(n - 1);
-      let nd = img.getGDALNoData();
-      if (nd == null && n > 1) { try { nd = (await tiff.getImage(0)).getGDALNoData(); } catch (e) {} }
-      const iw = img.getWidth(), ih = img.getHeight(), fd = img.fileDirectory || {};
-      const rps = fd.RowsPerStrip || ih, isTiled = !!(img.isTiled || fd.TileWidth);
-      const sparseRows = n === 1 && !isTiled && iw * ih > 250000 && rps <= ih / 16;
-      const S = sparseRows ? 64 : 112;
-      const sw = Math.max(8, Math.round(S * Math.min(1, w / h))), sh = Math.max(8, Math.round(S * Math.min(1, h / w)));
-      let d = null;
-      // Non-COG strip GeoTIFFs with no overviews: sample only sh single-row strips (~3-5% of file bytes) instead of decompressing 100% of the file
-      if (sparseRows) {
-        try {
-          const out = new Float32Array(sw * sh);
-          const rows = Array.from({ length: sh }, (_, r) => r);
-          await runPool(rows, 4, async r => {
-            const srcRow = Math.min(ih - 1, Math.floor((r + 0.5) * ih / sh));
-            const [row] = await readRastersFast(img, { window: [0, srcRow, iw, srcRow + 1], width: sw, height: 1, resampleMethod: 'nearest', interleave: false });
-            if (!row || row.length !== sw) throw new Error('row width mismatch');
-            out.set(row, r * sw);
-          });
-          d = out;
-        } catch (e) { d = null; }
-      }
-      if (!d) {
-        const [raw] = await readRastersFast(img, { width: sw, height: sh, resampleMethod: 'nearest', interleave: false });
-        d = raw instanceof Float32Array ? raw : Float32Array.from(raw);
-      }
-      const ok = v => v !== nd && v > -1000 && v === v, cx = w / sw, cy = h / sh;
-      const cv = buildOvHill(d, sw, sh, cx, cy, ok);
-      ovIdbPut(idbKey, { ...packOvData(d, ok), sw, sh, cx, cy, nd });
-      return { cv, slopeCv: null, d, sw, sh, cx, cy, ok };
+      const h = await decodeOvHeights(t, 'ovv1:');
+      const cv = await buildOvHillAsync(h.d, h.sw, h.sh, h.cx, h.cy, h.nd, h.ok);
+      return { cv, slopeCv: null, d: h.d, sw: h.sw, sh: h.sh, cx: h.cx, cy: h.cy, ok: h.ok };
     })();
     OVR.set(t, p); p.catch(() => OVR.delete(t));
     while (OVR.size > OVR_MAX) {
@@ -8206,6 +8650,102 @@ const MAP2D = (() => {
       oldP.then(freeOvRec).catch(() => {});
     }
     return p;
+  }
+  // Whole-corridor 2D Change Preview: caches lightweight Year B overview heights (no canvas) & diffs against Year A overviews
+  const OVRCMP = new Map(), OVRCMP_MAX = PHONE ? 120 : 400;
+  let ovrCmpFor = null;
+  function ovHeightsCmp(tb) {
+    if (ovrCmpFor !== CHG.files) { OVRCMP.clear(); ovrCmpFor = CHG.files; }
+    if (OVRCMP.has(tb)) { const hit = OVRCMP.get(tb); OVRCMP.delete(tb); OVRCMP.set(tb, hit); return hit; }
+    const p = decodeOvHeights(tb, 'ovv1:cmp:');
+    OVRCMP.set(tb, p); p.catch(() => OVRCMP.delete(tb));
+    while (OVRCMP.size > OVRCMP_MAX) OVRCMP.delete(OVRCMP.keys().next().value);
+    return p;
+  }
+  async function ovChange(tA, rA) {
+    const cmpFiles = CHG.files;
+    if (!cmpFiles || !cmpFiles.length || !rA) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
+    const hits = CHG.cmpTilesIn(tA.x0, tA.y0, tA.x1, tA.y1);
+    if (!hits.length) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
+    const bList = (await Promise.all(hits.map(tb => ovHeightsCmp(tb).then(r => r ? { tb, r } : null).catch(() => null)))).filter(Boolean);
+    if (!bList.length) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
+    const { d: dA, sw, sh, cx, cy, ok: okA } = rA;
+    const diff = new Float32Array(sw * sh).fill(NaN), smp = [];
+    let any = false;
+    for (let r = 0; r < sh; r++) {
+      const N = tA.y1 - (r + 0.5) * cy;
+      for (let c = 0; c < sw; c++) {
+        const i = r * sw + c, za = dA[i];
+        if (!okA(za)) continue;
+        const E = tA.x0 + (c + 0.5) * cx;
+        let zb = NaN;
+        for (let k = 0; k < bList.length; k++) {
+          const { tb, r: rB } = bList[k];
+          let X = E, Y = N;
+          if (tb.fwd) { const p = tb.fwd.forward([E, N]); X = p[0]; Y = p[1]; }
+          if (X < tb.x0 || X > tb.x1 || Y < tb.y0 || Y > tb.y1) continue;
+          const u = ((X - tb.x0) / Math.max(1e-6, tb.x1 - tb.x0)) * rB.sw - 0.5;
+          const v = ((tb.y1 - Y) / Math.max(1e-6, tb.y1 - tb.y0)) * rB.sh - 0.5;
+          const c0 = Math.max(0, Math.min(rB.sw - 1, Math.floor(u))), r0 = Math.max(0, Math.min(rB.sh - 1, Math.floor(v)));
+          const c1 = Math.min(rB.sw - 1, c0 + 1), r1 = Math.min(rB.sh - 1, r0 + 1);
+          const fx = Math.max(0, Math.min(1, u - c0)), fy = Math.max(0, Math.min(1, v - r0));
+          const z00 = rB.d[r0 * rB.sw + c0], z10 = rB.d[r0 * rB.sw + c1], z01 = rB.d[r1 * rB.sw + c0], z11 = rB.d[r1 * rB.sw + c1];
+          if (rB.ok(z00) && rB.ok(z10) && rB.ok(z01) && rB.ok(z11)) {
+            zb = (z00 * (1 - fx) + z10 * fx) * (1 - fy) + (z01 * (1 - fx) + z11 * fx) * fy;
+            break;
+          }
+          const near = rB.d[Math.round(Math.max(0, Math.min(rB.sh - 1, v))) * rB.sw + Math.round(Math.max(0, Math.min(rB.sw - 1, u)))];
+          if (rB.ok(near)) { zb = near; break; }
+        }
+        if (isFinite(zb)) {
+          const dv = za - zb; diff[i] = dv; any = true;
+          if ((i & 3) === 0) smp.push(dv);
+        }
+      }
+    }
+    if (!any) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
+    smp.sort((a, b) => a - b);
+    const med = smp.length ? smp[smp.length >> 1] : 0;
+    return { cmpFiles, diff, med, cv: null, key: '' };
+  }
+  function ovChangeCanvas(rA, chgRec) {
+    if (!rA || !chgRec || !chgRec.diff) return rA ? rA.cv : null;
+    const styleKey = `${CHG.sign}|${CHG.lim}|${CHG.style}|${CHG.align}|${CHG.thr}|${CHG.opacity}`;
+    if (chgRec.cv && chgRec.cv.width > 0 && chgRec.key === styleKey) return chgRec.cv;
+    const { d, sw, sh, cx, cy, ok } = rA, diff = chgRec.diff;
+    const cv = chgRec.cv || document.createElement('canvas');
+    if (cv.width !== sw || cv.height !== sh) { cv.width = sw; cv.height = sh; }
+    const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh), px = im.data;
+    const L0 = -Math.SQRT1_2 * Math.cos(Math.PI / 4), L1 = Math.SQRT1_2 * Math.cos(Math.PI / 4), L2 = Math.sin(Math.PI / 4);
+    const off = CHG.align ? chgRec.med : 0, sg = CHG.sign || 1, lim = CHG.lim || 2;
+    const thr0 = Math.max(0.25, CHG.thr || 0.15), op = CHG.opacity ?? 0.9, sty = CHG.style || 'class';
+    for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
+      const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
+      const g = (cc, rr) => { cc = Math.min(sw - 1, Math.max(0, cc)); rr = Math.min(sh - 1, Math.max(0, rr)); const x = d[rr * sw + cc]; return ok(x) ? x : v; };
+      const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy);
+      const g2 = dx * dx + dy * dy, hs = Math.max(0, (-dx * L0 - dy * L1 + L2) / Math.sqrt(g2 + 1));
+      const base = 70 + 170 * hs;
+      let rr2 = base, gg = base * 0.99, bb = base * 0.97;
+      const rawD = diff[i];
+      if (rawD === rawD && op > 0.001) {
+        const dv = (rawD - off) * sg, ad = Math.abs(dv);
+        // Slope-aware overview threshold keeps steep ridge sampling clean while real landslides/cuts/fills stand out
+        const thr = Math.sqrt(thr0 * thr0 + 0.12 * g2);
+        if (sty === 'class') {
+          const k = chgClass(ad, lim);
+          if (k >= 0 && ad > thr) { const col = (dv < 0 ? CHG_RGB.loss : CHG_RGB.gain)[k], f = 0.82 + 0.26 * hs; rr2 += (col[0] * f - rr2) * op; gg += (col[1] * f - gg) * op; bb += (col[2] * f - bb) * op; }
+        } else if (ad > thr * 0.6) {
+          const a = Math.min(1, (ad - thr * 0.6) / Math.max(1e-3, thr * 0.4 + 0.2 * (lim - thr))) * op, t = Math.min(1, ad / lim);
+          const col = dv < 0 ? CHG_LOSS(t) : CHG_GAIN(t), k = 0.72 + 0.4 * hs;
+          rr2 += (col[0] * k - rr2) * a; gg += (col[1] * k - gg) * a; bb += (col[2] * k - bb) * a;
+        }
+      }
+      const o = i * 4;
+      px[o] = rr2 > 255 ? 255 : rr2; px[o + 1] = gg > 255 ? 255 : gg; px[o + 2] = bb > 255 ? 255 : bb; px[o + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
+    chgRec.cv = cv; chgRec.key = styleKey;
+    return cv;
   }
   const _ovT10 = Math.tan(10 * Math.PI / 180) ** 2, _ovT20 = Math.tan(20 * Math.PI / 180) ** 2, _ovT30 = Math.tan(30 * Math.PI / 180) ** 2;
   function ovSlope(rec) {
@@ -8285,7 +8825,7 @@ const MAP2D = (() => {
   }
   // flat light in the map: the colour layer already carries its hillshade
   const hk = atmosHook; atmosHook = () => { hk(); if (on && L0) { L0.s = sun.intensity; L0.h = hemi.intensity; sun.intensity = 0; hemi.intensity = 2.2; scene.background = MAPBG; } };   // time of day changing under the map
-  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
+  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovChange, ovChangeCanvas, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
 })();
 
 // ======================================================================
