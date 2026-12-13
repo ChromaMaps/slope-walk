@@ -3149,6 +3149,7 @@ const HELP = {
   fly: '<b>WASD</b> fly where you look · <b>Space/C</b> up/down · <b>Shift</b> fast · <b>V</b> view',
   heli: '<b>WASD</b> move · <b>Q/E</b> turn · <b>Space/C</b> up/down · <b>V</b> view · <b>B</b> belly cam · <b>U</b> sling · <b>E</b> exit',
   drive: '<b>W/S</b> gas/brake · <b>A/D</b> steer · <b>Space</b> handbrake · <b>V</b> view · <b>B</b> rear cam · <b>R</b> radio · <b>E</b> exit',
+  argo: '<b>W/S</b> gas/brake · <b>A/D</b> steer · <b>Space</b> handbrake · <b>V</b> view · <b>E</b> exit',
 };
 const HELP_PAD = {
   orbit: '<svg class="ico" viewBox="0 0 24 16" aria-hidden="true"><path d="M6 2h12a5 5 0 0 1 4.6 7l-1.4 3.4a2.6 2.6 0 0 1-4.3.7L15 11H9l-1.9 2.1a2.6 2.6 0 0 1-4.3-.7L1.4 9A5 5 0 0 1 6 2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 5.5v3M5 7h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="16.5" cy="6" r="1" fill="currentColor"/><circle cx="18.5" cy="8" r="1" fill="currentColor"/></svg> <b>Left stick</b> pan · <b>Right stick</b> rotate · <b>LT/RT</b> zoom · <b>A</b> walk · <b>◀▶</b> sites · <b>Y</b> map',
@@ -3163,7 +3164,8 @@ function setMode(m, at, reset) {
   onModeUI(m);
   JUMP.vy = 0; JUMP.air = false;
   markModes(m);
-  $('help').innerHTML = (PAD.idx != null ? HELP_PAD : HELP)[m].replace(document.body.classList.contains('mp') ? ' · <b>F</b> pin · <b>T</b> tape' : '\u0000', '');   // rooms have no pins or tape
+  const helpKey = m === 'drive' && driveKind === 'argo' && PAD.idx == null ? 'argo' : m;
+  $('help').innerHTML = (PAD.idx != null ? HELP_PAD : HELP)[helpKey].replace(document.body.classList.contains('mp') ? ' · <b>F</b> pin · <b>T</b> tape' : '\u0000', '');   // rooms have no pins or tape
   $('cross').style.display = m === 'walk' || m === 'fly' ? 'block' : 'none';
   $('patrolGrp').classList.toggle('hidden', m !== 'heli');
   $('readTitle').textContent = m === 'orbit' ? 'Cursor' : m === 'drive' ? (driveKind === 'argo' ? 'Argo' : 'Truck') : m === 'heli' ? 'Helicopter' : 'Crosshair';
@@ -3257,12 +3259,12 @@ addEventListener('keydown', e => {
   if (!e.repeat && T) {
     if (e.code === 'KeyL') lampToggle();                         // all modes (headlamp / headlights)
     else if (e.code === 'KeyH') { if (HEADTRACK && HEADTRACK.enabled) HEADTRACK.recenter(true); }
-    else if (e.code === 'KeyB' && (mode === 'drive' || mode === 'heli')) { if (MIRRORS) MIRRORS.toggle(); }
+    else if (e.code === 'KeyB' && ((mode === 'drive' && driveKind === 'truck') || mode === 'heli')) { if (MIRRORS) MIRRORS.toggle(); }
     else if (e.code === 'KeyU' && mode === 'heli') { if (SLING) SLING.toggleHook(e.shiftKey); }
-    else if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && (mode === 'drive' || (RADIO && RADIO.anywhere))) { if (RADIO) RADIO.step(e.code === 'BracketRight' ? 1 : -1); }
+    else if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && ((mode === 'drive' && driveKind === 'truck') || (RADIO && RADIO.anywhere))) { if (RADIO) RADIO.step(e.code === 'BracketRight' ? 1 : -1); }
     else if (mode === 'drive') {
       if (e.code === 'KeyV') cycleDriveCam();
-      else if (e.code === 'KeyR') { if (e.shiftKey || (truck && truck.rolled)) resetTruck(); else if (RADIO) RADIO.cycle(); }
+      else if (e.code === 'KeyR') { if (e.shiftKey || (truck && truck.rolled)) resetTruck(); else if (driveKind === 'truck' && RADIO) RADIO.cycle(); }
       else if (e.code === 'KeyE') setMode('walk');
     } else if (mode === 'heli' && (e.code === 'KeyE' || e.code === 'KeyV' || e.code === 'KeyR')) {
       if (e.code === 'KeyE') { if (heli && heli.landed) setMode('walk'); }   // in the air, E is yaw right
@@ -3383,7 +3385,7 @@ const WHEELS = [                                             // FL, FR, RL, RR
 ];
 // the Argo shares the truck's physics with its own numbers: lighter, slower, tighter turning, softer short suspension
 const TRUCK_P = { ...TRK };
-const ARGO_P = { mass: 1100, wheelbase: 2.2, track: 1.44, cgH: 0.6, wheelR: 0.28, restLen: 0.32, sag: 0.07, bump: 0.22, mu: 0.8, crr: 0.06, cdA: 1.0, fMax: 7000, pMax: 45000, vMax: 9, vRev: 3, steerMax: 0.75, steerRate: 2.6 };
+const ARGO_P = { mass: 1100, wheelbase: 1.9, track: 1.44, cgH: 0.6, wheelR: 0.28, restLen: 0.32, sag: 0.07, bump: 0.22, mu: 0.85, crr: 0.055, cdA: 1.0, fMax: 7400, pMax: 52000, vMax: 12, vRev: 4, steerMax: 0.68, steerRate: 2.8 };
 let driveKind = 'truck';
 function setTrkParams(kind) {
   driveKind = kind === 'argo' ? 'argo' : 'truck';
@@ -3481,9 +3483,9 @@ function stepTruck(s, h, inp) {
   s.N = N; s.airborne = contacts === 0;
   s.Nf += (N - s.Nf) * Math.min(1, h * 20);                                // ~50 ms low-pass of tyre load
 
-  // steering: speed-sensitive lock for truck, crisp zero-turn skid-steer for tracked Argo
-  const target = driveKind === 'argo' ? inp.steer * TRK.steerMax : inp.steer * TRK.steerMax / (1 + Math.abs(s.v) / 15);
-  const sRate = driveKind === 'argo' ? TRK.steerRate * 1.6 : TRK.steerRate;
+  // steering: speed-sensitive Ackermann lock (nimble UTV/quad feel for Argo, heavier for truck)
+  const target = inp.steer * TRK.steerMax / (1 + Math.abs(s.v) / (driveKind === 'argo' ? 10 : 15));
+  const sRate = TRK.steerRate;
   s.steer += Math.max(-sRate * h, Math.min(sRate * h, target - s.steer));
 
   // longitudinal forces along the body (4×4: all wheels drive)
@@ -3514,16 +3516,9 @@ function stepTruck(s, h, inp) {
   if (!s.airborne && Math.abs(vNew) < 0.05 && !inp.throttle && !inp.brake && Math.abs(Fgrav) < grip * (1 + mT / TRK.mass)) vNew = 0;
   s.acc = (vNew - v) / h; s.v = vNew;
 
-  // yaw: true zero-turn skid-steer for tracked Argo (turns smoothly even at standstill), Ackermann steering for truck
+  // yaw: Ackermann steering (tight UTV/quad turning radius for Argo, longer wheelbase for truck)
   const vh = s.v * Math.cos(s.pitch);
-  if (!s.airborne) {
-    if (driveKind === 'argo') {
-      const sn = s.steer / Math.max(0.01, TRK.steerMax);
-      s.yaw += sn * (1.55 - 0.35 * Math.min(1, Math.abs(vh) / Math.max(1, TRK.vMax))) * h;
-    } else {
-      s.yaw += vh * Math.tan(s.steer) / TRK.wheelbase * h;
-    }
-  }
+  if (!s.airborne) s.yaw += vh * Math.tan(s.steer) / TRK.wheelbase * h;
 
   // move; stop at no-data / loaded-area edge (check ahead of the bumper)
   const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw);
@@ -3579,9 +3574,9 @@ function driveCamera(s, h, snap) {
     truckGroup.updateMatrixWorld();
     const htOn = HEADTRACK && HEADTRACK.streaming;
     const st = truckModel.seats[0].p, isArgo = driveKind === 'argo';
-    CAB_EYE.set(st.x + (htOn ? HEADTRACK.tx : 0), st.y + (isArgo ? 0.80 : 0.92) + (htOn ? HEADTRACK.ty : 0), st.z + (isArgo ? 0.20 : -0.04) + (htOn ? HEADTRACK.tz : 0));
+    CAB_EYE.set(st.x + (htOn ? HEADTRACK.tx : 0), st.y + (isArgo ? 0.86 : 0.92) + (htOn ? HEADTRACK.ty : 0), st.z + (isArgo ? 0.08 : -0.04) + (htOn ? HEADTRACK.tz : 0));
     truckGroup.localToWorld(CAB_EYE); camera.position.copy(CAB_EYE);
-    const basePitch = isArgo ? 0.13 : 0.06;
+    const basePitch = isArgo ? 0.16 : 0.06;
     if (!htOn && performance.now() - DCAM.lastInput > 2500) { DCAM.yawOff *= Math.exp(-h * 2); DCAM.pitch += (basePitch - DCAM.pitch) * (1 - Math.exp(-h * 2)); }
     bodyQuat(s, _cq);
     _ce.set(-DCAM.pitch + (htOn ? HEADTRACK.pitch : 0), -DCAM.yawOff + (htOn ? HEADTRACK.yaw : 0), htOn ? HEADTRACK.roll : 0, 'YXZ');
@@ -7119,7 +7114,7 @@ const MYCREW = (() => {
     ME.veh = kind; saveMe();
     const old = truck; buildTruckModel(kind); inV = null;
     if (old && old.T === T) { truck = spawnTruck(old.pos.x, old.pos.z, old.yaw); if (truck) { truck.T = T; poseTruck(truck); } }
-    markModes(); if (mode === 'drive') $('readTitle').textContent = kind === 'argo' ? 'Argo' : 'Truck';
+    markModes(); if (mode === 'drive') { $('readTitle').textContent = kind === 'argo' ? 'Argo' : 'Truck'; if (PAD.idx == null) $('help').innerHTML = HELP[kind === 'argo' ? 'argo' : 'drive']; }
     if (!quiet) toast(kind === 'argo' ? 'Argo 8×8: slower, turns tight, climbs anything' : 'Pickup truck', 1800); MP.force?.(); kick();
   }
   // ---- third person: wheel zoom, right-drag to orbit around me (eases back behind when I move) ----

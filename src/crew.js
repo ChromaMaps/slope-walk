@@ -964,20 +964,34 @@ function makeArgo({ paint = '#5c625f' } = {}) {
     ...[-1, 1].flatMap(sx => [[.38, .12, .66, sx * .68, 1.21, -1.56, P], [.26, .06, .36, sx * .68, 1.27, -1.64, '#24292e']]), // front fender humps + recessed light pods
     ...[-1, 1].map(sx => [.4, .06, 3.3, sx * .75, .82, 0, P]),
     [.6, .12, .55, 0, .9, -.55, I], [.6, .55, .12, 0, 1.17, -.25, I], ...[-1, 1].flatMap(sx => [[.5, .12, .5, sx * .42, .9, .62, I], [.5, .5, .12, sx * .42, 1.15, .93, I]]),
-    [.76, .20, .24, 0, 1.10, -1.20, K],                                                                             // raised front dash pod housing
+    [.72, .16, .22, 0, 1.12, -1.24, K],                                                                             // compact ATV/UTV dash pod housing forward of handlebars
     ...[-1, 1].map(sx => [.04, .22, .04, sx * .79, 1.85, -.90, '#2a2f34']),                                         // front ROPS cage grab handles
     [.44, .2, .22, 0, .82, -2.06, K], [.06, .06, .14, 0, .80, -2.18, '#a3abb0'], [.12, .3, .12, .78, 1.55, 1.35, '#d8261d'], [.06, .06, .06, .78, 1.73, 1.35, '#17191b'],
     [.03, .9, .03, -.84, 2.7, 1.25, K], [1.5, .06, .5, 0, 1.24, 1.42, K],
   ], paintMat));
-  // animated twin skid-steer levers + live compact digital dash
-  const levGeo = cached('argoLev2', () => vox([[.036, .42, .036, 0, .21, 0, K], [.054, .054, .18, 0, .43, 0, '#14171a'], [.032, .032, .04, 0, .43, -.10, '#d8261d']]));
-  const leverL = new THREE.Group(); leverL.position.set(-.25, .92, -.98); leverL.add(mesh(levGeo));
-  const leverR = new THREE.Group(); leverR.position.set(.25, .92, -.98); leverR.add(mesh(levGeo));
-  g.add(leverL, leverR);
+  // animated ATV/quad handlebars (steer column + swept bars + grips + handguards + controls) + live digital dash
+  const stem = mesh(vox([[.055, .26, .055, 0, .13, 0, '#22262a'], [.11, .05, .07, 0, .25, 0, '#363c42']]));
+  stem.position.set(0, 1.00, -1.04); stem.rotation.x = .24; g.add(stem);
+  const hbar = new THREE.Group(); hbar.position.set(0, 1.24, -.98); hbar.rotation.x = .20;
+  hbar.add(mesh(vox([
+    [.14, .055, .065, 0, .02, 0, '#181c20'], [.10, .035, .05, 0, .048, 0, '#4fd1c5'],                               // center clamp & pad
+    [.44, .032, .032, 0, .045, .01, '#262b30'],                                                                     // main steel center bar
+    // left & right swept-back ATV bars + knurled grips
+    [.18, .032, .032, -.28, .065, .055, '#262b30'], [.18, .032, .032, .28, .065, .055, '#262b30'],
+    [.15, .044, .044, -.40, .072, .105, '#14171a'], [.15, .044, .044, .40, .072, .105, '#14171a'],                  // left & right rubber grips
+    // left brake lever + switch pod (with red kill switch) & right thumb throttle
+    [.055, .052, .058, -.30, .076, .085, '#1e2226'], [.022, .022, .022, -.30, .104, .085, '#d8261d'],
+    [.10, .014, .022, -.38, .062, .052, '#8b949a'],                                                                 // left brake lever
+    [.05, .046, .052, .30, .076, .085, '#1e2226'], [.055, .016, .024, .34, .064, .128, '#2b3136'],                  // right thumb throttle
+    // rugged black ATV brush handguards in front of each grip
+    [.16, .095, .025, -.40, .082, .015, '#1c2024'], [.16, .095, .025, .40, .082, .015, '#1c2024'],
+    [.025, .075, .095, -.48, .078, .06, '#1c2024'], [.025, .075, .095, .48, .078, .06, '#1c2024'],
+  ])));
+  g.add(hbar);
   const ac = document.createElement('canvas'); ac.width = 256; ac.height = 112; const ag = ac.getContext('2d');
   const atex = new THREE.CanvasTexture(ac); atex.colorSpace = THREE.SRGBColorSpace;
-  const argoDash = new THREE.Mesh(cached('argoDashG', () => new THREE.PlaneGeometry(.52, .14)), new THREE.MeshBasicMaterial({ map: atex, toneMapped: false }));
-  argoDash.position.set(0, 1.15, -1.076); argoDash.rotation.x = -.32; g.add(argoDash);
+  const argoDash = new THREE.Mesh(cached('argoDashG', () => new THREE.PlaneGeometry(.46, .125)), new THREE.MeshBasicMaterial({ map: atex, toneMapped: false }));
+  argoDash.position.set(0, 1.215, -1.16); argoDash.rotation.x = -.42; g.add(argoDash);
   function drawArgoDash(st) {
     const kmh = Math.abs(st.speed || 0) * 3.6, pDeg = Math.round((st.pitch || 0) * 57.2958), rDeg = Math.round((st.roll || 0) * 57.2958);
     const hdg = (((st.hdg || 0) % 360) + 360) % 360;
@@ -1029,13 +1043,12 @@ function makeArgo({ paint = '#5c625f' } = {}) {
   return vehicle(root, -ARGO_D.cgH, seats, doors, paintMat, { wheels, lugs, flag: fl, beacon: { mat: beaMat, at: [[.3, 2.36 - ARGO_D.cgH, -.85]], mesh: bea } }, (dt, st = {}) => {
     const { speed = 0, steer = 0 } = st;
     t += dt;
-    const turnV = steer * 2.2, vL = speed + turnV, vR = speed - turnV;
+    const turnV = steer * Math.min(1.4, Math.abs(speed) * 0.4), vL = speed + turnV, vR = speed - turnV;
     if (Math.abs(vL) > 1e-4 || Math.abs(vR) > 1e-4) {
       offL -= vL * dt; offR -= vR * dt; layLugs();
       for (let i = 0; i < wheels.length; i++) wheels[i].rotation.x -= (i < 4 ? vL : vR) * dt / ARGO_D.wheelR;
     }
-    const fwd = Math.max(-.20, Math.min(.20, -speed * .028));
-    leverL.rotation.x = fwd - steer * .32; leverR.rotation.x = fwd + steer * .32;
+    hbar.rotation.y = -steer * .52;
     fl.rotation.y = Math.sin(t * 3.1) * .35 + Math.sin(t * 7.3) * .08; bea.visible = (t * 1.4) % 1 < .5;
     if (st.inCab && (dashT -= dt) <= 0) { dashT = 0.12; drawArgoDash(st); }
   });

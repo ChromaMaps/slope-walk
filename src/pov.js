@@ -912,7 +912,6 @@ export function createPOV(ctx) {
       if (cfg.anywhere) return base;
       const mode = getMode(), driveKind = getDriveKind();
       if (mode === 'drive' && driveKind === 'truck') return DCAM.view === 'cab' ? base : base * 0.45;
-      if (mode === 'drive' && driveKind === 'argo') return base * 0.55;
       return 0;
     }
 
