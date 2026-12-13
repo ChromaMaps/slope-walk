@@ -677,15 +677,36 @@ let vex = 1;
 // ======================================================================
 // Each entry: { name, path, getFile(), x0,y0,x1,y1 (m) }
 let INDEX = null;
-// Supports both km (EEE_NNNN, EEE-NNNN) and metre (EEEEEE_NNNNNNN, EEEEEE-NNNNNNN) tile naming conventions
-const NAME_M_RE = /(?:^|[_\-])(\d{6})[_\-](\d{7})(?:[_\-.]|$)/;
-const NAME_KM_RE = /(?:^|[_\-])(\d{3})[_\-](\d{4})(?:[_\-.]|$)/;
+// Supports both km (EEE_NNNN, E456_N6234, 456E-6234N) and metre (EEEEEE_NNNNNNN, E456000_N6234000) tile naming conventions
+const NAME_M_RE = /(?:^|[_\-])E?(\d{6})E?[_\-]N?(\d{7})N?(?:[_\-.]|$)/i;
+const NAME_KM_RE = /(?:^|[_\-])E?(\d{3})E?[_\-]N?(\d{4})N?(?:[_\-.]|$)/i;
 function parseTileCoords(name) {
   let m = name.match(NAME_M_RE);
   if (m) return { E: +m[1], N: +m[2] };
   m = name.match(NAME_KM_RE);
   if (m) return { E: +m[1] * 1000, N: +m[2] * 1000 };
   return null;
+}
+// Verify a constant offset rule (exact corner, centre-named, or overlap-collared tiles) using 2 separate sample tiles
+async function verifyNameRule(named, readFn) {
+  if (!named.length) return null;
+  let h0 = null;
+  try { h0 = await readFn(named[0]); } catch (e) {}
+  if (!h0) return null;
+  const w0 = h0.x1 - h0.x0, ht0 = h0.y1 - h0.y0;
+  if (!(w0 > 0 && ht0 > 0)) return { h0 };
+  const dx0 = h0.x0 - named[0].E, dy0 = h0.y0 - named[0].N;
+  if (named.length === 1) return { h0, dx: dx0, dy: dy0, w: w0, ht: ht0, epsg: h0.epsg || null, ok: true };
+  const mid = named[named.length >> 1];
+  let h1 = null;
+  try { h1 = await readFn(mid); } catch (e) {}
+  if (!h1) return { h0 };
+  const w1 = h1.x1 - h1.x0, ht1 = h1.y1 - h1.y0;
+  const dx1 = h1.x0 - mid.E, dy1 = h1.y0 - mid.N;
+  const ok = Math.abs(dx0 - dx1) < 0.5 && Math.abs(dy0 - dy1) < 0.5 &&
+    Math.abs(w0 - w1) < 0.5 && Math.abs(ht0 - ht1) < 0.5 &&
+    Math.abs(dx0) <= w0 + 50 && Math.abs(dy0) <= ht0 + 50;
+  return { h0, h1, mid, dx: dx0, dy: dy0, w: w0, ht: ht0, epsg: h0.epsg || h1.epsg || null, ok };
 }
 
 async function walkHandle(dir, prefix, out) {
@@ -763,18 +784,21 @@ async function indexEntries(entries, label) {
       const c = parseTileCoords(e.name);
       if (c) named.push({ e, E: c.E, N: c.N }); else unknown.push(e);
     }
-    // Names with coordinates (km or metres): verify 1 real header for tile size & corner convention
+    // Names with coordinates (km or metres): verify 2 sample headers for constant offset (supports corners, centres & overlap collars)
     if (named.length) {
-      let h = null;
-      try { h = await readHeader(named[0].e); } catch (err) { console.warn('header check failed', err); }
-      const w = h ? h.x1 - h.x0 : 0, ht = h ? h.y1 - h.y0 : 0, n0 = named[0];
-      let rule = null;
-      if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y0 - n0.N) < 1) rule = 'll';        // name = lower-left
-      else if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y1 - n0.N) < 1) rule = 'ul';   // name = upper-left
-      if (h && h.epsg) epsgs.add(h.epsg);
-      if (rule) for (const t of named)
-        tiles.push({ ...t.e, x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, guessed: true });
-      else unknown = unknown.concat(named.map(t => t.e));                                   // names don't match: read every header
+      const vr = await verifyNameRule(named, t => readHeader(t.e));
+      if (vr && vr.epsg) epsgs.add(vr.epsg);
+      if (vr && vr.ok) {
+        for (const t of named)
+          tiles.push({ ...t.e, x0: t.E + vr.dx, x1: t.E + vr.dx + vr.w, y0: t.N + vr.dy, y1: t.N + vr.dy + vr.ht, guessed: true });
+      } else {
+        if (vr && vr.h0) { if (vr.h0.epsg) epsgs.add(vr.h0.epsg); tiles.push({ ...named[0].e, x0: vr.h0.x0, y0: vr.h0.y0, x1: vr.h0.x1, y1: vr.h0.y1 }); }
+        if (vr && vr.h1 && vr.mid) { if (vr.h1.epsg) epsgs.add(vr.h1.epsg); tiles.push({ ...vr.mid.e, x0: vr.h1.x0, y0: vr.h1.y0, x1: vr.h1.x1, y1: vr.h1.y1 }); }
+        for (let i = 0; i < named.length; i++) {
+          if ((vr && vr.h0 && i === 0) || (vr && vr.h1 && vr.mid && named[i] === vr.mid)) continue;
+          unknown.push(named[i].e);
+        }
+      }
     }
     // Names that don't carry coordinates: read only the GeoTIFF header concurrently (10-way avoids HDD/OneDrive thrashing)
     if (unknown.length) {
@@ -911,7 +935,8 @@ $('tileCache').onchange = e => { TILECACHE.setBudgetMB(+e.target.value); renderI
 
 // Read one tile for the window [wx0,wy0,wx1,wy1] (null = whole tile); uses the built-in overview level when it's
 // coarse enough for the requested cell size (much less to decode). Cached tiles come back whole (see TILECACHE).
-async function readTileWindow(file, name, win, wantCell, path) {
+async function readTileWindow(file, name, win, wantCell, path, opts) {
+  const skipCache = !!(opts && opts.noCache);
   const baseKey = `${path || name}|${file.size}|${file.lastModified}`;
   const fastHit = TILECACHE.findTile(baseKey, wantCell);
   if (fastHit) {
@@ -929,11 +954,14 @@ async function readTileWindow(file, name, win, wantCell, path) {
   if (!epsg && geo.GeographicTypeGeoKey) throw new Error(name + ': lat/long CRS — needs a projected CRS in metres.');
   const nd = base.getGDALNoData();
   let img = base, res = baseRes, lvl = 0;
-  const n = await tiff.getImageCount();
-  for (let i = 1; i < n; i++) {
-    const ov = await tiff.getImage(i);
-    const r = baseRes * base.getWidth() / ov.getWidth();
-    if (r <= wantCell * 1.01 && r > res) { img = ov; res = r; lvl = i; }
+  // Skip overview IFD walks completely when requesting native resolution (avoids 4-7 sequential disk seeks per tile)
+  if (wantCell > baseRes * 1.05) {
+    const n = await tiff.getImageCount();
+    for (let i = 1; i < n; i++) {
+      const ov = await tiff.getImage(i);
+      const r = baseRes * base.getWidth() / ov.getWidth();
+      if (r <= wantCell * 1.01 && r > res) { img = ov; res = r; lvl = i; }
+    }
   }
   const W = img.getWidth(), H = img.getHeight();
   let c0 = 0, r0 = 0, c1 = W, r1 = H;
@@ -950,9 +978,9 @@ async function readTileWindow(file, name, win, wantCell, path) {
   const bpp = img.getBytesPerPixel ? img.getBytesPerPixel() : 4;
   const fullBytes = W * H * bpp;
   const winFrac = ((c1 - c0) * (r1 - r0)) / Math.max(1, W * H);
-  // Only decode + cache the full tile when the requested area covers >=35% of it or the tile is small (<=8 MB overview);
-  // otherwise read only the cropped window so partial tile overlaps and point probes stay fast.
-  if (TILECACHE.fits(fullBytes) && (!win || winFrac >= 0.35 || fullBytes <= 8 * 2 ** 20)) {
+  // Only decode + cache the full tile when allowed and covering >=35% (or small <=8 MB overview);
+  // 2D streaming passes noCache:true so it reads only the needed window without evicting active 3D tiles from TILECACHE.
+  if (!skipCache && TILECACHE.fits(fullBytes) && (!win || winFrac >= 0.35 || fullBytes <= 8 * 2 ** 20)) {
     const [data] = await readRastersFast(img, { interleave: false });
     TILECACHE.put(key, { data, bytes: data.byteLength, w: W, h: H, x0: ox, x1: ox + W * res, y1: oy, y0: oy - H * res, rx: res, ry: res, nd, epsg, native: baseRes });
     return whole(data, false);
@@ -1651,11 +1679,33 @@ const CHG = (() => {
   }
   inF.onchange = e => { take(e.target.files); e.target.value = ''; };
   inD.onchange = e => { take(e.target.files); e.target.value = ''; };
-  // Fast comparison folder indexing: IndexedDB cache -> coordinate filename rule (1 header peek) -> 10-way concurrent header scan
+  // Spatial 1 km grid for O(1) Year B tile overlap queries (same-CRS indexed in grid, other-CRS checked separately)
+  let cmpGrid = null, cmpOther = [], cmpGridEpsg = null;
+  function buildCmpGrid() {
+    cmpGrid = new Map(); cmpOther = []; cmpGridEpsg = String(WORK_EPSG);
+    for (let i = 0; i < C.hdr.length; i++) {
+      const h = C.hdr[i]; if (!h) continue;
+      if (h.epsg && String(h.epsg) !== cmpGridEpsg) { cmpOther.push(i); continue; }
+      for (let e = Math.floor(h.x0 / 1000); e < Math.ceil(h.x1 / 1000); e++)
+        for (let n = Math.floor(h.y0 / 1000); n < Math.ceil(h.y1 / 1000); n++) {
+          const k = e + ',' + n; (cmpGrid.get(k) || cmpGrid.set(k, []).get(k)).push(i);
+        }
+    }
+  }
+  function hitsIn(x0, y0, x1, y1) {
+    if (!cmpGrid || cmpGridEpsg !== String(WORK_EPSG)) buildCmpGrid();
+    const out = new Set(cmpOther);
+    for (let e = Math.floor(x0 / 1000); e <= Math.floor((x1 - 1e-6) / 1000); e++)
+      for (let n = Math.floor(y0 / 1000); n <= Math.floor((y1 - 1e-6) / 1000); n++)
+        for (const i of cmpGrid.get(e + ',' + n) || []) out.add(i);
+    return [...out];
+  }
+  // Fast comparison folder indexing: IndexedDB cache -> 2-sample coordinate offset rule -> 10-way concurrent header scan
   async function indexCmpFiles() {
     const fs = C.files;
     if (!fs.length || (C.idxFor === fs && C.hdr.length === fs.length)) return;
     C.hdr = new Array(fs.length).fill(null);
+    cmpGrid = null;
     const sorted = fs.map(pathOf).sort();
     const cacheKey = `cmpidxv1:${C.name}:${fs.length}:${sorted[0] || ''}:${sorted[sorted.length - 1] || ''}`;
     try {
@@ -1671,7 +1721,7 @@ const CHG = (() => {
             C.hdr[idx] = h; HC.set(fs[idx], h);
           }
         }
-        if (okAll) { C.idxFor = fs; return; }
+        if (okAll) { C.idxFor = fs; buildCmpGrid(); return; }
         C.hdr.fill(null);
       }
     } catch (e) {}
@@ -1683,20 +1733,19 @@ const CHG = (() => {
       if (c) named.push({ idx: i, f, E: c.E, N: c.N }); else unknown.push({ idx: i, f });
     }
     if (named.length) {
-      let h = null;
-      try { h = await readHeader({ getFile: () => fileOf(named[0].f), name: named[0].f.name }); } catch (e) {}
-      const w = h ? h.x1 - h.x0 : 0, ht = h ? h.y1 - h.y0 : 0, n0 = named[0];
-      let rule = null;
-      if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y0 - n0.N) < 1) rule = 'll';
-      else if (h && Math.abs(h.x0 - n0.E) < 1 && Math.abs(h.y1 - n0.N) < 1) rule = 'ul';
-      if (rule) {
+      const vr = await verifyNameRule(named, t => readHeader({ getFile: () => fileOf(t.f), name: t.f.name }));
+      if (vr && vr.ok) {
         for (const t of named) {
-          const th = { x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, epsg: h.epsg || null };
+          const th = { x0: t.E + vr.dx, x1: t.E + vr.dx + vr.w, y0: t.N + vr.dy, y1: t.N + vr.dy + vr.ht, epsg: vr.epsg };
           C.hdr[t.idx] = th; HC.set(t.f, th);
         }
       } else {
-        if (h) { C.hdr[n0.idx] = h; HC.set(n0.f, h); }
-        unknown = unknown.concat(named.slice(h ? 1 : 0));
+        if (vr && vr.h0) { C.hdr[named[0].idx] = vr.h0; HC.set(named[0].f, vr.h0); }
+        if (vr && vr.h1 && vr.mid) { C.hdr[vr.mid.idx] = vr.h1; HC.set(vr.mid.f, vr.h1); }
+        for (let i = 0; i < named.length; i++) {
+          if ((vr && vr.h0 && i === 0) || (vr && vr.h1 && vr.mid && named[i] === vr.mid)) continue;
+          unknown.push(named[i]);
+        }
       }
     }
     if (unknown.length) {
@@ -1712,6 +1761,7 @@ const CHG = (() => {
       });
     }
     C.idxFor = fs;
+    buildCmpGrid();
     kv.set(cacheKey, {
       tiles: fs.map((f, i) => {
         const h = C.hdr[i];
@@ -1842,6 +1892,57 @@ const CHG = (() => {
           }
           return V;
         }
+        const W_GAIN = t => [250 - 70 * t, 205 - 185 * t, 170 - 150 * t];
+        const W_LOSS = t => [175 - 165 * t, 205 - 140 * t, 250 - 70 * t];
+        const W_RGB = {
+          gain: [[240,213,173],[225,170,139],[210,128,104],[194,85,69],[179,43,35],[164,0,0]],
+          loss: [[204,255,255],[170,212,238],[136,170,220],[102,128,203],[68,85,186],[34,43,168]],
+        };
+        const W_B0 = 0.10;
+        function wClass(ad, lim) { if (ad < W_B0) return -1; if (ad >= lim) return 5; return Math.min(4, Math.floor((ad - W_B0) / Math.max(1e-6, (lim - W_B0) / 5))); }
+        function runViewRgba(msg) {
+          const { D, GX, GY, nx, ny, cell, off, R, thr, hErr, slopeAware, minA, sign, lim, style, opacity, sun } = msg;
+          const V = runView(D, GX, GY, nx, ny, cell, off, R, thr, hErr, slopeAware, minA);
+          const N = nx * ny, px = new Uint8ClampedArray(N * 4);
+          const alt = ((sun && sun.alt) || 45) * Math.PI / 180, sa = Math.sin(alt), ca = Math.cos(alt);
+          const multi = !!(sun && sun.multi);
+          const dirs = multi ? [225, 270, 315, 360] : [sun && sun.az != null ? sun.az : 315];
+          const Ls = dirs.map(a => { const r = a * Math.PI / 180; return [Math.sin(r) * ca, Math.cos(r) * ca, sa]; });
+          const nL = Ls.length, op = opacity == null ? 0.9 : opacity, isClass = style === 'class';
+          for (let i = 0; i < N; i++) {
+            const gx = GX[i], o = i * 4;
+            if (!(gx === gx)) continue;
+            const gy = GY[i], inv = 1 / Math.sqrt(gx * gx + gy * gy + 1);
+            const nxv = -gx * inv, nyv = -gy * inv;
+            let hs = 0;
+            for (let k = 0; k < nL; k++) { const dot = nxv * Ls[k][0] + nyv * Ls[k][1] + inv * Ls[k][2]; if (dot > 0) hs += dot; }
+            hs /= nL;
+            if (multi) hs = (hs - 0.35) * 1.6 + 0.35;
+            hs = hs <= 0 ? 0 : hs >= 1 ? 1 : hs;
+            const v = 70 + 170 * hs;
+            let r = v, gr = v * 0.99, b = v * 0.97;
+            const d = V[i] * sign;
+            if (op > 0.001 && d === d) {
+              const ad = Math.abs(d);
+              if (isClass) {
+                const k = wClass(ad, lim);
+                if (k >= 0 && ad > thr) {
+                  const c = (d < 0 ? W_RGB.loss : W_RGB.gain)[k], f = 0.82 + 0.26 * hs;
+                  r += (c[0] * f - r) * op; gr += (c[1] * f - gr) * op; b += (c[2] * f - b) * op;
+                }
+              } else if (ad > thr * 0.5) {
+                const a = Math.min(1, (ad - thr * 0.5) / Math.max(1e-3, thr * 0.5 + 0.2 * (lim - thr))) * op;
+                const t = Math.min(1, ad / lim), c = d < 0 ? W_LOSS(t) : W_GAIN(t), k = 0.72 + 0.4 * hs;
+                r += (c[0] * k - r) * a; gr += (c[1] * k - gr) * a; b += (c[2] * k - b) * a;
+              }
+            }
+            px[o] = r > 255 ? 255 : r < 0 ? 0 : r;
+            px[o + 1] = gr > 255 ? 255 : gr < 0 ? 0 : gr;
+            px[o + 2] = b > 255 ? 255 : b < 0 ? 0 : b;
+            px[o + 3] = 255;
+          }
+          return px;
+        }
         self.onmessage = e => {
           const msg = e.data;
           if (msg.op === 'coreg') {
@@ -1851,6 +1952,9 @@ const CHG = (() => {
           } else if (msg.op === 'view') {
             const V = runView(msg.D, msg.GX, msg.GY, msg.nx, msg.ny, msg.cell, msg.off, msg.R, msg.thr, msg.hErr, msg.slopeAware, msg.minA);
             self.postMessage({ id: msg.id, V }, [V.buffer]);
+          } else if (msg.op === 'viewRgba') {
+            const px = runViewRgba(msg);
+            self.postMessage({ id: msg.id, buf: px.buffer }, [px.buffer]);
           }
         };`;
         const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
@@ -1871,15 +1975,16 @@ const CHG = (() => {
     return chgW || null;
   }
   addEventListener('pagehide', () => { try { chgW && chgW.terminate && chgW.terminate(); } catch (e) {} chgW = null; });
-  async function coregAsync(A, B, D0, nx, ny, cell) {
+  async function coregAsync(A, B, D0, nx, ny, cell, transferAB = false) {
     const w = getChgWorker();
     if (!w) return coreg(A, B, D0, nx, ny, cell);
     const out = await new Promise(res => {
       const id = ++chgWSeq;
       chgWPend.set(id, res);
-      w.postMessage({ id, op: 'coreg', A, B, D0, nx, ny, cell });
+      if (transferAB) w.postMessage({ id, op: 'coreg', A, B, D0, nx, ny, cell }, [A.buffer, B.buffer]);
+      else w.postMessage({ id, op: 'coreg', A, B, D0, nx, ny, cell });
     });
-    if (!out) return coreg(A, B, D0, nx, ny, cell);
+    if (!out) return transferAB ? null : coreg(A, B, D0, nx, ny, cell);
     if (out.res) console.info('coreg: shift', out.res.E.toFixed(2), 'm E,', out.res.N.toFixed(2), 'm N; NMAD', out.res.before.toFixed(3), '→', out.res.after.toFixed(3));
     return out.res;
   }
@@ -1953,6 +2058,22 @@ const CHG = (() => {
     }
     return V;
   }
+  async function runViewRgbaAsync(D, GX, GY, nx, ny, cell, off, transfer = false) {
+    const w = getChgWorker();
+    if (!w) return null;
+    const msg = {
+      id: ++chgWSeq, op: 'viewRgba', D, GX, GY, nx, ny, cell, off,
+      R: C.smooth | 0, thr: C.thr, hErr: C.hErr, slopeAware: C.slopeAware, minA: C.minA,
+      sign: C.sign, lim: C.lim, style: C.style, opacity: C.opacity ?? 0.9,
+      sun: { az: SUN.az, alt: SUN.alt, multi: SUN.multi },
+    };
+    const out = await new Promise(res => {
+      chgWPend.set(msg.id, res);
+      if (transfer) w.postMessage(msg, [D.buffer, GX.buffer, GY.buffer]);
+      else w.postMessage(msg);
+    });
+    return out && out.buf ? out.buf : null;
+  }
   // Both epochs are read at native resolution (not the overview the 3D mesh may use) and averaged into each grid cell
   // the same way, so decimation and overview resampling never show up as false striped change.
   async function compute() {
@@ -2011,7 +2132,7 @@ const CHG = (() => {
       if (T !== myT) return;
       const cur = tilesIn(win[0], win[1], win[2], win[3]);
       const hitsB = [];
-      for (let i = 0; i < C.files.length; i++) {
+      for (const i of hitsIn(win[0], win[1], win[2], win[3])) {
         const f = C.files[i], h = C.hdr[i];
         if (!h) continue;
         const fwd = fwdFor(h.epsg), wnd = fwd ? winIn(fwd) : win;
@@ -2344,7 +2465,7 @@ const CHG = (() => {
   }
   // the crosshair / cursor readout: change at that spot
   function at(E, N) { if (!T || !T.CH || $('colour').value !== 'chg') return NaN; const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell); if (c < 0 || r < 0 || c >= T.nx || r >= T.ny) return NaN; return view()[r * T.nx + c] * C.sign; }
-  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, prepareView, coregAsync, runViewAsync, fileOf, pathOf, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
+  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, hitsIn, prepareView, coregAsync, runViewAsync, runViewRgbaAsync, fileOf, pathOf, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
 })();
 // snow cover on the terrain: settles where the ground is gentle (from the true, unexaggerated normal), thins out on
 // steep faces, with a broken edge; it covers the colour map but the lighting still shows the relief

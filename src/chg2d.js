@@ -221,7 +221,8 @@ export function createChg2D(ctx) {
     };
 
     const hitsB = [];
-    for (let i = 0; i < CHG.files.length; i++) {
+    const candIdx = CHG.hitsIn ? CHG.hitsIn(winPad[0], winPad[1], winPad[2], winPad[3]) : CHG.files.map((_, i) => i);
+    for (const i of candIdx) {
       const f = CHG.files[i], h = CHG.hdr[i];
       if (!h) continue;
       const fwd = fwdFor(h.epsg), wnd = fwd ? winIn(fwd) : winPad;
@@ -238,24 +239,28 @@ export function createChg2D(ctx) {
 
     const SA = new Float64Array(N), CA = new Uint16Array(N);
     const SB = new Float64Array(N), CB = new Uint16Array(N);
+    const readOpts = { noCache: true };
 
-    const tA = await readTileWindow(await tile.getFile(), tile.name, win, want, tile.path);
-    if (currentCmpSig() !== mySig) return null;
-    if (!tA) return null;
-    accInto(tA, win, nx, ny, cell, SA, CA, null);
-
-    let usedB = 0;
-    for (const item of hitsB) {
-      if (currentCmpSig() !== mySig) return null;
-      try {
-        const tB = await readTileWindow(await CHG.fileOf(item.f), item.f.name, item.wnd, want, 'cmp/' + CHG.pathOf(item.f));
-        if (!tB) continue;
-        const fwd = item.fwd || fwdFor(tB.epsg);
-        accInto(tB, win, nx, ny, cell, SB, CB, fwd);
-        usedB++;
-      } catch (e) { console.warn('chg2d skip', item.f.name, e); }
-    }
-    if (!usedB || currentCmpSig() !== mySig) {
+    // Read Year A and all overlapping Year B tiles in parallel without evicting active 3D tiles from TILECACHE
+    let usedA = false, usedB = 0;
+    const readJobs = [
+      (async () => {
+        const tA = await readTileWindow(await tile.getFile(), tile.name, win, want, tile.path, readOpts);
+        if (tA && currentCmpSig() === mySig) { accInto(tA, win, nx, ny, cell, SA, CA, null); usedA = true; }
+      })(),
+      ...hitsB.map(item => (async () => {
+        try {
+          const tB = await readTileWindow(await CHG.fileOf(item.f), item.f.name, item.wnd, want, 'cmp/' + CHG.pathOf(item.f), readOpts);
+          if (!tB || currentCmpSig() !== mySig) return;
+          const fwd = item.fwd || fwdFor(tB.epsg);
+          accInto(tB, win, nx, ny, cell, SB, CB, fwd);
+          usedB++;
+        } catch (e) { console.warn('chg2d skip', item.f.name, e); }
+      })()),
+    ];
+    await Promise.all(readJobs);
+    if (!usedA || currentCmpSig() !== mySig) return null;
+    if (!usedB) {
       const emptyRec = { empty: true, nx: 0, ny: 0, cell, x0: tile.x0, y0: tile.y0, x1: tile.x1, y1: tile.y1, cv: null, renderKey: '' };
       if (currentCmpSig() === mySig) putCache(tile, emptyRec);
       return emptyRec;
@@ -299,7 +304,7 @@ export function createChg2D(ctx) {
 
     if (reliable) {
       try {
-        const cr = await CHG.coregAsync(A, B, D0, nx, ny, cell);
+        const cr = await CHG.coregAsync(A, B, D0, nx, ny, cell, true);
         if (currentCmpSig() !== mySig) return null;
         if (cr && cr.D) {
           DA = cr.D;
@@ -337,8 +342,31 @@ export function createChg2D(ctx) {
     const med = useCoreg ? rec.medA : rec.med0;
     const off = CHG.align ? med : 0;
 
+    // Fast off-thread path (Tier 2): zero-copy transfer of D, GX, GY -> runView + hillshade + RGBA in one worker pass
+    if (CHG.runViewRgbaAsync) {
+      const buf = await CHG.runViewRgbaAsync(D, GX, GY, nx, ny, cell, off, true);
+      if (!rec.d0Q) return null; // evicted while awaiting worker
+      if (buf) {
+        const cv = rec.cv || document.createElement('canvas');
+        if (cv.width !== nx || cv.height !== ny) { cv.width = nx; cv.height = ny; }
+        cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), nx, ny), 0, 0);
+        rec.cv = cv;
+        rec.renderKey = rk;
+        return cv;
+      }
+      // Worker unavailable fallback: re-dequantize since buffers were detached
+      const D2 = dequantizeD(useCoreg ? rec.daQ : rec.d0Q);
+      const GX2 = dequantizeG(rec.gxQ);
+      const GY2 = dequantizeG(rec.gyQ);
+      return renderTileSyncFallback(rec, D2, GX2, GY2, off, rk);
+    }
+    return renderTileSyncFallback(rec, D, GX, GY, off, rk);
+  }
+
+  async function renderTileSyncFallback(rec, D, GX, GY, off, rk) {
+    const { nx, ny, cell } = rec, N = nx * ny;
     const V = await CHG.runViewAsync(D, GX, GY, nx, ny, cell, off);
-    if (!rec.d0Q) return null; // evicted while awaiting worker
+    if (!rec.d0Q) return null;
 
     const alt = SUN.alt * Math.PI / 180, sa = Math.sin(alt), ca = Math.cos(alt);
     const dirs = SUN.multi ? [225, 270, 315, 360] : [SUN.az];
