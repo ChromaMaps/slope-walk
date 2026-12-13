@@ -496,7 +496,7 @@ import { CREW } from './src/crew.js';
 import { createLidar2D } from './src/lidar2d.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
-var STREAM, PROF2D, BOX2D, MEAS2D, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
+var STREAM, PROF2D, BOX2D, MEAS2D, HOTSPOTS, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
 //  Keys: a remapped key is translated, before anything else sees it, into the key the app expects, so every part of
@@ -980,9 +980,24 @@ async function readTileWindow(file, name, win, wantCell, path) {
            x0: ox + c0 * res, x1: ox + c1 * res, y1: oy - r0 * res, y0: oy - r1 * res };
 }
 
+// Build deferred 3D terrain mesh & scene overlays on demand when leaving 2D-fast mode
+function ensure3DMesh() {
+  if (!T || !T.meshDeferred) return;
+  T.meshDeferred = false;
+  buildMesh();
+  showTerrainUI();
+  frameOn(T.center[0], T.center[1], T.radius, T.focusPending);
+  buildOverlay();
+  buildContours();
+  TOD.refresh(); WATER.refresh(); MP.onTerrain();
+  if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+  if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
+}
+
 // Load LiDAR around a point (from a site click, the minimap, or "Load around view")
 let loading = false, T_cacheLast = null;
-async function loadArea(E, N, R, focus, keep, customWin) {
+async function loadArea(E, N, R, focus, keep, customWin, opts) {
+  const fast2D = !!(opts && opts.fast2D);
   if (!INDEX) return toast('Open your LiDAR folder first.');
   if (loading) { toast('Still loading — one moment.', 1500); return false; }
   const win = customWin ? [Math.min(customWin[0], customWin[2]), Math.min(customWin[1], customWin[3]), Math.max(customWin[0], customWin[2]), Math.max(customWin[1], customWin[3])] : [E - R, N - R, E + R, N + R];
@@ -1017,22 +1032,28 @@ async function loadArea(E, N, R, focus, keep, customWin) {
     busy('Building terrain…'); await tick();
     buildGrid(parts, win);
     const tGrid = performance.now();
-    buildMesh();
+    if (!fast2D) buildMesh();
     const tMesh = performance.now();
     const cs = TILECACHE.stats; T_cacheLast = { hits: cs.hits, n: cs.hits + cs.misses };
-    console.log(`[load] ${cs.hits}/${cs.hits + cs.misses} tiles from cache · read ${(tRead - t0).toFixed(0)} ms · grid ${(tGrid - tRead).toFixed(0)} ms · mesh ${(tMesh - tGrid).toFixed(0)} ms`);
+    console.log(`[load${fast2D ? ':2D' : ''}] ${cs.hits}/${cs.hits + cs.misses} tiles from cache · read ${(tRead - t0).toFixed(0)} ms · grid ${(tGrid - tRead).toFixed(0)} ms${fast2D ? ' · 3D mesh deferred' : ` · mesh ${(tMesh - tGrid).toFixed(0)} ms`}`);
     T.loadMs = performance.now() - t0;
     T.center = [E, N]; T.radius = R; T.auto = true;      // from the folder index: neighbours can be auto-loaded
+    T.meshDeferred = fast2D; T.focusPending = !!focus;
     renderInfo();
-    if (keep) keep();
-    else { showTerrainUI(); frameOn(E, N, R, focus); }
-    buildOverlay();
-    buildContours();
-    drawMini();
-    showLoadedOnMap();
-    TOD.refresh(); WATER.refresh(); MP.onTerrain();
-    if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
-    if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
+    if (fast2D) {
+      drawMini();
+      showLoadedOnMap();
+    } else {
+      if (keep) keep();
+      else { showTerrainUI(); frameOn(E, N, R, focus); }
+      buildOverlay();
+      buildContours();
+      drawMini();
+      showLoadedOnMap();
+      TOD.refresh(); WATER.refresh(); MP.onTerrain();
+      if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+      if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
+    }
     return true;
   } catch (err) { console.error(err); toast('Could not load: ' + err.message, 7000); return false; }
   finally { busy(null); loading = false; }
@@ -2324,7 +2345,15 @@ function SNOWMAT(m) {
   return m;
 }
 async function applyColour(kind) {
-  if (!mesh) { renderLegend(kind); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); return; }
+  if (!T) { renderLegend(kind); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); return; }
+  if (T.meshDeferred || !mesh) {
+    const req = ++colourReq, myT = T;
+    if (kind === 'chg' && !T.CH && CHG.files.length) { await CHG.compute(); if (req !== colourReq || T !== myT) return; }
+    if (kind === 'chg' && T.CH) { await CHG.prepareView(); if (req !== colourReq || T !== myT) return; }
+    renderLegend(kind);
+    if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh();
+    return;
+  }
   if (typeof STREAM !== 'undefined') STREAM.onColourChange(kind);
   const req = ++colourReq, m = mesh;
   if (kind === 'img') {
@@ -2635,23 +2664,25 @@ const camMarker = L.marker([0, 0], { interactive: false, zIndexOffset: 1000, ico
 
 const sqLatLngs = (E, N, R) => [ll(E - R, N - R), ll(E + R, N - R), ll(E + R, N + R), ll(E - R, N + R)];
 
-// LiDAR coverage: light fill per tile + one outline around the whole set
+// LiDAR coverage: single MultiPolygon for all tiles + one outline polyline (1 DOM element instead of N)
 function drawCoverage() {
   covLayer.clearLayers();
   if (!INDEX) return;
   const fill = { stroke: false, fillColor: '#4fd1c5', fillOpacity: 0.16, interactive: false };
   const key = (x, y) => Math.round(x) + ',' + Math.round(y);
   const have = new Set(INDEX.tiles.map(t => key(t.x0, t.y0)));
-  const segs = [];
+  const rings = [], segs = [];
   for (const t of INDEX.tiles) {
-    covLayer.addLayer(L.polygon([ll(t.x0, t.y0), ll(t.x1, t.y0), ll(t.x1, t.y1), ll(t.x0, t.y1)], fill));
+    const bl = ll(t.x0, t.y0), br = ll(t.x1, t.y0), tr = ll(t.x1, t.y1), tl = ll(t.x0, t.y1);
+    rings.push([[bl, br, tr, tl]]);
     const w = t.x1 - t.x0, h = t.y1 - t.y0;
-    if (!have.has(key(t.x0, t.y0 - h))) segs.push([ll(t.x0, t.y0), ll(t.x1, t.y0)]);
-    if (!have.has(key(t.x0, t.y1))) segs.push([ll(t.x0, t.y1), ll(t.x1, t.y1)]);
-    if (!have.has(key(t.x0 - w, t.y0))) segs.push([ll(t.x0, t.y0), ll(t.x0, t.y1)]);
-    if (!have.has(key(t.x1, t.y0))) segs.push([ll(t.x1, t.y0), ll(t.x1, t.y1)]);
+    if (!have.has(key(t.x0, t.y0 - h))) segs.push([bl, br]);
+    if (!have.has(key(t.x0, t.y1))) segs.push([tl, tr]);
+    if (!have.has(key(t.x0 - w, t.y0))) segs.push([bl, tl]);
+    if (!have.has(key(t.x1, t.y0))) segs.push([br, tr]);
   }
-  covLayer.addLayer(L.polyline(segs, { color: '#4fd1c5', weight: 1.5, opacity: 0.9, interactive: false }));
+  if (rings.length) covLayer.addLayer(L.polygon(rings, fill));
+  if (segs.length) covLayer.addLayer(L.polyline(segs, { color: '#4fd1c5', weight: 1.5, opacity: 0.9, interactive: false }));
 }
 
 function drawSitesOnMap() {
@@ -2793,12 +2824,12 @@ const PIN = (() => {
     const wasChg = $('colour').value === 'chg';
     hide(); if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
     if (!stay2d && document.body.classList.contains('bigmap')) toggleBig(false);
-    const loadedOk = await loadArea(E, N, +$('radius').value);
+    const loadedOk = await loadArea(E, N, +$('radius').value, false, null, null, stay2d ? { fast2D: true } : undefined);
     if (!loadedOk) return;
     if (change) {
       $('colour').value = 'chg';
       if (!CHG.files.length) { toast('Choose a comparison LiDAR folder for Change Detection', 3200); CHG.pick('dir'); }
-      else if (!wasChg) await applyColour('chg');
+      else if (stay2d || !wasChg) await applyColour('chg');
     }
     if (stay2d && typeof LMAP !== 'undefined' && LMAP.on) { LMAP.refresh(); drawMini(); hide(); }
   }
@@ -3105,7 +3136,7 @@ $('colour').onchange = () => {
   readoutStale = true;
   $('curvScale').classList.toggle('hidden', $('colour').value !== 'curv');
   placeSun();
-  if (!mesh) { renderLegend($('colour').value); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); return; }
+  if (!T) { renderLegend($('colour').value); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); return; }
   const k = $('colour').value;
   if (k === 'img') return applyColour(k);
   busy('Recolouring…'); setTimeout(() => { applyColour(k); busy(null); }, 0);
@@ -6592,6 +6623,7 @@ const LAYOUT = (() => {
     if (was && !next && typeof LMAP !== 'undefined' && LMAP.on) { mapPref = 'lidar'; }
     tb0(next);
     const o = body.classList.contains('bigmap'); bM.classList.toggle('open', o); if (o) close();
+    if (was && !o) ensure3DMesh();
     if (o && !was) {
       map.invalidateSize(false);
       if (T) {   // open on the loaded area without a fly-in: keep your last view if the area is in it at a useful size
@@ -6625,6 +6657,7 @@ const LAYOUT = (() => {
     '<label class="lop" id="lidBlendW" title="Blend 2D LiDAR over Satellite imagery"><span>LiDAR</span><input type="range" id="lidBlend" min="0.15" max="1" step="0.05" value="1"></label>' +
     '<label class="lop hidden" id="lidOpW" title="Blend Change Detection colours over LiDAR hillshade"><span>Change</span><input type="range" id="lidOp" min="0" max="1" step="0.05" value="0.9"></label>' +
     '<button type="button" class="lbtn chg hidden" id="lidAnalyze" title="Run Change Detection across the current visible map area">Analyze view</button>' +
+    '<button type="button" class="lbtn hidden" id="lidScan" title="Scan corridor overview for the biggest vertical change hotspots">Hotspots</button>' +
     '<button type="button" class="lbtn" id="lidBox" title="Drag a custom box on the 2D LiDAR map (or hold Shift + drag anytime)">Box</button>' +
     '<button type="button" class="lbtn" id="lidProf" title="Click two points anywhere on the 2D LiDAR map to plot an elevation &amp; Change profile">Profile</button>' +
     '<button type="button" class="lbtn" id="lidMeas" title="Click points on the 2D LiDAR map to measure distance, bearing, elevation &amp; grade">Measure</button>');
@@ -6663,6 +6696,7 @@ const LAYOUT = (() => {
       return;
     }
     if (e.target.closest('#lidAnalyze')) { e.target.blur(); if (typeof LMAP !== 'undefined' && LMAP.analyzeView) LMAP.analyzeView(); return; }
+    if (e.target.closest('#lidScan')) { e.target.blur(); if (typeof HOTSPOTS !== 'undefined') HOTSPOTS.toggle(); sw(); return; }
     if (e.target.closest('#lidBox')) { e.target.blur(); if (typeof BOX2D !== 'undefined') BOX2D.toggle(); sw(); return; }
     if (e.target.closest('#lidProf')) { e.target.blur(); if (typeof PROF2D !== 'undefined') PROF2D.toggle(); sw(); return; }
     if (e.target.closest('#lidMeas')) { e.target.blur(); if (typeof MEAS2D !== 'undefined') MEAS2D.toggle(); sw(); return; }
@@ -6679,6 +6713,11 @@ const LAYOUT = (() => {
     lidTools.querySelector('#lidOpW').classList.toggle('hidden', !isChg);
     const opIn = lidTools.querySelector('#lidOp'); if (document.activeElement !== opIn) opIn.value = String(CHG.opacity ?? 0.9);
     lidTools.querySelector('#lidAnalyze').classList.toggle('hidden', !isChg);
+    const scBtn = lidTools.querySelector('#lidScan');
+    if (scBtn) {
+      scBtn.classList.toggle('hidden', !isChg);
+      scBtn.classList.toggle('on', typeof HOTSPOTS !== 'undefined' && (HOTSPOTS.scanning || HOTSPOTS.open));
+    }
     lidTools.querySelector('#lidBox').classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
     lidTools.querySelector('#lidProf').classList.toggle('on', typeof PROF2D !== 'undefined' && PROF2D.armed);
     lidTools.querySelector('#lidMeas').classList.toggle('on', typeof MEAS2D !== 'undefined' && MEAS2D.armed);
@@ -8440,15 +8479,21 @@ const MAP2D = (() => {
     }
     return cached.d || null;
   }
-  // Background Web Worker for overview hillshading (keeps 2D map pan/zoom UI stutter-free)
+  // Background Web Worker for overview hillshade, slope, and 2D Change Preview shading (keeps 2D map pan/zoom stutter-free)
   let ovWorker = null, ovWSeq = 0;
   const ovWPending = new Map();
   function getOvWorker() {
     if (ovWorker === false) return null;
     if (!ovWorker) {
       try {
-        const src = `self.onmessage = e => {
-          const { id, d, sw, sh, cx, cy, nd } = e.data;
+        const src = `
+        const SL_COL = [[188,210,190],[242,216,120],[238,142,68],[214,68,54],[144,44,128]];
+        const T10 = Math.tan(10*Math.PI/180)**2, T20 = Math.tan(20*Math.PI/180)**2, T30 = Math.tan(30*Math.PI/180)**2;
+        const CHG_GAIN_RGB = [[240,213,173],[225,170,139],[210,128,104],[194,85,69],[179,43,35],[164,0,0]];
+        const CHG_LOSS_RGB = [[204,255,255],[170,212,238],[136,170,220],[102,128,203],[68,85,186],[34,43,168]];
+        const chgCls = (ad, lim) => ad < 0.10 ? -1 : ad >= lim ? 5 : Math.min(4, Math.floor((ad - 0.10) / Math.max(1e-6, (lim - 0.10) / 5)));
+        self.onmessage = e => {
+          const { id, mode, d, diff, sw, sh, cx, cy, nd, off, sg, lim, thr0, op, sty } = e.data;
           const px = new Uint8ClampedArray(sw * sh * 4);
           const L0 = -Math.SQRT1_2 * Math.cos(Math.PI / 4), L1 = Math.SQRT1_2 * Math.cos(Math.PI / 4), L2 = Math.sin(Math.PI / 4);
           const ok = v => v !== nd && v > -1000 && v === v;
@@ -8458,8 +8503,31 @@ const MAP2D = (() => {
             const xL = d[r * sw + cL], xR = d[r * sw + cR], yU = d[rU * sw + c], yD = d[rD * sw + c];
             const dx = ((ok(xR) ? xR : v) - (ok(xL) ? xL : v)) / (2 * cx);
             const dy = ((ok(yU) ? yU : v) - (ok(yD) ? yD : v)) / (2 * cy);
-            const sh2 = Math.max(0, (-dx * L0 - dy * L1 + L2) / Math.hypot(dx, dy, 1)), k = 70 + 165 * sh2, o = i * 4;
-            px[o] = k; px[o + 1] = k; px[o + 2] = k * 0.98; px[o + 3] = 255;
+            const g2 = dx * dx + dy * dy, hs = Math.max(0, (-dx * L0 - dy * L1 + L2) / Math.sqrt(g2 + 1)), o = i * 4;
+            if (mode === 'slope') {
+              const cls = g2 < T10 ? 0 : g2 < T20 ? 1 : g2 < T30 ? 2 : g2 < 1 ? 3 : 4;
+              const col = SL_COL[cls], k = 0.7 + 0.45 * hs;
+              px[o] = Math.min(255, col[0] * k); px[o + 1] = Math.min(255, col[1] * k); px[o + 2] = Math.min(255, col[2] * k); px[o + 3] = 255;
+            } else if (mode === 'chg' && diff) {
+              const base = 70 + 170 * hs;
+              let rr2 = base, gg = base * 0.99, bb = base * 0.97;
+              const rawD = diff[i];
+              if (rawD === rawD && op > 0.001) {
+                const dv = (rawD - off) * sg, ad = Math.abs(dv), thr = Math.sqrt(thr0 * thr0 + 0.12 * g2);
+                if (sty === 'class') {
+                  const k = chgCls(ad, lim);
+                  if (k >= 0 && ad > thr) { const col = (dv < 0 ? CHG_LOSS_RGB : CHG_GAIN_RGB)[k], f = 0.82 + 0.26 * hs; rr2 += (col[0] * f - rr2) * op; gg += (col[1] * f - gg) * op; bb += (col[2] * f - bb) * op; }
+                } else if (ad > thr * 0.6) {
+                  const a = Math.min(1, (ad - thr * 0.6) / Math.max(1e-3, thr * 0.4 + 0.2 * (lim - thr))) * op, t = Math.min(1, ad / lim);
+                  const col = dv < 0 ? [175 - 165 * t, 205 - 140 * t, 250 - 70 * t] : [250 - 70 * t, 205 - 185 * t, 170 - 150 * t];
+                  const k = 0.72 + 0.4 * hs; rr2 += (col[0] * k - rr2) * a; gg += (col[1] * k - gg) * a; bb += (col[2] * k - bb) * a;
+                }
+              }
+              px[o] = rr2 > 255 ? 255 : rr2; px[o + 1] = gg > 255 ? 255 : gg; px[o + 2] = bb > 255 ? 255 : bb; px[o + 3] = 255;
+            } else {
+              const k = 70 + 165 * hs;
+              px[o] = k; px[o + 1] = k; px[o + 2] = k * 0.98; px[o + 3] = 255;
+            }
           }
           self.postMessage({ id, buf: px.buffer }, [px.buffer]);
         };`;
@@ -8481,6 +8549,15 @@ const MAP2D = (() => {
     return ovWorker || null;
   }
   addEventListener('pagehide', () => { try { ovWorker && ovWorker.terminate && ovWorker.terminate(); } catch (e) {} ovWorker = null; });
+  function shadeInWorker(payload) {
+    const w = getOvWorker();
+    if (!w) return Promise.resolve(null);
+    return new Promise(res => {
+      const id = ++ovWSeq;
+      ovWPending.set(id, res);
+      w.postMessage({ id, ...payload });
+    });
+  }
   function buildOvHill(d, sw, sh, cx, cy, ok) {
     const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh; const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh);
     const L = [-Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];   // light from the NW, 45° up
@@ -8495,16 +8572,35 @@ const MAP2D = (() => {
     return cv;
   }
   async function buildOvHillAsync(d, sw, sh, cx, cy, nd, ok) {
-    const w = getOvWorker();
-    if (!w) return buildOvHill(d, sw, sh, cx, cy, ok);
-    const buf = await new Promise(res => {
-      const id = ++ovWSeq;
-      ovWPending.set(id, res);
-      w.postMessage({ id, d, sw, sh, cx, cy, nd });
-    });
+    const buf = await shadeInWorker({ mode: 'hill', d, sw, sh, cx, cy, nd });
     if (!buf) return buildOvHill(d, sw, sh, cx, cy, ok);
     const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
     cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), sw, sh), 0, 0);
+    return cv;
+  }
+  async function ovPreShadeSlope(rec) {
+    if (!rec || (rec.slopeCv && rec.slopeCv.width > 0)) return rec ? rec.slopeCv : null;
+    const buf = await shadeInWorker({ mode: 'slope', d: rec.d, sw: rec.sw, sh: rec.sh, cx: rec.cx, cy: rec.cy, nd: rec.nd });
+    if (!buf) return ovSlope(rec);
+    const cv = document.createElement('canvas'); cv.width = rec.sw; cv.height = rec.sh;
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), rec.sw, rec.sh), 0, 0);
+    rec.slopeCv = cv;
+    return cv;
+  }
+  async function ovPreShadeChange(rA, chgRec) {
+    if (!rA || !chgRec || !chgRec.diff) return rA ? rA.cv : null;
+    const styleKey = `${CHG.sign}|${CHG.lim}|${CHG.style}|${CHG.align}|${CHG.thr}|${CHG.opacity}`;
+    if (chgRec.cv && chgRec.cv.width > 0 && chgRec.key === styleKey) return chgRec.cv;
+    const buf = await shadeInWorker({
+      mode: 'chg', d: rA.d, diff: chgRec.diff, sw: rA.sw, sh: rA.sh, cx: rA.cx, cy: rA.cy, nd: rA.nd,
+      off: CHG.align ? chgRec.med : 0, sg: CHG.sign || 1, lim: CHG.lim || 2,
+      thr0: Math.max(0.25, CHG.thr || 0.15), op: CHG.opacity ?? 0.9, sty: CHG.style || 'class',
+    });
+    if (!buf) return ovChangeCanvas(rA, chgRec);
+    const cv = chgRec.cv || document.createElement('canvas');
+    if (cv.width !== rA.sw || cv.height !== rA.sh) { cv.width = rA.sw; cv.height = rA.sh; }
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), rA.sw, rA.sh), 0, 0);
+    chgRec.cv = cv; chgRec.key = styleKey;
     return cv;
   }
   // Direct file.slice() sampler for uncompressed single-band GeoTIFFs (Compression === 1): reads ~1% of file with zero decompression (<3 ms/tile)
@@ -8641,7 +8737,7 @@ const MAP2D = (() => {
     const p = (async () => {
       const h = await decodeOvHeights(t, 'ovv1:');
       const cv = await buildOvHillAsync(h.d, h.sw, h.sh, h.cx, h.cy, h.nd, h.ok);
-      return { cv, slopeCv: null, d: h.d, sw: h.sw, sh: h.sh, cx: h.cx, cy: h.cy, ok: h.ok };
+      return { cv, slopeCv: null, d: h.d, sw: h.sw, sh: h.sh, cx: h.cx, cy: h.cy, nd: h.nd, ok: h.ok };
     })();
     OVR.set(t, p); p.catch(() => OVR.delete(t));
     while (OVR.size > OVR_MAX) {
@@ -8825,7 +8921,7 @@ const MAP2D = (() => {
   }
   // flat light in the map: the colour layer already carries its hillshade
   const hk = atmosHook; atmosHook = () => { hk(); if (on && L0) { L0.s = sun.intensity; L0.h = hemi.intensity; sun.intensity = 0; hemi.intensity = 2.2; scene.background = MAPBG; } };   // time of day changing under the map
-  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovChange, ovChangeCanvas, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
+  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovChange, ovChangeCanvas, ovPreShadeSlope, ovPreShadeChange, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
 })();
 
 // ======================================================================
@@ -9439,16 +9535,16 @@ addEventListener('mousemove', e => {
   camera.quaternion.setFromEuler(ey); plc.dispatchEvent({ type: 'change' }); kick();
 }, true);
 
-// 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D, MEAS2D) -> src/lidar2d.js
-const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D } = createLidar2D({
+// 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D, MEAS2D, HOTSPOTS) -> src/lidar2d.js
+const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D, HOTSPOTS: _HOTSPOTS } = createLidar2D({
   $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
   flyToLL: (...a) => flyToLL(...a),
   covLayer, drawMini, heightAt, cellVal,
   loadArea: (...a) => loadArea(...a),
   applyColour, toast, PIN, PHOTOS, CHG, MAP2D,
-  getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
+  getT: () => T, getINDEX: () => INDEX, getLoading: () => loading, getSITES: () => SITES,
 });
-PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D;
+PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D; HOTSPOTS = _HOTSPOTS;
 
 // Sites panel: one tab per kind of thing — Sites (KMZ), Pins, Instruments, Routes — with counts
 (() => {

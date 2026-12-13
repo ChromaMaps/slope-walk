@@ -10,10 +10,10 @@ export function createLidar2D(ctx) {
   const {
     $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
     flyToLL, covLayer, drawMini, heightAt, cellVal, loadArea, applyColour,
-    toast, PIN, PHOTOS, CHG, MAP2D, getT, getINDEX, getLoading,
+    toast, PIN, PHOTOS, CHG, MAP2D, getT, getINDEX, getLoading, getSITES,
   } = ctx;
 
-  let PROF2D, BOX2D, MEAS2D;
+  let PROF2D, BOX2D, MEAS2D, HOTSPOTS;
 
   // ---- LMAP: LiDAR layer on Leaflet (exact view sync with satellite + full-map Hillshade/Slope + Sat blend + Analyze View) ----
   const LMAP = (() => {
@@ -81,11 +81,10 @@ export function createLidar2D(ctx) {
       if (PROF2D) PROF2D.cancel();
       if (BOX2D) BOX2D.cancel();
       if (PIN) PIN.hide();
-      const wasChg = $('colour').value === 'chg';
-      const ok = await loadArea(E, N, Math.max(x1 - x0, y1 - y0) / 2, false, null, win);
-      if (!ok) return;
       $('colour').value = 'chg';
-      if (!wasChg) await applyColour('chg');
+      const ok = await loadArea(E, N, Math.max(x1 - x0, y1 - y0) / 2, false, null, win, { fast2D: true });
+      if (!ok) return;
+      await applyColour('chg');
       if (on) { freeLoaded(); gather(); drawMini(); }
     }
 
@@ -227,7 +226,9 @@ export function createLidar2D(ctx) {
           loaded = { key, cv: tx.image, ...cornersOf(T.x0, T.y0, T.x1, T.y1) };
           tx.dispose();
         }
+        const wantSlope = kind === 'slope' && typeof MAP2D.ovPreShadeSlope === 'function';
         const wantChg = kind === 'chg' && CHG && CHG.files && CHG.files.length > 0 && typeof MAP2D.ovChange === 'function';
+        const chgStyleKey = wantChg ? `${CHG.sign}|${CHG.lim}|${CHG.style}|${CHG.align}|${CHG.thr}|${CHG.opacity}` : '';
         draw();
         if (wantChg && CHG.ensureIndexed) {
           await CHG.ensureIndexed();
@@ -239,9 +240,11 @@ export function createLidar2D(ctx) {
         const list = tilesIn(x0, y0, x1, y1).filter(t => {
           const s = srcs.get(t);
           if (!s) return true;
-          return wantChg && (!s.chg || s.chg.cmpFiles !== CHG.files);
+          if (wantSlope && !(s.r && s.r.slopeCv && s.r.slopeCv.width > 0)) return true;
+          if (wantChg && (!s.chg || s.chg.cmpFiles !== CHG.files || (s.chg.diff && s.chg.key !== chgStyleKey))) return true;
+          return false;
         }).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N)).slice(0, PHONE ? 60 : 160);
-        // 6-way concurrent tile overview + whole-corridor 2D Change Preview decode with viewport-aware cancellation
+        // 6-way concurrent tile overview + off-thread Slope / Change Preview shading with viewport-aware cancellation
         let next = 0, lastPaint = 0;
         const conc = Math.min(PHONE ? 4 : 6, list.length);
         await Promise.all(Array.from({ length: conc }, async () => {
@@ -254,9 +257,17 @@ export function createLidar2D(ctx) {
                 if (getINDEX() !== INDEX) continue;
                 s = putSrc(tile, r);
               }
-              if (wantChg && (!s.chg || s.chg.cmpFiles !== CHG.files)) {
-                const chgRec = await MAP2D.ovChange(tile, s.r);
-                if (getINDEX() === INDEX) { freeSrcChg(s); s.chg = chgRec; }
+              if (wantSlope && !(s.r.slopeCv && s.r.slopeCv.width > 0)) {
+                await MAP2D.ovPreShadeSlope(s.r);
+              }
+              if (wantChg) {
+                if (!s.chg || s.chg.cmpFiles !== CHG.files) {
+                  const chgRec = await MAP2D.ovChange(tile, s.r);
+                  if (getINDEX() === INDEX) { freeSrcChg(s); s.chg = chgRec; }
+                }
+                if (s.chg && s.chg.diff && s.chg.key !== chgStyleKey && MAP2D.ovPreShadeChange) {
+                  await MAP2D.ovPreShadeChange(s.r, s.chg);
+                }
               }
               if (on && myGen === gatherGen) {
                 const now = performance.now();
@@ -295,7 +306,11 @@ export function createLidar2D(ctx) {
       const W = cwCss * dpr, H = chCss * dpr;
       if (Math.max(a.x, b.x, c.x, d.x) < 0 || Math.min(a.x, b.x, c.x, d.x) > W || Math.max(a.y, b.y, c.y, d.y) < 0 || Math.min(a.y, b.y, c.y, d.y) > H) return;
       const w = tileCv.width, h = tileCv.height;
-      gctx.setTransform((b.x - a.x) / w, (b.y - a.y) / w, (c.x - a.x) / h, (c.y - a.y) / h, a.x, a.y); gctx.drawImage(tileCv, 0, 0);
+      // 0.6 px overlap bleed eliminates hairline subpixel seams between adjacent tiles
+      const dx1 = b.x - a.x, dy1 = b.y - a.y, l1 = Math.hypot(dx1, dy1) || 1;
+      const dx2 = c.x - a.x, dy2 = c.y - a.y, l2 = Math.hypot(dx2, dy2) || 1;
+      const sx = (l1 + 0.6) / l1, sy = (l2 + 0.6) / l2;
+      gctx.setTransform((dx1 * sx) / w, (dy1 * sx) / w, (dx2 * sy) / h, (dy2 * sy) / h, a.x, a.y); gctx.drawImage(tileCv, 0, 0);
     }
     function photos() {
       const L0 = (PHOTOS && PHOTOS.list) || [];
@@ -326,7 +341,7 @@ export function createLidar2D(ctx) {
       if (!v) {
         gatherGen++;
         cancelAnimationFrame(mt);
-        PROF2D.cancel(); BOX2D.cancel(); if (MEAS2D) MEAS2D.cancel();
+        PROF2D.cancel(); BOX2D.cancel(); if (MEAS2D) MEAS2D.cancel(); if (HOTSPOTS) HOTSPOTS.cancel();
         freeLoaded();
         shrinkT = setTimeout(() => { if (!on && cv) { cv.width = 0; cv.height = 0; } }, 300);
       }
@@ -722,12 +737,12 @@ export function createLidar2D(ctx) {
       const wasChg = $('colour').value === 'chg';
       cancel();
       if (!stay2d && document.body.classList.contains('bigmap')) toggleBig(false);
-      const ok = await loadArea(E, N, R, false, null, win);
+      const ok = await loadArea(E, N, R, false, null, win, stay2d ? { fast2D: true } : undefined);
       if (!ok) return;
       if (change) {
         $('colour').value = 'chg';
         if (!CHG.files.length) { toast('Choose a comparison LiDAR folder for Change Detection', 3200); CHG.pick('dir'); }
-        else if (!wasChg) await applyColour('chg');
+        else if (stay2d || !wasChg) await applyColour('chg');
       }
       if (stay2d && LMAP.on) { LMAP.refresh(); drawMini(); PIN.hide(); }
     }
@@ -736,7 +751,7 @@ export function createLidar2D(ctx) {
     mc.addEventListener('mousedown', e => {
       if (!LMAP.on || !getINDEX() || e.button !== 0) return;
       if (!armed && !e.shiftKey) return;
-      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox,#mapAct,#measBox')) return;
+      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox,#mapAct,#measBox,#hotBox')) return;
       e.preventDefault(); e.stopPropagation();
       if (PROF2D.armed) PROF2D.toggle(false);
       if (MEAS2D && MEAS2D.armed) MEAS2D.cancel();
@@ -930,5 +945,216 @@ export function createLidar2D(ctx) {
     };
   })();
 
-  return { LMAP, PROF2D, BOX2D, MEAS2D };
+  // ---- HOTSPOTS: Whole-corridor 2D Change Preview hotspot scanner ----
+  HOTSPOTS = (() => {
+    let scanning = false, scanGen = 0, box = null, stopDrag = null, selIdx = -1;
+    const grp = L.layerGroup();
+
+    function setBtn(txt) {
+      const b = $('lidScan');
+      if (b) b.textContent = txt || 'Hotspots';
+    }
+    function closeBox() {
+      if (stopDrag) { stopDrag(); stopDrag = null; }
+      if (box) { box.remove(); box = null; }
+    }
+    function clearMap() {
+      grp.clearLayers();
+      if (map.hasLayer(grp)) map.removeLayer(grp);
+    }
+    function cancel() {
+      scanGen++;
+      scanning = false;
+      selIdx = -1;
+      setBtn('Hotspots');
+      clearMap();
+      closeBox();
+    }
+    function nearestSite(E, N) {
+      const sites = (getSITES && getSITES()) || [];
+      let best = null, bestD = 2500;
+      for (const s of sites) {
+        const d = Math.hypot(s.E - E, s.N - N);
+        if (d < bestD) { bestD = d; best = s.name; }
+      }
+      return best ? `near ${best} (${bestD < 1000 ? Math.round(bestD) + ' m' : (bestD / 1000).toFixed(1) + ' km'})` : null;
+    }
+    function findPeaks(tile, rA, chgRec) {
+      if (!rA || !chgRec || !chgRec.diff) return [];
+      const { d, sw, sh, cx, cy, ok } = rA, diff = chgRec.diff;
+      const off = CHG.align ? chgRec.med : 0, sg = CHG.sign || 1;
+      const cands = [];
+      for (let r = 1; r < sh - 1; r++) for (let c = 1; c < sw - 1; c++) {
+        const i = r * sw + c, rawD = diff[i];
+        if (!(rawD === rawD)) continue;
+        const v = d[i]; if (!ok(v)) continue;
+        const dv = (rawD - off) * sg, ad = Math.abs(dv);
+        if (ad < 0.5) continue;
+        const xL = d[i - 1], xR = d[i + 1], yU = d[i - sw], yD = d[i + sw];
+        const dx = ((ok(xR) ? xR : v) - (ok(xL) ? xL : v)) / (2 * cx);
+        const dy = ((ok(yU) ? yU : v) - (ok(yD) ? yD : v)) / (2 * cy);
+        const g2 = dx * dx + dy * dy;
+        const thr = Math.max(0.5, Math.sqrt(0.1225 + 0.22 * g2));
+        if (ad < thr) continue;
+        // Require at least 2 of 4 cardinal neighbours with same-sign change >= 60% of threshold (rejects single-pixel spikes)
+        let sup = 0;
+        const nbs = [diff[i - 1], diff[i + 1], diff[i - sw], diff[i + sw]];
+        for (let k = 0; k < 4; k++) {
+          const nd = nbs[k];
+          if (nd === nd) {
+            const ndv = (nd - off) * sg;
+            if ((ndv > 0) === (dv > 0) && Math.abs(ndv) >= thr * 0.6) sup++;
+          }
+        }
+        if (sup < 2) continue;
+        const E = tile.x0 + (c + 0.5) * cx, N = tile.y1 - (r + 0.5) * cy;
+        cands.push({ E, N, dz: dv, ad });
+      }
+      cands.sort((a, b) => b.ad - a.ad);
+      const picked = [];
+      for (const p of cands) {
+        if (picked.every(q => Math.hypot(p.E - q.E, p.N - q.N) >= 150)) {
+          picked.push(p);
+          if (picked.length >= 3) break;
+        }
+      }
+      return picked;
+    }
+    function wireDrag(el, handle) {
+      let ox = 0, oy = 0, down = false;
+      const move = ev => {
+        if (!down) return;
+        const x = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, ev.clientX - ox));
+        const y = Math.max(58, Math.min(innerHeight - 60, ev.clientY - oy));
+        el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
+      };
+      const up = () => { down = false; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+      const start = ev => {
+        if (ev.button !== 0 || ev.target.closest('button')) return;
+        ev.preventDefault(); ev.stopPropagation(); down = true;
+        const r = el.getBoundingClientRect(); ox = ev.clientX - r.left; oy = ev.clientY - r.top;
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      };
+      handle.addEventListener('pointerdown', start);
+      return () => { handle.removeEventListener('pointerdown', start); up(); };
+    }
+    async function analyzeSpot(h) {
+      if (getLoading && getLoading()) return;
+      const R = 300, win = [h.E - R, h.N - R, h.E + R, h.N + R];
+      map.setView(ll(h.E, h.N), Math.max(map.getZoom(), 16), { animate: true });
+      $('colour').value = 'chg';
+      const ok = await loadArea(h.E, h.N, R, false, null, win, { fast2D: true });
+      if (!ok) return;
+      await applyColour('chg');
+      if (LMAP.on) { LMAP.refresh(); drawMini(); }
+    }
+    function showResults(items, scannedN, totalN) {
+      clearMap(); closeBox();
+      if (!items.length) {
+        toast(`Scanned ${scannedN} overlapping tiles — no major vertical hotspots (> 0.5 m) found`, 3200);
+        return;
+      }
+      if (!map.hasLayer(grp)) grp.addTo(map);
+      box = document.createElement('div');
+      box.id = 'hotBox';
+      box.innerHTML = `<div class="hhd"><b>Change Hotspots</b><span class="hsub">${items.length} of ${scannedN}${totalN > scannedN ? '/' + totalN : ''} tiles</span><button type="button" id="hotX" title="Close">✕</button></div><div class="hlist"></div>`;
+      const listEl = box.querySelector('.hlist');
+      const rows = [];
+      const select = idx => {
+        selIdx = idx;
+        rows.forEach((el, k) => el.classList.toggle('sel', k === idx));
+        const h = items[idx];
+        if (h) map.setView(ll(h.E, h.N), Math.max(map.getZoom(), 16), { animate: true });
+      };
+      items.forEach((h, idx) => {
+        const cls = h.dz < 0 ? 'loss' : 'gain';
+        const dzTxt = `${h.dz >= 0 ? '+' : '−'}${Math.abs(h.dz).toFixed(1)} m`;
+        const loc = h.site || `E ${Math.round(h.E)} · N ${Math.round(h.N)}`;
+        const row = document.createElement('div');
+        row.className = 'hrow';
+        row.innerHTML = `<span class="hrank ${cls}">${idx + 1}</span><div class="hinfo"><div class="hdz ${cls}">${dzTxt} <span style="font-weight:400;opacity:.75;font-size:11px">${h.dz < 0 ? 'lost' : 'gained'}</span></div><div class="hloc">${esc(loc)}</div></div><button type="button" class="hgo" title="Run full-res 600×600 m Change Detection here">Analyze</button>`;
+        row.onclick = ev => { if (ev.target.closest('.hgo')) return; select(idx); };
+        row.querySelector('.hgo').onclick = ev => { ev.stopPropagation(); select(idx); analyzeSpot(h); };
+        listEl.appendChild(row);
+        rows.push(row);
+
+        const ic = L.divIcon({ className: `hotMk ${cls}`, iconSize: [22, 22], iconAnchor: [11, 11], html: `<i>${idx + 1}</i>` });
+        L.marker(ll(h.E, h.N), { icon: ic, zIndexOffset: 500 })
+          .bindTooltip(`#${idx + 1} · ${dzTxt} (${h.dz < 0 ? 'lost' : 'gained'})`, { direction: 'top', offset: [0, -10] })
+          .on('click', () => { select(idx); if (rows[idx]) rows[idx].scrollIntoView({ block: 'nearest' }); })
+          .addTo(grp);
+      });
+      box.querySelector('#hotX').onclick = cancel;
+      document.body.appendChild(box);
+      stopDrag = wireDrag(box, box.querySelector('.hhd'));
+      toast(`Found ${items.length} change hotspots — click any row to inspect or Analyze`, 2800);
+    }
+    async function scan() {
+      const INDEX = getINDEX();
+      if (!INDEX) { toast('Open your LiDAR folder first.', 1800); return; }
+      if (!CHG.files || !CHG.files.length) {
+        toast('Choose a comparison LiDAR folder first', 2600);
+        CHG.pick('dir');
+        return;
+      }
+      if (PROF2D) PROF2D.cancel();
+      if (BOX2D) BOX2D.cancel();
+      if (MEAS2D) MEAS2D.cancel();
+      const myGen = ++scanGen;
+      scanning = true;
+      setBtn('Indexing…');
+      try {
+        if (CHG.ensureIndexed) await CHG.ensureIndexed();
+        if (myGen !== scanGen) return;
+        const c = map.getCenter(), [E0, N0] = utm(c.lat, c.lng);
+        const overlap = INDEX.tiles.filter(t => CHG.cmpTilesIn(t.x0, t.y0, t.x1, t.y1).length > 0);
+        if (!overlap.length) { toast('No overlapping tiles between the two LiDAR folders', 2800); return; }
+        overlap.sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E0, (a.y0 + a.y1) / 2 - N0) - Math.hypot((b.x0 + b.x1) / 2 - E0, (b.y0 + b.y1) / 2 - N0));
+        const MAX_SCAN = PHONE ? 60 : 220;
+        const list = overlap.slice(0, MAX_SCAN);
+        let next = 0, done = 0;
+        const allPeaks = [];
+        setBtn(`Scan 0/${list.length}`);
+        const conc = Math.min(PHONE ? 4 : 6, list.length);
+        await Promise.all(Array.from({ length: conc }, async () => {
+          while (myGen === scanGen && next < list.length && getINDEX() === INDEX) {
+            const tile = list[next++];
+            try {
+              const rA = await MAP2D.ovRaster(tile);
+              if (myGen !== scanGen) return;
+              const chgRec = await MAP2D.ovChange(tile, rA);
+              if (myGen !== scanGen) return;
+              const peaks = findPeaks(tile, rA, chgRec);
+              for (const p of peaks) allPeaks.push(p);
+            } catch (e) {}
+            done++;
+            if (done % 3 === 0 || done === list.length) setBtn(`Scan ${done}/${list.length}`);
+          }
+        }));
+        if (myGen !== scanGen) return;
+        allPeaks.sort((a, b) => b.ad - a.ad);
+        const top = [];
+        for (const p of allPeaks) {
+          if (top.every(q => Math.hypot(p.E - q.E, p.N - q.N) >= 140)) {
+            top.push({ ...p, site: nearestSite(p.E, p.N) });
+            if (top.length >= 12) break;
+          }
+        }
+        showResults(top, list.length, overlap.length);
+      } finally {
+        if (myGen === scanGen) { scanning = false; setBtn('Hotspots'); }
+      }
+    }
+    function toggle() {
+      if (scanning || box) cancel();
+      else scan();
+    }
+    return {
+      toggle, cancel,
+      get scanning() { return scanning; },
+      get open() { return !!box; },
+    };
+  })();
+
+  return { LMAP, PROF2D, BOX2D, MEAS2D, HOTSPOTS };
 }
