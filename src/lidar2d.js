@@ -141,11 +141,27 @@ export function createLidar2D(ctx) {
       }
       rt.textContent = on ? (s.hiRes ? '2D LiDAR' : '2D LiDAR (~)') : 'Satellite';
       rs.textContent = isFinite(s.slope) ? `${s.slope.toFixed(1)}°` : '–';
-      const dc = s.hiRes && CHG && CHG.at ? CHG.at(E, N) : NaN;
-      const chgTxt = isFinite(dc) ? ` · Δ <b style="color:${dc < 0 ? '#8fb4ff' : '#ff8a7a'}">${dc >= 0 ? '+' : '−'}${Math.abs(dc).toFixed(2)} m</b>` : '';
+      const Tcur = getT();
+      const isChgMode = $('colour').value === 'chg';
+      let dc = NaN, dcSrc = '';
+      if (isChgMode) {
+        if (s.hiRes && Tcur && Tcur.cell <= 1.8 && CHG && CHG.at) {
+          dc = CHG.at(E, N);
+          if (isFinite(dc)) dcSrc = 'High-res Change';
+        }
+        if (!isFinite(dc) && CHG2D && CHG2D.sampleAtXY) {
+          const hit = CHG2D.sampleAtXY(E, N);
+          if (hit) { dc = hit.shown; dcSrc = `2D Change (~${hit.cell.toFixed(1)} m)`; }
+        }
+      }
+      const chgTxt = isFinite(dc)
+        ? (Math.abs(dc) > 0.005
+            ? ` · Δ <b style="color:${dc < 0 ? '#8fb4ff' : '#ff8a7a'}">${dc >= 0 ? '+' : '−'}${Math.abs(dc).toFixed(2)} m</b>`
+            : ` · <span style="opacity:.65">Δ 0.00 m</span>`)
+        : '';
       rr.innerHTML = `Elev ${s.hiRes ? '' : '~'}${s.z.toFixed(s.hiRes ? 2 : 1)} m${chgTxt}<br>E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
       const asp = isFinite(s.aspect) ? `Faces ${DIRS[Math.round(s.aspect / 45) % 8]} (${s.aspect.toFixed(0)}°)` : '';
-      rm.innerHTML = [llTxt, asp, s.hiRes ? 'High-res DEM' : 'Overview DEM'].filter(Boolean).join('<br>');
+      rm.innerHTML = [llTxt, asp, dcSrc || (s.hiRes ? 'High-res DEM' : 'Overview DEM')].filter(Boolean).join('<br>');
     });
     function mount() {
       if (pane) return;
@@ -437,11 +453,13 @@ export function createLidar2D(ctx) {
 
     function buildProfile(E0, N0, E1, N1, len, keepOnEmpty) {
       const T = getT();
-      const step = T ? Math.max(0.5, T.cell * 0.8) : Math.max(2, len / 180);
+      const step = T ? Math.max(0.5, T.cell * 0.8) : Math.max(1.5, len / 180);
       const Nsamp = Math.max(40, Math.min(240, Math.round(len / step)));
-      const hasCH = !!(T && T.CH && $('colour').value === 'chg');
-      const chView = hasCH ? CHG.view() : null;
-      const medOff = hasCH && CHG.align ? T.CH.med : 0;
+      const isChgMode = $('colour').value === 'chg';
+      const hasTCh = !!(T && T.CH && isChgMode && T.cell <= 1.8);
+      const hasTileCh = !!(isChgMode && CHG2D && CHG && CHG.files && CHG.files.length > 0);
+      const chView = hasTCh ? CHG.view() : null;
+      const medOff = hasTCh && CHG.align ? T.CH.med : 0;
       const samples = [];
       let zmin = Infinity, zmax = -Infinity, maxGain = 0, maxLoss = 0, validN = 0, hiN = 0, ovN = 0, chN = 0;
 
@@ -454,13 +472,14 @@ export function createLidar2D(ctx) {
         if (isFinite(zLoaded)) {
           validN++;
           if (sp.hiRes) hiN++; else ovN++;
-          if (hasCH && sp.hiRes) {
+          let gotCh = false;
+          if (hasTCh && sp.hiRes) {
             const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell);
             if (c >= 0 && r >= 0 && c < T.nx && r < T.ny) {
               const idx = r * T.nx + c, dRaw = T.CH.D[idx];
               const dShown = chView ? chView[idx] * CHG.sign : NaN;
               if (dRaw === dRaw) {
-                chN++;
+                gotCh = true; chN++;
                 const zOther = zLoaded - (dRaw - medOff);
                 if (CHG.sign > 0) { zNew = zLoaded; zOld = zOther; }
                 else { zNew = zOther; zOld = zLoaded; }
@@ -468,6 +487,18 @@ export function createLidar2D(ctx) {
                 if (dz > maxGain) maxGain = dz;
                 if (dz < maxLoss) maxLoss = dz;
               }
+            }
+          }
+          if (!gotCh && hasTileCh && CHG2D.sampleAtXY) {
+            const hit = CHG2D.sampleAtXY(E, N);
+            if (hit && isFinite(hit.dAligned)) {
+              chN++;
+              const zOther = zLoaded - hit.dAligned;
+              if (CHG.sign > 0) { zNew = zLoaded; zOld = zOther; }
+              else { zNew = zOther; zOld = zLoaded; }
+              dz = isFinite(hit.shown) ? hit.shown : hit.raw;
+              if (dz > maxGain) maxGain = dz;
+              if (dz < maxLoss) maxLoss = dz;
             }
           }
           if (isFinite(zNew)) { if (zNew < zmin) zmin = zNew; if (zNew > zmax) zmax = zNew; }
@@ -480,7 +511,7 @@ export function createLidar2D(ctx) {
         return;
       }
       pts = samples;
-      renderChart(len, zmin, zmax, hasCH && chN > 1, maxGain, maxLoss, ovN > 0 && hiN === 0);
+      renderChart(len, zmin, zmax, (hasTCh || hasTileCh) && chN > 1, maxGain, maxLoss, ovN > 0 && hiN === 0);
     }
 
     function renderChart(len, zmin, zmax, hasCH, maxGain, maxLoss, isOvOnly) {

@@ -7,7 +7,7 @@
 // ======================================================================
 export function createChg2D(ctx) {
   const {
-    PHONE, proj4, defineEPSG, getWORK_EPSG, getINDEX, readTileWindow,
+    PHONE, proj4, defineEPSG, getWORK_EPSG, getINDEX, tilesIn, readTileWindow,
     CHG, SUN, CHG_GAIN, CHG_LOSS, CHG_RGB, chgClass,
   } = ctx;
 
@@ -427,24 +427,40 @@ export function createChg2D(ctx) {
     return !(rec.cv && rec.cv.width > 0 && rec.renderKey === renderKey());
   }
 
-  // Sample per-tile filtered/aligned Δz at (E, N) — ready for Step B2 hover readout & 2D profiles
+  // Sample per-tile aligned + noise-filtered Δz at (E, N) for hover readout & corridor-wide 2D profiles
   function sampleAt(tile, E, N) {
     const rec = cache.get(tile);
-    if (!rec || rec.empty || !rec.d0Q) return NaN;
+    if (!rec || rec.empty || !rec.d0Q) return null;
     const c = Math.floor((E - rec.x0) / rec.cell), r = Math.floor((rec.y1 - N) / rec.cell);
-    if (c < 0 || r < 0 || c >= rec.nx || r >= rec.ny) return NaN;
+    if (c < 0 || r < 0 || c >= rec.nx || r >= rec.ny) return null;
     const i = r * rec.nx + c;
     const useCoreg = CHG.coreg && rec.daQ;
     const q = (useCoreg ? rec.daQ : rec.d0Q)[i];
-    if (q === NA_I16) return NaN;
+    if (q === NA_I16) return null;
     const off = CHG.align ? (useCoreg ? rec.medA : rec.med0) : 0;
-    return (q / D_SCALE - off) * CHG.sign;
+    const dAligned = q / D_SCALE - off;
+    const raw = dAligned * CHG.sign;
+    const gx = rec.gxQ[i] === NA_I16 ? 0 : rec.gxQ[i] / G_SCALE;
+    const gy = rec.gyQ[i] === NA_I16 ? 0 : rec.gyQ[i] / G_SCALE;
+    const L2 = CHG.slopeAware ? CHG.thr * CHG.thr + CHG.hErr * CHG.hErr * (gx * gx + gy * gy) : CHG.thr * CHG.thr;
+    const shown = dAligned * dAligned < L2 ? 0 : raw;
+    return { dAligned, raw, shown, cell: rec.cell };
+  }
+
+  function sampleAtXY(E, N) {
+    if (!tilesIn || !getINDEX() || !cache.size) return null;
+    const cand = tilesIn(E, N, E, N);
+    for (const tile of cand) {
+      const hit = sampleAt(tile, E, N);
+      if (hit) return hit;
+    }
+    return null;
   }
 
   addEventListener('pagehide', clear);
 
   return {
-    ensureTile, getCanvas, needsWork, clear, sampleAt, syncSig,
+    ensureTile, getCanvas, needsWork, clear, sampleAt, sampleAtXY, syncSig,
     get size() { return cache.size; },
     get corridorMed() { return corridorMed; },
   };

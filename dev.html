@@ -9573,7 +9573,7 @@ addEventListener('mousemove', e => {
 
 // Tile-by-Tile 2D Change Detection (CHG2D) -> src/chg2d.js
 CHG2D = createChg2D({
-  PHONE, proj4, defineEPSG, getWORK_EPSG: () => WORK_EPSG, getINDEX: () => INDEX,
+  PHONE, proj4, defineEPSG, getWORK_EPSG: () => WORK_EPSG, getINDEX: () => INDEX, tilesIn,
   readTileWindow, CHG, SUN, CHG_GAIN, CHG_LOSS, CHG_RGB, chgClass,
 });
 
