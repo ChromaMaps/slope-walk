@@ -807,9 +807,9 @@ async function indexEntries(entries, label) {
   $('idxStat').innerHTML = `<b>${tiles.length.toLocaleString()}</b> tiles indexed · ${esc(label)} · EPSG:${WORK_EPSG}`;
   $('loadHere').disabled = !T;
   markCoverage();
-  miniFit();
+  miniFit(true);
   busy(null);
-  if (!T && !document.body.classList.contains('mp-guest') && new URLSearchParams(location.search).get('nostart') !== '1') { toggleBig(true); setTimeout(() => { map.invalidateSize(); miniFit(); }, 140); }   // open the big map on the LiDAR
+  if (!T && !document.body.classList.contains('mp-guest') && new URLSearchParams(location.search).get('nostart') !== '1') toggleBig(true);   // map is already sized & framed before smooth fade-in
 }
 
 function tilesIn(x0, y0, x1, y1) {
@@ -2678,13 +2678,14 @@ function drawMini() {
     if (!map.hasLayer(camMarker)) camMarker.addTo(map);
   }
 }
-// called when the folder index or the KMZ changes: redraw and fit the map to everything
-function miniFit() {
+// called whenever the folder index or the KMZ changes: redraw and fit the map cleanly without mid-fade jitter
+function miniFit(instant = true) {
   drawCoverage(); drawMini();
+  map.invalidateSize(false);
   const b = L.latLngBounds([]);
   if (INDEX) { const x = INDEX.bounds; b.extend(ll(x.x0, x.y0)); b.extend(ll(x.x1, x.y1)); }
   for (const s of SITES) { b.extend(ll(s.box[0], s.box[1])); b.extend(ll(s.box[2], s.box[3])); }
-  if (b.isValid()) map.fitBounds(b, { padding: [10, 10] });
+  if (b.isValid()) map.fitBounds(b, { paddingTopLeft: [24, 68], paddingBottomRight: [24, 24], animate: !instant });
 }
 function showLoadedOnMap() {
   if (!T) return;
@@ -2867,7 +2868,8 @@ function toggleBig(on) {
   }
   if (document.body.classList.contains('bigmap')) plc.unlock();
   $('bigBtn').textContent = document.body.classList.contains('bigmap') ? '✕' : '⤢';
-  setTimeout(() => { map.invalidateSize(); if (typeof LMAP !== 'undefined' && LMAP.updateScale) LMAP.updateScale(); }, 50);
+  map.invalidateSize(false);
+  if (typeof LMAP !== 'undefined' && LMAP.updateScale) LMAP.updateScale();
 }
 $('bigBtn').onclick = () => toggleBig();
 
@@ -6590,7 +6592,7 @@ const LAYOUT = (() => {
       const wantLid = mapPref === 'lidar' && INDEX && !MP.active;
       if (wantLid && !LMAP.on) LMAP.setOn(true, true);
       PIN.here(); LMAP.photos(); updateCamMarker(performance.now(), true); sw();
-      setTimeout(() => { map.invalidateSize(false); PIN.here(); LMAP.photos(); sw(); }, 80);
+      setTimeout(() => { if (!body.classList.contains('bigmap')) return; map.invalidateSize(false); PIN.here(); LMAP.photos(); sw(); }, 220);
     }
   };
   function openMap(kind) {
