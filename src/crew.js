@@ -1330,15 +1330,153 @@ function makeSAA() {
   const panel = new THREE.Group(); panel.position.set(PX + .32, 2.2, -.1); panel.rotation.set(.32, 0, 0); root.add(panel);
   panel.add(mesh(cached('inPanel2', () => mergeDispose([paintGeo(new THREE.BoxGeometry(.46, .6, .03), '#d0d4d7'), paintGeo(new THREE.BoxGeometry(.42, .56, .01).translate(0, 0, -.017), '#1d2a3f'),
     ...[-.07, .07].map(x => paintGeo(new THREE.BoxGeometry(.004, .56, .004).translate(x * 1.5, 0, -.023), '#8a9ab0')), ...[-.21, -.14, -.07, 0, .07, .14, .21].map(y => paintGeo(new THREE.BoxGeometry(.42, .003, .004).translate(0, y, -.023), '#8a9ab0'))]))));
-  // the door: hinged on its left edge (as you face it), swings out to the left; wiring sheet in a clear pocket, mesh pouch
+  // the door: hinged on its left edge (as you face it), swings out to the left; laminated wiring schematic, open-top mesh pouch with spare tools, LTE SIM card & silica gel desiccant pack
   const door = new THREE.Group(); door.position.set(EX + EW / 2, EY, front); root.add(door);
-  door.add(mesh(cached('inDoor3', () => mergeDispose([paintGeo(new THREE.BoxGeometry(EW, EH, .03).translate(-EW / 2, 0, -.015), '#f2f2ec'), paintGeo(new THREE.BoxGeometry(EW - .03, EH - .03, .01).translate(-EW / 2, 0, .004), '#e6e6df'),
-    ...[.16, -.16].map(y => paintGeo(new THREE.BoxGeometry(.03, .045, .02).translate(-EW + .005, y, -.02), '#c4c9cd')), ...[.18, -.18].map(y => paintGeo(new THREE.BoxGeometry(.02, .06, .03).translate(.005, y, -.01), '#b9bec2')),
-    paintGeo(new THREE.BoxGeometry(EW - .1, .15, .015).translate(-EW / 2, -.15, .012), '#17191b')]))));
-  const sheet = decal('saaSheet', EW - .1, .24, 220, 150, (g, w, h) => { g.fillStyle = '#f6f6f1'; g.fillRect(0, 0, w, h); g.strokeStyle = '#333'; g.lineWidth = 1.5; g.strokeRect(6, 6, w - 12, h - 12);
-    g.strokeRect(18, 52, 34, 34); g.strokeRect(84, 46, 56, 40); g.strokeRect(166, 24, 40, 80); g.beginPath(); for (const y of [58, 64, 70, 76]) { g.moveTo(52, y); g.lineTo(84, y); } g.moveTo(140, 60); g.lineTo(166, 60); g.moveTo(140, 70); g.lineTo(166, 70); g.stroke();
-    g.strokeRect(140, 116, 66, 22); g.fillStyle = '#222'; g.font = '700 16px system-ui,sans-serif'; g.fillText('SAA', 22, 44); });
-  sheet.position.set(-EW / 2, .08, .011); door.add(sheet);
+  door.add(mesh(cached('inDoor4', () => mergeDispose([
+    // Door outer shell, inner gasket frame, latches & hinges
+    paintGeo(new THREE.BoxGeometry(EW, EH, .03).translate(-EW / 2, 0, -.015), '#f2f2ec'),
+    paintGeo(new THREE.BoxGeometry(EW - .03, EH - .03, .01).translate(-EW / 2, 0, .004), '#e6e6df'),
+    ...[.16, -.16].map(y => paintGeo(new THREE.BoxGeometry(.03, .045, .02).translate(-EW + .005, y, -.02), '#c4c9cd')),
+    ...[.18, -.18].map(y => paintGeo(new THREE.BoxGeometry(.02, .06, .03).translate(.005, y, -.01), '#b9bec2')),
+    // Clear document sleeve frame + top stainless retaining clips around the wiring diagram
+    paintGeo(new THREE.BoxGeometry(EW - .086, .248, .003).translate(-EW / 2, .086, .0095), '#cfd6d9'),
+    ...[-.28, -.12].map(x => paintGeo(new THREE.BoxGeometry(.026, .012, .009).translate(x, .208, .013), '#adb5bd')),
+    // 3D open-top utility pouch (back, bottom, side gussets, front wall + top elastic binding lip)
+    paintGeo(new THREE.BoxGeometry(.304, .118, .004).translate(-EW / 2, -.156, .010), '#15181c'),
+    paintGeo(new THREE.BoxGeometry(.304, .008, .030).translate(-EW / 2, -.213, .023), '#1d2127'),
+    paintGeo(new THREE.BoxGeometry(.008, .118, .028).translate(-EW / 2 - .148, -.156, .022), '#1d2127'),
+    paintGeo(new THREE.BoxGeometry(.008, .118, .028).translate(-EW / 2 + .148, -.156, .022), '#1d2127'),
+    paintGeo(new THREE.BoxGeometry(.304, .106, .006).translate(-EW / 2, -.162, .036), '#20252b'),
+    paintGeo(new THREE.BoxGeometry(.308, .010, .010).translate(-EW / 2, -.109, .036), '#111418'),
+    // Spare Tool 1 (far left): Campbell/Wera-style precision flathead terminal screwdriver (yellow/black fluted handle + thin steel shaft)
+    cyl(.0095, .062, -.312, -.112, .022, '#f2c200', 10),
+    cyl(.0102, .022, -.312, -.092, .022, '#1b1f24', 10),
+    cyl(.0078, .010, -.312, -.078, .022, '#f2c200', 10),
+    cyl(.0022, .068, -.312, -.166, .022, '#cfd6dc', 8),
+    // Spare Tool 2 (mid-left): Red-handled mini needle-nose pliers peeking out of pouch
+    paintGeo(new THREE.BoxGeometry(.008, .056, .008).rotateZ(.14).translate(-.276, -.104, .022), '#d62828'),
+    paintGeo(new THREE.BoxGeometry(.008, .056, .008).rotateZ(-.14).translate(-.258, -.104, .022), '#d62828'),
+    cyl(.0075, .009, -.267, -.134, .022, '#8b959e', 10),
+    paintGeo(new THREE.BoxGeometry(.009, .038, .006).translate(-.267, -.156, .022), '#b8c0c8'),
+    // Spare Tool 3 (left-center): Roll of black vinyl electrical tape facing viewer, peeking above pouch lip
+    paintGeo(new THREE.CylinderGeometry(.024, .024, .014, 16).rotateX(Math.PI / 2).translate(-.215, -.104, .022), '#16181c'),
+    paintGeo(new THREE.CylinderGeometry(.012, .012, .015, 12).rotateX(Math.PI / 2).translate(-.215, -.104, .022), '#d8cfb8'),
+    // Spare LTE SIM card carrier (center-right): rigid white/teal carrier card peeking cleanly above pouch lip
+    paintGeo(new THREE.BoxGeometry(.054, .078, .0035).rotateZ(-.04).translate(-.152, -.096, .023), '#f7f9fa'),
+    // Desiccant Pack ("desi pack", far right): puffy Tyvek silica gel pillow pack tucked in right side of pouch
+    paintGeo(new THREE.BoxGeometry(.074, .086, .012).rotateZ(.05).translate(-.088, -.098, .022), '#f4f2eb'),
+    paintGeo(new THREE.BoxGeometry(.078, .008, .004).rotateZ(.05).translate(-.086, -.055, .022), '#e2dfd5'),
+    paintGeo(new THREE.BoxGeometry(.064, .072, .015).rotateZ(.05).translate(-.088, -.098, .022), '#faf8f2'),
+  ]))));
+  // Woven mesh front texture on the tool pouch (gives authentic stitched pocket look instead of flat black slab)
+  const pouchMesh = decal('saaPouch2', .296, .100, 256, 96, (g, w, h) => {
+    g.fillStyle = '#1b2026'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 1;
+    for (let x = 0; x < w; x += 6) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    for (let y = 0; y < h; y += 6) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    // Subtle dark stitched seam & vertical divider pockets
+    g.strokeStyle = '#36414d'; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6);
+    g.setLineDash([4, 3]);
+    for (const x of [96, 178]) { g.beginPath(); g.moveTo(x, 4); g.lineTo(x, h - 4); g.stroke(); }
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(210,222,232,0.52)'; g.font = '700 9px monospace'; g.textAlign = 'center';
+    g.fillText('SPARE TOOLS', 48, h - 10);
+    g.fillText('SIM / FUSES', 137, h - 10);
+    g.fillText('DESICCANT', 217, h - 10);
+  });
+  pouchMesh.position.set(-EW / 2, -.162, .040); door.add(pouchMesh);
+  // Crisp printed LTE SIM card carrier decal (gold micro-SIM chip positioned cleanly above pouch lip)
+  const simDec = decal('saaSim2', .052, .076, 96, 140, (g, w, h) => {
+    g.fillStyle = '#f8fafb'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0f6c74'; g.fillRect(0, 0, w, 22);
+    g.fillStyle = '#ffffff'; g.font = '800 10.5px system-ui,sans-serif'; g.fillText('4G LTE SIM', 7, 15);
+    g.fillStyle = '#2a3540'; g.font = '700 8.5px monospace'; g.fillText('SPARE · DATA', 7, 34);
+    // Punch-out SIM card frame + metallic gold contact chip (upper half so fully visible above pouch lip)
+    g.strokeStyle = '#9aa8b4'; g.lineWidth = 1.4; g.setLineDash([3, 2]);
+    g.strokeRect(16, 40, 64, 42); g.setLineDash([]);
+    g.fillStyle = '#e2b84c'; g.fillRect(28, 46, 40, 30);
+    g.strokeStyle = '#8f6b18'; g.lineWidth = 1.2; g.strokeRect(28, 46, 40, 30);
+    g.beginPath();
+    g.moveTo(41, 46); g.lineTo(41, 76); g.moveTo(55, 46); g.lineTo(55, 76);
+    g.moveTo(28, 57); g.lineTo(68, 57); g.moveTo(28, 65); g.lineTo(68, 65);
+    g.stroke();
+    g.fillStyle = '#60707d'; g.font = '600 8px monospace';
+    g.fillText('ICCID: 89302', 8, 98); g.fillText('APN: m2m.tel', 8, 110);
+  });
+  simDec.position.set(-.152, -.096, .0255); simDec.rotation.z = -.04; door.add(simDec);
+  // Crisp Tyvek Silica Gel Desiccant Pack decal ("SILICA GEL · DESICCANT · DO NOT EAT" + blue DRY dot above pouch lip)
+  const desiDec = decal('saaDesi2', .064, .072, 128, 144, (g, w, h) => {
+    g.fillStyle = '#f8f6ef'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#2b5ea8'; g.lineWidth = 3; g.strokeRect(5, 5, w - 10, h - 10);
+    g.fillStyle = '#2b5ea8'; g.fillRect(8, 9, w - 16, 22);
+    g.fillStyle = '#ffffff'; g.font = '800 12.5px system-ui,sans-serif'; g.textAlign = 'center';
+    g.fillText('SILICA GEL', w / 2, 24);
+    g.fillStyle = '#1e3f73'; g.font = '800 11px system-ui,sans-serif';
+    g.fillText('DESICCANT', w / 2, 44);
+    g.fillStyle = '#c62828'; g.font = '800 9.5px system-ui,sans-serif';
+    g.fillText('DO NOT EAT', w / 2, 59);
+    // Moisture indicator bead window (blue = dry, positioned cleanly above pouch lip)
+    g.fillStyle = '#2563eb'; g.beginPath(); g.arc(w / 2, 78, 10, 0, 7); g.fill();
+    g.strokeStyle = '#1e3a8a'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#ffffff'; g.font = '700 7px monospace'; g.fillText('DRY', w / 2, 81);
+    g.fillStyle = '#475569'; g.font = '600 8px monospace';
+    g.fillText('50g · NON-TOXIC', w / 2, 106);
+    g.fillText('REPLACE IF PINK', w / 2, 120);
+  });
+  desiDec.position.set(-.088, -.098, .0302); desiDec.rotation.z = .05; door.add(desiDec);
+  // High-res color-coded SAA Telemetry Electrical Wiring Schematic in the upper clear sleeve
+  const sheet = decal('saaSheet2', EW - .094, .236, 440, 310, (g, w, h) => {
+    g.fillStyle = '#f8f8f3'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#27313b'; g.lineWidth = 2.5; g.strokeRect(8, 8, w - 16, h - 16);
+    // Title banner
+    g.fillStyle = '#1d2731'; g.fillRect(8, 8, w - 16, 30);
+    g.fillStyle = '#ffffff'; g.font = '800 13px system-ui,sans-serif'; g.fillText('SAA STATION · ELECTRICAL SCHEMATIC', 18, 28);
+    g.fillStyle = '#4fd1c5'; g.font = '700 10px monospace'; g.textAlign = 'right'; g.fillText('12V DC · REV 2.1', w - 18, 27);
+    g.textAlign = 'left';
+    const box = (x, y, bw, bh, hdr, col, lines) => {
+      g.fillStyle = '#ffffff'; g.fillRect(x, y, bw, bh);
+      g.fillStyle = col; g.fillRect(x, y, bw, 18);
+      g.strokeStyle = '#2b3642'; g.lineWidth = 1.8; g.strokeRect(x, y, bw, bh);
+      g.fillStyle = '#ffffff'; g.font = '800 9.5px monospace'; g.fillText(hdr, x + 6, y + 12.5);
+      g.fillStyle = '#1e293b'; g.font = '600 8.5px monospace';
+      lines.forEach((ln, i) => g.fillText(ln, x + 6, y + 31 + i * 12));
+    };
+    const wire = (pts, col, lw = 2.4, dash = []) => {
+      g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash);
+      g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+      g.setLineDash([]);
+    };
+    // Components matching the cabinet layout
+    box(22, 54, 96, 54, 'SOLAR 20W', '#1e40af', ['PV+  (RED)', 'PV−  (BLK)']);
+    box(156, 50, 126, 66, 'SUNSAVER 10A', '#d97706', ['SOLAR  BATT  LOAD', '+  −   +  −  +  −', 'PWM 12V REG.']);
+    box(318, 54, 98, 58, '12V 12Ah AGM', '#b91c1c', ['+ POS  (RED)', '− NEG  (BLK)', '10A INLINE FUSE']);
+    box(22, 152, 126, 76, 'CR1000X LOGGER', '#2f8f3a', ['12V / G   PWR IN', 'C1/C2     RS-232', 'SW12V     MODEM', 'GND LUG → POLE']);
+    box(180, 156, 102, 66, 'SAA-232 INTF', '#334155', ['RS-232 ← LOG', '4-WIRE → SAA', 'PWR / TX / RX']);
+    box(314, 154, 102, 68, 'AIRLINK 4G LTE', '#0f766e', ['12V DC  SW12', 'ETH/SER  LOG', 'ANT → WHIP']);
+    // Wires: Solar -> SunSaver (Red/Blk)
+    wire([[118, 76], [156, 76]], '#dc2626'); wire([[118, 86], [156, 86]], '#1e293b');
+    // Wires: SunSaver -> Battery with 10A Fuse symbol
+    wire([[282, 74], [318, 74]], '#dc2626'); wire([[282, 86], [318, 86]], '#1e293b');
+    g.fillStyle = '#fff'; g.fillRect(292, 69, 16, 10); g.strokeStyle = '#dc2626'; g.lineWidth = 1.6; g.strokeRect(292, 69, 16, 10);
+    g.fillStyle = '#b91c1c'; g.font = '700 7.5px monospace'; g.fillText('10A', 293, 66);
+    // Wires: SunSaver LOAD -> 12V DC Power Bus -> CR1000X & AirLink
+    wire([[248, 116], [248, 132], [68, 132], [68, 152]], '#dc2626');
+    wire([[258, 116], [258, 138], [78, 138], [78, 152]], '#1e293b');
+    wire([[248, 132], [356, 132], [356, 154]], '#dc2626');
+    wire([[258, 138], [366, 138], [366, 154]], '#1e293b');
+    // Wires: CR1000X -> SAA-232 (4-color RS-232 bundle)
+    wire([[148, 178], [180, 178]], '#16a34a', 2); wire([[148, 185], [180, 185]], '#eab308', 2);
+    wire([[148, 192], [180, 192]], '#2563eb', 2); wire([[148, 199], [180, 199]], '#1e293b', 2);
+    // Downhole SAA Array callout
+    wire([[231, 222], [231, 246]], '#16a34a', 3);
+    g.fillStyle = '#166534'; g.font = '800 9.5px monospace'; g.fillText('▼ DOWNHOLE SAA ARRAY', 166, 258);
+    // Bottom legend / service box
+    g.fillStyle = '#eef2f5'; g.fillRect(18, 268, w - 36, 26);
+    g.strokeStyle = '#94a3b8'; g.lineWidth = 1; g.strokeRect(18, 268, w - 36, 26);
+    g.fillStyle = '#1e293b'; g.font = '700 9px monospace';
+    g.fillText('RED:+12V  BLK:GND  GRN:TX  YEL:RX  BLU:12V-SAA   |   CHECK DESICCANT & SIM', 26, 284);
+  });
+  sheet.position.set(-EW / 2, .086, .012); door.add(sheet);
   let open = false, k = 0;
   return { root, type: 'SAA', door,
     update(dt) { const t = open ? 1 : 0; if (Math.abs(t - k) < 1e-3) return false; k += (t - k) * Math.min(1, dt * 5); if (Math.abs(t - k) < 1e-3) k = t; door.rotation.y = -1.95 * k; return true; },
