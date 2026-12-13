@@ -281,10 +281,11 @@ export function createChg2D(ctx) {
       return emptyRec;
     }
 
-    // Slopes (GX, GY) from Year A (same sign convention as buildGrid: +x east, +y north)
-    const GX = new Float32Array(N), GY = new Float32Array(N), inv2 = 1 / (2 * cell);
+    // Slopes (GX, GY) from Year A (1-sided step at tile borders eliminates 1-pixel horizontal/vertical tile seams)
+    const GX = new Float32Array(N), GY = new Float32Array(N), inv1 = 1 / cell, inv2 = 0.5 / cell;
     for (let r = 0; r < ny; r++) {
       const ru = r > 0 ? r - 1 : 0, rd = r < ny - 1 ? r + 1 : ny - 1;
+      const iy = (r > 0 && r < ny - 1) ? inv2 : inv1;
       for (let c = 0; c < nx; c++) {
         const i = r * nx + c, z = A[i];
         if (!(z === z)) { GX[i] = NaN; GY[i] = NaN; continue; }
@@ -292,8 +293,9 @@ export function createChg2D(ctx) {
         let zu = A[ru * nx + c], zd = A[rd * nx + c];
         if (!(zl === zl)) zl = z; if (!(zr === zr)) zr = z;
         if (!(zu === zu)) zu = z; if (!(zd === zd)) zd = z;
-        GX[i] = (zr - zl) * inv2;
-        GY[i] = (zu - zd) * inv2;
+        const ix = (c > 0 && c < nx - 1) ? inv2 : inv1;
+        GX[i] = (zr - zl) * ix;
+        GY[i] = (zu - zd) * iy;
       }
     }
 

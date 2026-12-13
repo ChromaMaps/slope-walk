@@ -7,6 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f1418">
+<link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
 <link rel="stylesheet" href="./src/styles.css">
 <script type="importmap">
 { "imports": {
@@ -2335,7 +2336,7 @@ const CHG = (() => {
       : `<div style="width:210px;height:10px;border-radius:3px;background:linear-gradient(90deg,${grad})"></div>
       <div style="display:flex;justify-content:space-between;font-size:11px;width:210px" class="k"><span>−${L} m lost</span><span>0</span><span>+${L} m gained</span></div>`}
       ${H && H.mism ? '<div style="font-size:11px;color:#ff9c94;margin-top:3px"><b>CRS differs</b></div>' : ''}
-      ${!hasT ? `<div class="k" style="font-size:11px;margin-top:4px">Streaming tile-by-tile · click or Box any site for 0.5 m detail &amp; volumes</div>` : ''}
+      ${!hasT ? `<div class="k" style="font-size:11px;margin-top:4px">Streaming tile-by-tile · click any spot to open in 3D &amp; volumes</div>` : ''}
       <div class="row" style="gap:6px;margin-top:6px;align-items:center;font-size:12px"><span class="k">Colour range ±</span><select id="chLim">${[0.5, 1, 1.5, 2, 3, 5, 10].map(v => `<option${v === L ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="k">m</span><select id="chSty" title="Colour classes like the usual LiDAR change legend, or a smooth ramp"><option value="class"${C.style === 'class' ? ' selected' : ''}>Classes</option><option value="smooth"${C.style === 'smooth' ? ' selected' : ''}>Smooth</option></select></div>
       ${H && H.shift ? `<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px" title="The flights are offset sideways; lining them up removes change that only follows the slope direction"><input type="checkbox" id="chCo" ${C.coreg ? 'checked' : ''}>Line up the flights (${Math.abs(H.shift.E).toFixed(2)} m ${H.shift.E >= 0 ? 'E' : 'W'}, ${Math.abs(H.shift.N).toFixed(2)} m ${H.shift.N >= 0 ? 'N' : 'S'})</label>` : `<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px" title="Auto-align sideways flight offset per tile"><input type="checkbox" id="chCo" ${C.coreg ? 'checked' : ''}>Line up flights (per tile)</label>`}
       ${hasT ? `<details id="chVol" style="font-size:12px;margin-top:6px"${C.openV ? ' open' : ''}><summary style="cursor:pointer" class="k">Volumes · ${(H.cover * 100).toFixed(0)}% overlap</summary>
@@ -2777,14 +2778,15 @@ const utm = (lat, lon) => toLL.inverse([lon, lat]);
 const map = L.map('map', { preferCanvas: true, zoomControl: false, attributionControl: true, worldCopyJump: false, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 110, wheelDebounceTime: 25 })
   .setView([56.5, -112.5], 6);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
+const BASE_OPT = { maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, updateWhenZooming: false, updateInterval: 100, crossOrigin: true };
 const BASE = {
-  dark: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 19, attribution: ESRI_ATTR })],
-  img: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 19, attribution: ESRI_ATTR })],
-  imglbl: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: ESRI_ATTR }),
-           L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
-           L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })],
-  topo: [L.tileLayer(ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' })],
-  street: [L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' })],
+  dark: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: ESRI_ATTR })],
+  img: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: ESRI_ATTR })],
+  imglbl: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: ESRI_ATTR }),
+           L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', BASE_OPT),
+           L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', BASE_OPT)],
+  topo: [L.tileLayer(ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: 'Tiles &copy; Esri' })],
+  street: [L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: 'Tiles &copy; Esri' })],
 };
 let baseOn = null;
 function setBase(k) {
@@ -2858,13 +2860,11 @@ function drawMini() {
   drawSitesOnMap();
   areaLayer.clearLayers();
   if (T) {
-    const lid = document.body.classList.contains('lidarMap'), isChg = $('colour').value === 'chg';
-    areaLayer.addLayer(L.polygon([ll(T.x0, T.y0), ll(T.x1, T.y0), ll(T.x1, T.y1), ll(T.x0, T.y1)],
-      lid
-        ? (isChg
-            ? { color: '#ff9f6b', weight: 1.2, opacity: 0.48, dashArray: '4 5', fill: false, interactive: false }
-            : { color: '#9fb4be', weight: 1, opacity: 0.2, dashArray: '2 6', fill: false, interactive: false })
-        : { color: '#ffffff', weight: 1.4, opacity: 0.65, dashArray: '3 5', fill: false, interactive: false }));
+    const lid = document.body.classList.contains('lidarMap');
+    if (!lid) {
+      areaLayer.addLayer(L.polygon([ll(T.x0, T.y0), ll(T.x1, T.y0), ll(T.x1, T.y1), ll(T.x0, T.y1)],
+        { color: '#ffffff', weight: 1.4, opacity: 0.65, dashArray: '3 5', fill: false, interactive: false }));
+    }
     if (!map.hasLayer(camMarker)) camMarker.addTo(map);
   }
 }
@@ -2901,8 +2901,7 @@ const PIN = (() => {
     const want = dragging || hovering || !!szTimer;
     if (!want) { if (map.hasLayer(sq)) map.removeLayer(sq); return; }
     const [E, N] = pos(), R = +$('radius').value, ok = covered(E, N);
-    const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
-    const col = !ok ? '#ff8a7a' : isChg ? '#ff9f6b' : '#4fd1c5';
+    const col = !ok ? '#ff8a7a' : '#4fd1c5';
     sq.setLatLngs(sqLatLngs(E, N, R)).setStyle({ color: col, fillColor: col, weight: 1.5, dashArray: '5 5', fillOpacity: ok ? 0.045 : 0.08 });
     if (!map.hasLayer(sq)) sq.addTo(map);
   }
@@ -2911,21 +2910,15 @@ const PIN = (() => {
   }
   function renderBar() {
     if (boxHooks) {
-      const hasCmp = typeof CHG !== 'undefined' && CHG.files && CHG.files.length > 0;
       bar.innerHTML = `<span class="maMeta">${esc(boxHooks.label)}</span>` +
         `<button type="button" class="maPri" data-a="3d">Open in 3D</button>` +
-        (hasCmp ? `<button type="button" class="maSec" data-a="chg" title="Load &amp; run Change Detection in 2D">Change 2D</button>` : '') +
         `<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
       bar.classList.remove('hidden');
       return;
     }
     if (!mk) { bar.classList.add('hidden'); return; }
-    const lid = document.body.classList.contains('lidarMap'), isChg = lid && $('colour').value === 'chg';
-    const hasCmp = typeof CHG !== 'undefined' && CHG.files && CHG.files.length > 0;
-    const sz = `<select class="maSz" title="Area size">${szOptions()}</select>`;
-    bar.innerHTML = isChg
-      ? `<button type="button" class="maPri chg" data-a="chg">Run Change here</button>${sz}<button type="button" class="maSec" data-a="3d">Open 3D</button><button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`
-      : `<button type="button" class="maPri" data-a="3d">Open in 3D</button>${sz}${lid && hasCmp ? `<button type="button" class="maSec" data-a="chg" title="Load &amp; view Change Detection directly in 2D">Change 2D</button>` : ''}<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
+    const sz = `<select class="maSz" title="3D area size">${szOptions()}</select>`;
+    bar.innerHTML = `<button type="button" class="maPri" data-a="3d">Open in 3D</button>${sz}<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
     bar.classList.remove('hidden');
   }
   bar.addEventListener('pointerdown', e => e.stopPropagation());
@@ -2959,8 +2952,7 @@ const PIN = (() => {
   function refresh() {
     if (boxHooks) { renderBar(); return; }
     if (!mk) return;
-    const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
-    mk.setIcon(mkIcon(isChg));
+    mk.setIcon(mkIcon(false));
     renderBar();
     syncFootprint();
   }
@@ -2980,7 +2972,7 @@ const PIN = (() => {
     }
     if (stay2d && typeof LMAP !== 'undefined' && LMAP.on) { LMAP.refresh(); drawMini(); hide(); }
   }
-  const defaultGo = () => (document.body.classList.contains('lidarMap') && $('colour').value === 'chg') ? go({ stay2d: true, change: true }) : go();
+  const defaultGo = () => go();
   function place(latlng, isHere) {
     if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
     if (isHere) { hide(); return; }
@@ -2989,15 +2981,14 @@ const PIN = (() => {
     if (typeof BOX2D !== 'undefined' && BOX2D.hasBox) BOX2D.cancel();
     if (typeof MEAS2D !== 'undefined' && MEAS2D.open) MEAS2D.cancel();
     boxHooks = null;
-    const isChg = document.body.classList.contains('lidarMap') && $('colour').value === 'chg';
     if (!mk) {
-      mk = L.marker(latlng, { icon: mkIcon(isChg), draggable: true, autoPan: true, keyboard: false }).addTo(map);
+      mk = L.marker(latlng, { icon: mkIcon(false), draggable: true, autoPan: true, keyboard: false }).addTo(map);
       mk.on('dragstart', () => { dragging = true; dragged = performance.now(); syncFootprint(); });
       mk.on('drag', () => { syncFootprint(); });
       mk.on('dragend', () => { dragging = false; dragged = performance.now(); const [e2, n2] = pos(); if (!covered(e2, n2)) { hide(); toast('No LiDAR covers this spot', 1500); return; } syncFootprint(); });
       mk.on('click', e => { L.DomEvent.stopPropagation(e); if (performance.now() - dragged > 250) defaultGo(); });
     } else {
-      mk.setLatLng(latlng); mk.setIcon(mkIcon(isChg));
+      mk.setLatLng(latlng); mk.setIcon(mkIcon(false));
     }
     renderBar();
     syncFootprint();
@@ -3174,15 +3165,56 @@ const mercPx = (lat, lon, z) => {
   const n = 256 * 2 ** z, s = Math.sin(lat * Math.PI / 180);
   return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
 };
-// 15 s timeout so one stalled tile can't hang the imagery drape forever
-const loadImg = url => new Promise((res, rej) => {
-  const im = new Image(), to = setTimeout(() => { im.src = ''; rej(new Error('tile timeout')); }, 15000);
-  im.crossOrigin = 'anonymous';
-  im.onload = () => { clearTimeout(to); res(im); }; im.onerror = () => { clearTimeout(to); rej(new Error('tile failed')); };
-  im.src = url;
-});
+// Shared LRU cache for decoded Esri imagery tiles (reused across nearby 3D loads & shared with 2D CORS cache)
+const IMG_TILE_CACHE = new Map(), IMG_TILE_MAX = 240;
+addEventListener('pagehide', () => IMG_TILE_CACHE.clear());
+// 6.5 s timeout + async decoding so one stalled edge server never hangs the imagery drape
+const loadImg = url => {
+  const hit = IMG_TILE_CACHE.get(url);
+  if (hit) { IMG_TILE_CACHE.delete(url); IMG_TILE_CACHE.set(url, hit); return Promise.resolve(hit); }
+  return new Promise((res, rej) => {
+    const im = new Image(), to = setTimeout(() => { im.src = ''; rej(new Error('tile timeout')); }, 6500);
+    im.crossOrigin = 'anonymous';
+    im.decoding = 'async';
+    im.onload = () => {
+      clearTimeout(to);
+      IMG_TILE_CACHE.set(url, im);
+      if (IMG_TILE_CACHE.size > IMG_TILE_MAX) IMG_TILE_CACHE.delete(IMG_TILE_CACHE.keys().next().value);
+      res(im);
+    };
+    im.onerror = () => { clearTimeout(to); rej(new Error('tile failed')); };
+    im.src = url;
+  });
+};
 
-async function fetchImagery(t) {
+async function fetchImageryAtZoom(latN, latS, lonW, lonE, z, baseCv, baseMeta) {
+  const [px0, py0] = mercPx(latN, lonW, z), [px1, py1] = mercPx(latS, lonE, z);
+  const tx0 = Math.floor(px0 / 256), ty0 = Math.floor(py0 / 256), tx1 = Math.floor(px1 / 256), ty1 = Math.floor(py1 / 256);
+  const cv = document.createElement('canvas');
+  cv.width = (tx1 - tx0 + 1) * 256; cv.height = (ty1 - ty0 + 1) * 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#6b6f66'; ctx.fillRect(0, 0, cv.width, cv.height);
+  // Pre-fill with upscaled coarse preview so any failed high-res tile still shows real imagery
+  if (baseCv && baseCv.width > 0 && baseCv.height > 0 && baseMeta) {
+    const sc = 2 ** (z - baseMeta.z);
+    const dx = baseMeta.ox * sc - tx0 * 256, dy = baseMeta.oy * sc - ty0 * 256;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(baseCv, dx, dy, baseCv.width * sc, baseCv.height * sc);
+  }
+  const coords = [];
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) coords.push([x, y]);
+  let failed = 0;
+  await runPool(coords, 12, async ([x, y]) => {
+    try {
+      const im = await loadImg(`${ESRI}World_Imagery/MapServer/tile/${z}/${y}/${x}`);
+      ctx.drawImage(im, (x - tx0) * 256, (y - ty0) * 256);
+    } catch (e) { failed++; }
+  });
+  if (failed === coords.length) throw new Error('imagery tiles unavailable');
+  return { canvas: cv, z, ox: tx0 * 256, oy: ty0 * 256, failed, n: coords.length };
+}
+
+async function fetchImagery(t, onPreview) {
   const corners = [ll(t.x0, t.y0), ll(t.x1, t.y0), ll(t.x1, t.y1), ll(t.x0, t.y1)];
   const lats = corners.map(c => c[0]), lons = corners.map(c => c[1]);
   const latN = Math.max(...lats), latS = Math.min(...lats), lonW = Math.min(...lons), lonE = Math.max(...lons);
@@ -3194,19 +3226,19 @@ async function fetchImagery(t) {
     if (x1 - x0 <= IMG_MAX_PX && y1 - y0 <= IMG_MAX_PX && mpp >= Math.min(t.cell, 0.3) * 0.6) break;
   }
   const [px0, py0] = mercPx(latN, lonW, z), [px1, py1] = mercPx(latS, lonE, z);
-  const tx0 = Math.floor(px0 / 256), ty0 = Math.floor(py0 / 256), tx1 = Math.floor(px1 / 256), ty1 = Math.floor(py1 / 256);
-  const cv = document.createElement('canvas');
-  cv.width = (tx1 - tx0 + 1) * 256; cv.height = (ty1 - ty0 + 1) * 256;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#6b6f66'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const jobs = [];
-  let failed = 0;
-  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++)
-    jobs.push(loadImg(`${ESRI}World_Imagery/MapServer/tile/${z}/${y}/${x}`)
-      .then(im => ctx.drawImage(im, (x - tx0) * 256, (y - ty0) * 256)).catch(() => failed++));
-  await Promise.all(jobs);
-  if (failed === jobs.length) throw new Error('imagery tiles unavailable');
-  return { canvas: cv, z, ox: tx0 * 256, oy: ty0 * 256, failed, n: jobs.length };
+  const fullN = (Math.floor(px1 / 256) - Math.floor(px0 / 256) + 1) * (Math.floor(py1 / 256) - Math.floor(py0 / 256) + 1);
+  // Stage 1: instant coarse preview (~4-9 tiles, <0.4 s) whenever full-res needs >12 tiles
+  let prev = null;
+  if (onPreview && z >= 14 && fullN > 12) {
+    const zPrev = Math.max(12, z - 2);
+    try {
+      prev = await fetchImageryAtZoom(latN, latS, lonW, lonE, zPrev);
+      if (T !== t) return prev;
+      onPreview(prev);
+    } catch (e) { prev = null; }
+  }
+  if (T !== t) return prev;
+  return fetchImageryAtZoom(latN, latS, lonW, lonE, z, prev && prev.canvas, prev);
 }
 
 // per-vertex UVs into the mercator mosaic, via a coarse projected lattice (bilinear) — fast and sub-pixel accurate.
@@ -3239,19 +3271,31 @@ async function ensureImagery() {
   if (imgFor === T && imgTex) return true;
   if (imgPending && imgPending.T === T) return imgPending.p;
   const myT = T;
+  const applyImg = (img, isFinal) => {
+    if (T !== myT || !img) return;
+    if (imgTex) {
+      if (imgTex.image && imgTex.image.tagName === 'CANVAS') { imgTex.image.width = 0; imgTex.image.height = 0; }
+      imgTex.dispose();
+    }
+    const tex0 = new THREE.CanvasTexture(img.canvas);
+    imgTex = isFinal ? dropImage(tex0) : tex0;
+    imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.flipY = false; imgTex.channel = 1;
+    imgTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    imgFor = myT; myT.imgZ = img.z;
+    myT.imgMeta = { z: img.z, ox: img.ox, oy: img.oy, canvas: { width: img.canvas.width, height: img.canvas.height } };
+    if (mesh && T === myT) {
+      mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(imageryUVs(myT.imgMeta), 2).onUpload(dropCPU));
+      if ($('colour').value === 'img') setMap(imgTex);
+    }
+    if (isFinal && img.failed) toast(`${img.failed} of ${img.n} imagery tiles failed to load.`);
+    renderInfo();
+    kick();
+  };
   const p = (async () => {
     try {
-      const img = await fetchImagery(myT);
+      const img = await fetchImagery(myT, prev => applyImg(prev, false));
       if (T !== myT) return false;
-      if (imgTex) imgTex.dispose();
-      imgTex = dropImage(new THREE.CanvasTexture(img.canvas));
-      imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.flipY = false; imgTex.channel = 1;
-      imgTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      imgFor = myT; myT.imgZ = img.z;
-      myT.imgMeta = { z: img.z, ox: img.ox, oy: img.oy, canvas: { width: img.canvas.width, height: img.canvas.height } };
-      if (mesh && T === myT) mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(imageryUVs(myT.imgMeta), 2).onUpload(dropCPU));
-      if (img.failed) toast(`${img.failed} of ${img.n} imagery tiles failed to load.`);
-      renderInfo();
+      applyImg(img, true);
       return true;
     } catch (err) {
       console.warn(err);
@@ -6817,13 +6861,12 @@ const LAYOUT = (() => {
       miniFit(false); sw();
     } else if (b.id === 'mapBack' && typeof ZBOX !== 'undefined') { ZBOX.back(); sw(); }
   });
-  // Dedicated 2D LiDAR mini-toolbar (only visible in 2D LiDAR mode): layer switcher, LiDAR/Sat blend, Change opacity, custom box, cross-section profile, measure
+  // Dedicated 2D LiDAR mini-toolbar (only visible in 2D LiDAR mode): layer switcher, LiDAR/Sat blend, Change opacity, Sun, Profile, Measure
   const lidTools = h('div', { id: 'lidTools', title: '2D LiDAR layer & Change Detection tools' },
     '<div class="lseg"><button type="button" data-c="hill">Hillshade</button><button type="button" data-c="slope">Slope</button><button type="button" data-c="chg">Change</button></div>' +
     '<label class="lop" id="lidBlendW" title="Blend 2D LiDAR over Satellite imagery"><span>LiDAR</span><input type="range" id="lidBlend" min="0.15" max="1" step="0.05" value="1"></label>' +
     '<label class="lop hidden" id="lidOpW" title="Blend Change Detection colours over LiDAR hillshade"><span>Change</span><input type="range" id="lidOp" min="0" max="1" step="0.05" value="0.9"></label>' +
     '<button type="button" class="lbtn" id="lidSun" title="Adjust 2D LiDAR sun angle &amp; multi-direction hillshade">Sun</button>' +
-    '<button type="button" class="lbtn" id="lidBox" title="Drag a custom box on the 2D LiDAR map (or hold Shift + drag anytime)">Box</button>' +
     '<button type="button" class="lbtn" id="lidProf" title="Click two points anywhere on the 2D LiDAR map to plot an elevation &amp; Change profile">Profile</button>' +
     '<button type="button" class="lbtn" id="lidMeas" title="Click points on the 2D LiDAR map to measure distance, bearing, elevation &amp; grade">Measure</button>');
   head.insertBefore(lidTools, mapNav.nextSibling);
@@ -6921,7 +6964,7 @@ const LAYOUT = (() => {
     const sb = lidTools.querySelector('#lidSun'); if (sb) sb.classList.toggle('on', !lidSunPop.classList.contains('hidden'));
     const zb = mapNav.querySelector('#mapZBox'); if (zb) zb.classList.toggle('on', typeof ZBOX !== 'undefined' && ZBOX.armed);
     const bb = mapNav.querySelector('#mapBack'); if (bb) bb.disabled = !(typeof ZBOX !== 'undefined' && ZBOX.canBack);
-    lidTools.querySelector('#lidBox').classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
+    const bxb = lidTools.querySelector('#lidBox'); if (bxb) bxb.classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
     lidTools.querySelector('#lidProf').classList.toggle('on', typeof PROF2D !== 'undefined' && PROF2D.armed);
     lidTools.querySelector('#lidMeas').classList.toggle('on', typeof MEAS2D !== 'undefined' && MEAS2D.armed);
   }
