@@ -3110,9 +3110,17 @@ function sunChanged() {
   $('sunAzV').textContent = SUN.az + '°'; $('sunAltV').textContent = SUN.alt + '°';
   $('multi').classList.toggle('on', SUN.multi);
   $('sunAz').disabled = SUN.multi;
+  if (window.syncLidSun) window.syncLidSun();
   syncSunLight();
   clearTimeout(sunT);
-  sunT = setTimeout(() => { if (mesh && $('colour').value !== 'img') { applyColour($('colour').value); if (typeof STREAM !== 'undefined') STREAM.recolorAll(); } }, 90);
+  sunT = setTimeout(() => {
+    if (T && $('colour').value !== 'img') {
+      applyColour($('colour').value);
+      if (typeof STREAM !== 'undefined') STREAM.recolorAll();
+    } else if (typeof LMAP !== 'undefined' && LMAP.on) {
+      LMAP.refresh();
+    }
+  }, 85);
 }
 $('sunAz').oninput = e => { SUN.az = +e.target.value; sunChanged(); };
 $('sunAlt').oninput = e => { SUN.alt = +e.target.value; sunChanged(); };
@@ -6614,10 +6622,41 @@ const LAYOUT = (() => {
     '<div class="lseg"><button type="button" data-c="hill">Hillshade</button><button type="button" data-c="slope">Slope</button><button type="button" data-c="chg">Change</button></div>' +
     '<label class="lop" id="lidBlendW" title="Blend 2D LiDAR over Satellite imagery"><span>LiDAR</span><input type="range" id="lidBlend" min="0.15" max="1" step="0.05" value="1"></label>' +
     '<label class="lop hidden" id="lidOpW" title="Blend Change Detection colours over LiDAR hillshade"><span>Change</span><input type="range" id="lidOp" min="0" max="1" step="0.05" value="0.9"></label>' +
+    '<button type="button" class="lbtn" id="lidSun" title="Adjust 2D LiDAR sun angle &amp; multi-direction hillshade">Sun</button>' +
     '<button type="button" class="lbtn" id="lidBox" title="Drag a custom box on the 2D LiDAR map (or hold Shift + drag anytime)">Box</button>' +
     '<button type="button" class="lbtn" id="lidProf" title="Click two points anywhere on the 2D LiDAR map to plot an elevation &amp; Change profile">Profile</button>' +
     '<button type="button" class="lbtn" id="lidMeas" title="Click points on the 2D LiDAR map to measure distance, bearing, elevation &amp; grade">Measure</button>');
   head.insertBefore(lidTools, sw1.nextSibling);
+  // Global Mapper-style compact 2D Sun Angle & Multi-Direction Hillshade popover
+  const lidSunPop = h('div', { id: 'lidSunPop', class: 'hidden' },
+    '<div class="shd"><span>Hillshade lighting</span><button type="button" id="lsMulti" class="lbtn" style="padding:2px 9px;font-size:11px">Multi-dir</button></div>' +
+    '<div class="srow"><span>Azimuth</span><input type="range" id="lsAz" min="0" max="360" step="5" value="315"><span class="sv" id="lsAzV">315°</span></div>' +
+    '<div class="srow"><span>Altitude</span><input type="range" id="lsAlt" min="10" max="80" step="5" value="45"><span class="sv" id="lsAltV">45°</span></div>' +
+    '<div class="sdirs"><button type="button" data-az="315">NW</button><button type="button" data-az="45">NE</button><button type="button" data-az="135">SE</button><button type="button" data-az="225">SW</button></div>');
+  document.body.appendChild(lidSunPop);
+  function syncLidSun() {
+    const az = lidSunPop.querySelector('#lsAz'), alt = lidSunPop.querySelector('#lsAlt'), m = lidSunPop.querySelector('#lsMulti');
+    if (az) { az.value = String(SUN.az); az.disabled = SUN.multi; }
+    if (alt) alt.value = String(SUN.alt);
+    const av = lidSunPop.querySelector('#lsAzV'); if (av) av.textContent = SUN.az + '°';
+    const lv = lidSunPop.querySelector('#lsAltV'); if (lv) lv.textContent = SUN.alt + '°';
+    if (m) m.classList.toggle('on', SUN.multi);
+    for (const b of lidSunPop.querySelectorAll('.sdirs button')) b.classList.toggle('on', !SUN.multi && Math.abs(+b.dataset.az - SUN.az) <= 5);
+  }
+  window.syncLidSun = syncLidSun;
+  lidSunPop.querySelector('#lsAz').oninput = e => { SUN.az = +e.target.value; $('sunAz').value = String(SUN.az); sunChanged(); };
+  lidSunPop.querySelector('#lsAlt').oninput = e => { SUN.alt = +e.target.value; $('sunAlt').value = String(SUN.alt); sunChanged(); };
+  lidSunPop.querySelector('#lsMulti').onclick = e => { e.currentTarget.blur(); SUN.multi = !SUN.multi; sunChanged(); };
+  lidSunPop.querySelector('.sdirs').onclick = e => {
+    const b = e.target.closest('button[data-az]'); if (!b) return; b.blur();
+    SUN.multi = false; SUN.az = +b.dataset.az; $('sunAz').value = String(SUN.az); sunChanged();
+  };
+  addEventListener('pointerdown', e => {
+    if (!lidSunPop.classList.contains('hidden') && !e.target.closest('#lidSunPop,#lidSun')) {
+      lidSunPop.classList.add('hidden');
+      const sb = lidTools.querySelector('#lidSun'); if (sb) sb.classList.remove('on');
+    }
+  });
   let opT = 0;
   lidTools.querySelector('#lidBlend').addEventListener('input', e => {
     if (typeof LMAP !== 'undefined' && LMAP.setAlpha) LMAP.setAlpha(+e.target.value);
@@ -6651,6 +6690,19 @@ const LAYOUT = (() => {
       PIN.refresh(); sw();
       return;
     }
+    if (e.target.closest('#lidSun')) {
+      const sb = e.target.closest('#lidSun'); sb.blur();
+      const willOpen = lidSunPop.classList.contains('hidden');
+      lidSunPop.classList.toggle('hidden', !willOpen);
+      sb.classList.toggle('on', willOpen);
+      if (willOpen) {
+        syncLidSun();
+        const r = sb.getBoundingClientRect();
+        lidSunPop.style.left = Math.max(126, Math.min(innerWidth - 126, r.left + r.width / 2)) + 'px';
+        lidSunPop.style.top = (r.bottom + 8) + 'px';
+      }
+      return;
+    }
     if (e.target.closest('#lidBox')) { e.target.blur(); if (typeof BOX2D !== 'undefined') BOX2D.toggle(); sw(); return; }
     if (e.target.closest('#lidProf')) { e.target.blur(); if (typeof PROF2D !== 'undefined') PROF2D.toggle(); sw(); return; }
     if (e.target.closest('#lidMeas')) { e.target.blur(); if (typeof MEAS2D !== 'undefined') MEAS2D.toggle(); sw(); return; }
@@ -6666,6 +6718,7 @@ const LAYOUT = (() => {
     const blIn = lidTools.querySelector('#lidBlend'); if (document.activeElement !== blIn && typeof LMAP !== 'undefined') blIn.value = String(LMAP.alpha ?? 1);
     lidTools.querySelector('#lidOpW').classList.toggle('hidden', !isChg);
     const opIn = lidTools.querySelector('#lidOp'); if (document.activeElement !== opIn) opIn.value = String(CHG.opacity ?? 0.9);
+    const sb = lidTools.querySelector('#lidSun'); if (sb) sb.classList.toggle('on', !lidSunPop.classList.contains('hidden'));
     lidTools.querySelector('#lidBox').classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
     lidTools.querySelector('#lidProf').classList.toggle('on', typeof PROF2D !== 'undefined' && PROF2D.armed);
     lidTools.querySelector('#lidMeas').classList.toggle('on', typeof MEAS2D !== 'undefined' && MEAS2D.armed);
@@ -8427,7 +8480,13 @@ const MAP2D = (() => {
     }
     return cached.d || null;
   }
-  // Background Web Worker for overview hillshade and slope shading (keeps 2D map pan/zoom stutter-free)
+  // Background Web Worker for overview hillshade and slope shading (supports live 2D Sun azimuth, altitude & multi-direction hillshade)
+  const sunKey = () => `${SUN.az}|${SUN.alt}|${SUN.multi ? 1 : 0}`;
+  const sunVecs = () => {
+    const alt = SUN.alt * Math.PI / 180, sa = Math.sin(alt), ca = Math.cos(alt);
+    const dirs = SUN.multi ? [225, 270, 315, 360] : [SUN.az];
+    return dirs.map(a => { const r = a * Math.PI / 180; return [Math.sin(r) * ca, Math.cos(r) * ca, sa]; });
+  };
   let ovWorker = null, ovWSeq = 0;
   const ovWPending = new Map();
   function getOvWorker() {
@@ -8438,9 +8497,13 @@ const MAP2D = (() => {
         const SL_COL = [[188,210,190],[242,216,120],[238,142,68],[214,68,54],[144,44,128]];
         const T10 = Math.tan(10*Math.PI/180)**2, T20 = Math.tan(20*Math.PI/180)**2, T30 = Math.tan(30*Math.PI/180)**2;
         self.onmessage = e => {
-          const { id, mode, d, sw, sh, cx, cy, nd } = e.data;
+          const { id, mode, d, sw, sh, cx, cy, nd, sun } = e.data;
           const px = new Uint8ClampedArray(sw * sh * 4);
-          const L0 = -Math.SQRT1_2 * Math.cos(Math.PI / 4), L1 = Math.SQRT1_2 * Math.cos(Math.PI / 4), L2 = Math.sin(Math.PI / 4);
+          const alt = ((sun && sun.alt) || 45) * Math.PI / 180, sa = Math.sin(alt), ca = Math.cos(alt);
+          const multi = !!(sun && sun.multi);
+          const dirs = multi ? [225, 270, 315, 360] : [sun && sun.az != null ? sun.az : 315];
+          const Ls = dirs.map(a => { const r = a * Math.PI / 180; return [Math.sin(r) * ca, Math.cos(r) * ca, sa]; });
+          const nL = Ls.length;
           const ok = v => v !== nd && v > -1000 && v === v;
           for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
             const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
@@ -8448,7 +8511,12 @@ const MAP2D = (() => {
             const xL = d[r * sw + cL], xR = d[r * sw + cR], yU = d[rU * sw + c], yD = d[rD * sw + c];
             const dx = ((ok(xR) ? xR : v) - (ok(xL) ? xL : v)) / (2 * cx);
             const dy = ((ok(yU) ? yU : v) - (ok(yD) ? yD : v)) / (2 * cy);
-            const g2 = dx * dx + dy * dy, hs = Math.max(0, (-dx * L0 - dy * L1 + L2) / Math.sqrt(g2 + 1)), o = i * 4;
+            const g2 = dx * dx + dy * dy, inv = 1 / Math.sqrt(g2 + 1), nx = -dx * inv, ny = -dy * inv, nz = inv;
+            let hs = 0;
+            for (let j = 0; j < nL; j++) { const L = Ls[j], dot = nx * L[0] + ny * L[1] + nz * L[2]; if (dot > 0) hs += dot; }
+            hs /= nL;
+            if (multi) hs = Math.max(0, Math.min(1, (hs - 0.35) * 1.6 + 0.35));
+            const o = i * 4;
             if (mode === 'slope') {
               const cls = g2 < T10 ? 0 : g2 < T20 ? 1 : g2 < T30 ? 2 : g2 < 1 ? 3 : 4;
               const col = SL_COL[cls], k = 0.7 + 0.45 * hs;
@@ -8484,36 +8552,50 @@ const MAP2D = (() => {
     return new Promise(res => {
       const id = ++ovWSeq;
       ovWPending.set(id, res);
-      w.postMessage({ id, ...payload });
+      w.postMessage({ id, sun: { az: SUN.az, alt: SUN.alt, multi: SUN.multi }, ...payload });
     });
   }
-  function buildOvHill(d, sw, sh, cx, cy, ok) {
-    const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh; const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh);
-    const L = [-Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];   // light from the NW, 45° up
+  function buildOvHill(d, sw, sh, cx, cy, ok, reuseCv) {
+    const cv = reuseCv && reuseCv.width === sw && reuseCv.height === sh ? reuseCv : document.createElement('canvas');
+    if (cv.width !== sw || cv.height !== sh) { cv.width = sw; cv.height = sh; }
+    const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh), Ls = sunVecs(), nL = Ls.length;
     for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
       const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
       const g = (cc, rr) => { cc = Math.min(sw - 1, Math.max(0, cc)); rr = Math.min(sh - 1, Math.max(0, rr)); const x = d[rr * sw + cc]; return ok(x) ? x : v; };
-      const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy), m = Math.hypot(dx, dy, 1);
-      const sh2 = Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / m), k = 70 + 165 * sh2;
+      const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy), inv = 1 / Math.hypot(dx, dy, 1);
+      const nx = -dx * inv, ny = -dy * inv, nz = inv;
+      let sh2 = 0; for (let j = 0; j < nL; j++) { const L = Ls[j], dot = nx * L[0] + ny * L[1] + nz * L[2]; if (dot > 0) sh2 += dot; }
+      sh2 /= nL; if (SUN.multi) sh2 = Math.max(0, Math.min(1, (sh2 - 0.35) * 1.6 + 0.35));
+      const k = 70 + 165 * sh2;
       im.data.set([k, k, k * 0.98, 255], i * 4);
     }
     ctx.putImageData(im, 0, 0);
     return cv;
   }
-  async function buildOvHillAsync(d, sw, sh, cx, cy, nd, ok) {
+  async function buildOvHillAsync(d, sw, sh, cx, cy, nd, ok, reuseCv) {
     const buf = await shadeInWorker({ mode: 'hill', d, sw, sh, cx, cy, nd });
-    if (!buf) return buildOvHill(d, sw, sh, cx, cy, ok);
-    const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
+    if (!buf) return buildOvHill(d, sw, sh, cx, cy, ok, reuseCv);
+    const cv = reuseCv && reuseCv.width === sw && reuseCv.height === sh ? reuseCv : document.createElement('canvas');
+    if (cv.width !== sw || cv.height !== sh) { cv.width = sw; cv.height = sh; }
     cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), sw, sh), 0, 0);
     return cv;
   }
+  async function ovReshadeHill(rec) {
+    const sk = sunKey();
+    if (!rec || rec.sunKey === sk) return rec ? rec.cv : null;
+    rec.cv = await buildOvHillAsync(rec.d, rec.sw, rec.sh, rec.cx, rec.cy, rec.nd, rec.ok, rec.cv);
+    rec.sunKey = sk;
+    return rec.cv;
+  }
   async function ovPreShadeSlope(rec) {
-    if (!rec || (rec.slopeCv && rec.slopeCv.width > 0)) return rec ? rec.slopeCv : null;
+    const sk = sunKey();
+    if (!rec || (rec.slopeCv && rec.slopeCv.width > 0 && rec.slopeSunKey === sk)) return rec ? rec.slopeCv : null;
     const buf = await shadeInWorker({ mode: 'slope', d: rec.d, sw: rec.sw, sh: rec.sh, cx: rec.cx, cy: rec.cy, nd: rec.nd });
     if (!buf) return ovSlope(rec);
-    const cv = document.createElement('canvas'); cv.width = rec.sw; cv.height = rec.sh;
+    const cv = rec.slopeCv && rec.slopeCv.width === rec.sw && rec.slopeCv.height === rec.sh ? rec.slopeCv : document.createElement('canvas');
+    if (cv.width !== rec.sw || cv.height !== rec.sh) { cv.width = rec.sw; cv.height = rec.sh; }
     cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), rec.sw, rec.sh), 0, 0);
-    rec.slopeCv = cv;
+    rec.slopeCv = cv; rec.slopeSunKey = sk;
     return cv;
   }
   // Direct file.slice() sampler for uncompressed single-band GeoTIFFs (Compression === 1): reads ~1% of file with zero decompression (<3 ms/tile)
@@ -8650,8 +8732,9 @@ const MAP2D = (() => {
     if (OVR.has(t)) { const hit = OVR.get(t); OVR.delete(t); OVR.set(t, hit); return hit; }
     const p = (async () => {
       const h = await decodeOvHeights(t, 'ovv1:');
+      const sk = sunKey();
       const cv = await buildOvHillAsync(h.d, h.sw, h.sh, h.cx, h.cy, h.nd, h.ok);
-      return { cv, slopeCv: null, d: h.d, sw: h.sw, sh: h.sh, cx: h.cx, cy: h.cy, nd: h.nd, ok: h.ok };
+      return { cv, slopeCv: null, sunKey: sk, slopeSunKey: '', d: h.d, sw: h.sw, sh: h.sh, cx: h.cx, cy: h.cy, nd: h.nd, ok: h.ok };
     })();
     OVR.set(t, p); p.catch(() => OVR.delete(t));
     while (OVR.size > OVR_MAX) {
@@ -8664,23 +8747,25 @@ const MAP2D = (() => {
   const _ovT10 = Math.tan(10 * Math.PI / 180) ** 2, _ovT20 = Math.tan(20 * Math.PI / 180) ** 2, _ovT30 = Math.tan(30 * Math.PI / 180) ** 2;
   function ovSlope(rec) {
     if (!rec) return null;
-    if (rec.slopeCv && rec.slopeCv.width > 0) return rec.slopeCv;
+    const sk = sunKey();
+    if (rec.slopeCv && rec.slopeCv.width > 0 && rec.slopeSunKey === sk) return rec.slopeCv;
     const { d, sw, sh, cx, cy, ok } = rec;
-    const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
-    const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh), px = im.data;
-    const L = [-Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.SQRT1_2 * Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];
+    const cv = rec.slopeCv && rec.slopeCv.width === sw && rec.slopeCv.height === sh ? rec.slopeCv : document.createElement('canvas');
+    if (cv.width !== sw || cv.height !== sh) { cv.width = sw; cv.height = sh; }
+    const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh), px = im.data, Ls = sunVecs(), nL = Ls.length;
     for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
       const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
       const g = (cc, rr) => { cc = Math.min(sw - 1, Math.max(0, cc)); rr = Math.min(sh - 1, Math.max(0, rr)); const x = d[rr * sw + cc]; return ok(x) ? x : v; };
       const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy);
-      const g2 = dx * dx + dy * dy, m = Math.sqrt(g2 + 1);
-      const sh2 = Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / m);
+      const g2 = dx * dx + dy * dy, inv = 1 / Math.sqrt(g2 + 1), nx = -dx * inv, ny = -dy * inv, nz = inv;
+      let sh2 = 0; for (let j = 0; j < nL; j++) { const L = Ls[j], dot = nx * L[0] + ny * L[1] + nz * L[2]; if (dot > 0) sh2 += dot; }
+      sh2 /= nL; if (SUN.multi) sh2 = Math.max(0, Math.min(1, (sh2 - 0.35) * 1.6 + 0.35));
       const cls = g2 < _ovT10 ? 0 : g2 < _ovT20 ? 1 : g2 < _ovT30 ? 2 : g2 < 1 ? 3 : 4;
       const col = SLOPE_CLASSES[cls][2], k = 0.7 + 0.45 * sh2, o = i * 4;
       px[o] = Math.min(255, col[0] * k); px[o + 1] = Math.min(255, col[1] * k); px[o + 2] = Math.min(255, col[2] * k); px[o + 3] = 255;
     }
     ctx.putImageData(im, 0, 0);
-    rec.slopeCv = cv;
+    rec.slopeCv = cv; rec.slopeSunKey = sk;
     return cv;
   }
   OV.tile = async t => {
@@ -8739,7 +8824,7 @@ const MAP2D = (() => {
   }
   // flat light in the map: the colour layer already carries its hillshade
   const hk = atmosHook; atmosHook = () => { hk(); if (on && L0) { L0.s = sun.intensity; L0.h = hemi.intensity; sun.intensity = 0; hemi.intensity = 2.2; scene.background = MAPBG; } };   // time of day changing under the map
-  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovPreShadeSlope, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
+  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovPreShadeSlope, ovReshadeHill, sunKey, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
 })();
 
 // ======================================================================

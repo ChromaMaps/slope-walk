@@ -533,6 +533,17 @@
   #lidTools .lop{display:inline-flex;align-items:center;gap:5px;padding:0 6px;font:11px system-ui;color:#cfd8dc}
   #lidTools .lop input[type=range]{width:66px;height:14px;accent-color:#ff9f6b;cursor:pointer}
   #lidTools #lidBlend{accent-color:#4fd1c5}
+  #lidSunPop{position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:38;width:236px;padding:10px 12px;border-radius:14px;background:rgba(14,20,25,.94);border:1px solid rgba(255,255,255,.16);color:#e6ecef;font:12px/1.35 system-ui;box-shadow:0 14px 32px rgba(0,0,0,.5);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  #lidSunPop.hidden,body:not(.bigmap) #lidSunPop,body:not(.lidarMap) #lidSunPop{display:none!important}
+  #lidSunPop .shd{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;font-weight:600;font-size:12.5px}
+  #lidSunPop .srow{display:flex;align-items:center;gap:7px;margin:5px 0;font-variant-numeric:tabular-nums}
+  #lidSunPop .srow span:first-child{width:52px;color:#9fb0ba;font-size:11.5px}
+  #lidSunPop .srow input[type=range]{flex:1;accent-color:#4fd1c5;cursor:pointer}
+  #lidSunPop .srow .sv{width:34px;text-align:right;font-size:11.5px}
+  #lidSunPop .sdirs{display:flex;gap:4px;margin-top:8px}
+  #lidSunPop .sdirs button{flex:1;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#d7e1e7;border-radius:8px;padding:3px 0;font:600 11px system-ui;cursor:pointer}
+  #lidSunPop .sdirs button:hover{background:rgba(255,255,255,.14);color:#fff}
+  #lidSunPop .sdirs button.on{background:#4fd1c5;color:#0b1318;border-color:#4fd1c5}
   .swSel .pinX{border:0;background:none;color:rgba(230,236,239,.65);font:700 12px system-ui;cursor:pointer;padding:2px 4px 2px 6px} .swSel .pinX:hover{color:#fff}
   .swDot{background:none;border:0}
   .swDot i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #4fd1c5;background:rgba(79,209,197,.22);box-shadow:0 0 0 2px rgba(10,16,20,.65),0 0 12px rgba(79,209,197,.55);position:relative;cursor:grab}

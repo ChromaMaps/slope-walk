@@ -174,7 +174,8 @@ export function createLidar2D(ctx) {
       const myGen = ++gatherGen;
       if (idxFor !== INDEX) { srcs.clear(); idxFor = INDEX; }
       try {
-        const kind = $('colour').value === 'img' ? 'hill' : $('colour').value, key = T ? T.x0 + ',' + T.y0 + ',' + T.x1 + ',' + T.y1 + ',' + kind + ',' + (kind === 'chg' ? CHG.opacity + ',' : '') + (T.CH ? CHG.view() && T.CH.vk : '') : '';
+        const curSun = MAP2D.sunKey ? MAP2D.sunKey() : '';
+        const kind = $('colour').value === 'img' ? 'hill' : $('colour').value, key = T ? T.x0 + ',' + T.y0 + ',' + T.x1 + ',' + T.y1 + ',' + kind + ',' + curSun + ',' + (kind === 'chg' ? CHG.opacity + ',' : '') + (T.CH ? CHG.view() && T.CH.vk : '') : '';
         if (!T) freeLoaded();
         else if (!loaded || loaded.key !== key) {
           freeLoaded();
@@ -190,9 +191,10 @@ export function createLidar2D(ctx) {
         const list = tilesIn(x0, y0, x1, y1).filter(t => {
           const s = srcs.get(t);
           if (!s) return true;
-          return wantSlope && !(s.r && s.r.slopeCv && s.r.slopeCv.width > 0);
+          if (wantSlope) return !(s.r && s.r.slopeCv && s.r.slopeCv.width > 0 && s.r.slopeSunKey === curSun);
+          return !!(curSun && s.r && s.r.sunKey !== curSun);
         }).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N)).slice(0, PHONE ? 60 : 160);
-        // 6-way concurrent tile overview + off-thread Slope shading with viewport-aware cancellation
+        // 6-way concurrent tile overview + off-thread Sun/Slope re-shading with viewport-aware cancellation
         let next = 0, lastPaint = 0;
         const conc = Math.min(PHONE ? 4 : 6, list.length);
         await Promise.all(Array.from({ length: conc }, async () => {
@@ -205,8 +207,10 @@ export function createLidar2D(ctx) {
                 if (getINDEX() !== INDEX) continue;
                 s = putSrc(tile, r);
               }
-              if (wantSlope && !(s.r.slopeCv && s.r.slopeCv.width > 0)) {
+              if (wantSlope && !(s.r.slopeCv && s.r.slopeCv.width > 0 && s.r.slopeSunKey === curSun)) {
                 await MAP2D.ovPreShadeSlope(s.r);
+              } else if (!wantSlope && curSun && s.r.sunKey !== curSun && MAP2D.ovReshadeHill) {
+                await MAP2D.ovReshadeHill(s.r);
               }
               if (on && myGen === gatherGen) {
                 const now = performance.now();
