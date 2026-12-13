@@ -500,10 +500,11 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CREW } from './src/crew.js';
 import { createLidar2D } from './src/lidar2d.js';
+import { createChg2D } from './src/chg2d.js';
 import { createSitesTool } from './src/sites.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
-var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, SITES_UI, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
+var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, CHG2D, SITES_UI, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
 //  Keys: a remapped key is translated, before anything else sees it, into the key the app expects, so every part of
@@ -1608,6 +1609,7 @@ const CHG = (() => {
     C.years = yA && yB && yA !== yB ? [yA, yB] : null;
     if (C.years) C.sign = yA > yB ? 1 : -1;
     if (T) T.CH = null;
+    if (typeof CHG2D !== 'undefined' && CHG2D) CHG2D.clear();
     $('colour').value = 'chg';
     if (mesh) applyColour('chg');
     else { renderLegend('chg'); if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.refresh(); }
@@ -1822,7 +1824,7 @@ const CHG = (() => {
             if (v * v < L2) V[i] = 0;
           }
           if (minA > 0) {
-            const minN = Math.max(2, Math.round(minA / (cell * cell))), lab = new Int32Array(N), q = new Int32Array(N);
+            const minN = Math.max(4, Math.round(minA / (cell * cell))), lab = new Int32Array(N), q = new Int32Array(N);
             let id = 0;
             for (let i0 = 0; i0 < N; i0++) {
               const v0 = V[i0]; if (!(v0 === v0) || v0 === 0 || lab[i0]) continue;
@@ -1898,6 +1900,58 @@ const CHG = (() => {
     if (T !== myT || T.CH !== H || myReq !== viewReqId) return H.V || null;
     if (!out || !out.V) return view();
     H.vk = key; H.V = out.V; return H.V;
+  }
+  async function runViewAsync(D, GX, GY, nx, ny, cell, off) {
+    const w = getChgWorker();
+    if (w) {
+      const out = await new Promise(res => {
+        const id = ++chgWSeq;
+        chgWPend.set(id, res);
+        w.postMessage({ id, op: 'view', D, GX, GY, nx, ny, cell, off, R: C.smooth | 0, thr: C.thr, hErr: C.hErr, slopeAware: C.slopeAware, minA: C.minA });
+      });
+      if (out && out.V) return out.V;
+    }
+    const N = D.length, V = new Float32Array(N), R = C.smooth | 0;
+    if (!R) for (let i = 0; i < N; i++) V[i] = D[i] - off;
+    else {
+      const win = new Float64Array((2 * R + 1) ** 2);
+      for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+        const i = r * nx + c; if (!(D[i] === D[i])) { V[i] = NaN; continue; }
+        let k = 0;
+        for (let dr = -R; dr <= R; dr++) {
+          const rr = r + dr; if (rr < 0 || rr >= ny) continue; const o = rr * nx;
+          for (let dc = -R; dc <= R; dc++) {
+            const cc = c + dc; if (cc < 0 || cc >= nx) continue;
+            const v = D[o + cc]; if (v === v) { let j = k++; while (j > 0 && win[j - 1] > v) { win[j] = win[j - 1]; j--; } win[j] = v; }
+          }
+        }
+        V[i] = win[k >> 1] - off;
+      }
+    }
+    const t2 = C.thr * C.thr, h2 = C.hErr * C.hErr;
+    for (let i = 0; i < N; i++) {
+      const v = V[i]; if (!(v === v)) continue;
+      const L2 = C.slopeAware ? t2 + h2 * (GX[i] * GX[i] + GY[i] * GY[i]) : t2;
+      if (v * v < L2) V[i] = 0;
+    }
+    if (C.minA > 0) {
+      const minN = Math.max(4, Math.round(C.minA / (cell * cell))), lab = new Int32Array(N), q = new Int32Array(N);
+      let id = 0;
+      for (let i0 = 0; i0 < N; i0++) {
+        const v0 = V[i0]; if (!(v0 === v0) || v0 === 0 || lab[i0]) continue;
+        const sg = v0 > 0; id++; let h = 0, t = 0; q[t++] = i0; lab[i0] = id;
+        while (h < t) {
+          const i = q[h++], r = (i / nx) | 0, c = i - r * nx;
+          for (let n = 0; n < 4; n++) {
+            const j = n === 0 ? (c > 0 ? i - 1 : -1) : n === 1 ? (c < nx - 1 ? i + 1 : -1) : n === 2 ? (r > 0 ? i - nx : -1) : (r < ny - 1 ? i + nx : -1);
+            if (j < 0 || lab[j]) continue;
+            const v = V[j]; if (v === v && v !== 0 && (v > 0) === sg) { lab[j] = id; q[t++] = j; }
+          }
+        }
+        if (t < minN) for (let k = 0; k < t; k++) V[q[k]] = 0;
+      }
+    }
+    return V;
   }
   // Both epochs are read at native resolution (not the overview the 3D mesh may use) and averaged into each grid cell
   // the same way, so decimation and overview resampling never show up as false striped change.
@@ -2122,7 +2176,7 @@ const CHG = (() => {
     const t2 = C.thr * C.thr, h2 = C.hErr * C.hErr, GX = T.GX, GY = T.GY;
     for (let i = 0; i < N; i++) { const v = V[i]; if (!(v === v)) continue; const L2 = C.slopeAware ? t2 + h2 * (GX[i] * GX[i] + GY[i] * GY[i]) : t2; if (v * v < L2) V[i] = 0; }
     if (C.minA > 0) {                                        // connected same-sign patches (4-neighbour) smaller than minA → 0
-      const minN = Math.max(2, Math.round(C.minA / (T.cell * T.cell))), lab = new Int32Array(N), q = new Int32Array(N); let id = 0;
+      const minN = Math.max(4, Math.round(C.minA / (T.cell * T.cell))), lab = new Int32Array(N), q = new Int32Array(N); let id = 0;
       for (let i0 = 0; i0 < N; i0++) { const v0 = V[i0]; if (!(v0 === v0) || v0 === 0 || lab[i0]) continue; const sg = v0 > 0; id++; let h = 0, t = 0; q[t++] = i0; lab[i0] = id;
         while (h < t) { const i = q[h++], r = (i / nx) | 0, c = i - r * nx;
           for (let n = 0; n < 4; n++) { const j = n === 0 ? (c > 0 ? i - 1 : -1) : n === 1 ? (c < nx - 1 ? i + 1 : -1) : n === 2 ? (r > 0 ? i - nx : -1) : (r < ny - 1 ? i + nx : -1);
@@ -2140,11 +2194,12 @@ const CHG = (() => {
   const crs = e => e ? `EPSG ${e}${CRSN[e] ? ' · ' + CRSN[e] : ''}` : 'unknown';
   const fm = v => v >= 1e4 ? Math.round(v).toLocaleString() : v.toFixed(v < 10 ? 1 : 0);
   function legend() {
-    if (!T || !T.CH) {
-      return `<div class="k" style="margin-bottom:4px">Change detection</div><div style="max-width:230px;font-size:12px">${C.files.length ? `<b>${esc(C.name)}</b> ready (${C.files.length} tiles). Click a spot on the map or drag a Box to compare.` : "Pick the other year's LiDAR for this area to compare with what's loaded."}</div>
-        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="chD">${C.files.length ? 'Change folder' : 'Choose folder'}</button>${!C.files.length && savedDir ? `<button type="button" id="chRe">Reopen “${esc(savedDir.name)}”</button>` : ''}<button type="button" id="chF" class="lnk">or files</button></div>`;
+    if (!C.files.length) {
+      return `<div class="k" style="margin-bottom:4px">Change detection</div><div style="max-width:230px;font-size:12px">Pick the other year's LiDAR folder to compare across the corridor.</div>
+        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="chD">Choose folder</button>${savedDir ? `<button type="button" id="chRe">Reopen “${esc(savedDir.name)}”</button>` : ''}<button type="button" id="chF" class="lnk">or files</button></div>`;
     }
-    const st = stats(), H = T.CH, L = C.lim, grad = [...[1, .66, .33].map(t => CHG_LOSS(t)), [235, 235, 230], ...[.33, .66, 1].map(t => CHG_GAIN(t))].map(c => `rgb(${c.map(Math.round)})`).join(',');
+    const hasT = !!(T && T.CH);
+    const st = hasT ? stats() : null, H = hasT ? T.CH : null, L = C.lim, grad = [...[1, .66, .33].map(t => CHG_LOSS(t)), [235, 235, 230], ...[.33, .66, 1].map(t => CHG_GAIN(t))].map(c => `rgb(${c.map(Math.round)})`).join(',');
     const curN = esc((INDEX && INDEX.label) || 'Loaded LiDAR'), cmpN = esc(C.name);
     // which is newer: from the years in the names, else the swap button decides (sign > 0: loaded is newer)
     const yL = C.years ? (C.sign > 0 ? Math.max(...C.years) : Math.min(...C.years)) : null, yC = C.years ? (C.sign > 0 ? Math.min(...C.years) : Math.max(...C.years)) : null;
@@ -2158,23 +2213,24 @@ const CHG = (() => {
       <div style="display:flex;justify-content:space-between;font-size:11px;width:210px" class="k"><span>−${L} m lost</span><span>±${CHG_B0.toFixed(2)}</span><span>+${L} m gained</span></div>`
       : `<div style="width:210px;height:10px;border-radius:3px;background:linear-gradient(90deg,${grad})"></div>
       <div style="display:flex;justify-content:space-between;font-size:11px;width:210px" class="k"><span>−${L} m lost</span><span>0</span><span>+${L} m gained</span></div>`}
-      ${H.mism ? '<div style="font-size:11px;color:#ff9c94;margin-top:3px"><b>CRS differs</b></div>' : ''}
+      ${H && H.mism ? '<div style="font-size:11px;color:#ff9c94;margin-top:3px"><b>CRS differs</b></div>' : ''}
+      ${!hasT ? `<div class="k" style="font-size:11px;margin-top:4px">Streaming tile-by-tile · click or Box any site for 0.5 m detail &amp; volumes</div>` : ''}
       <div class="row" style="gap:6px;margin-top:6px;align-items:center;font-size:12px"><span class="k">Colour range ±</span><select id="chLim">${[0.5, 1, 1.5, 2, 3, 5, 10].map(v => `<option${v === L ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="k">m</span><select id="chSty" title="Colour classes like the usual LiDAR change legend, or a smooth ramp"><option value="class"${C.style === 'class' ? ' selected' : ''}>Classes</option><option value="smooth"${C.style === 'smooth' ? ' selected' : ''}>Smooth</option></select></div>
-      ${H.shift ? `<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px" title="The flights are offset sideways; lining them up removes change that only follows the slope direction"><input type="checkbox" id="chCo" ${C.coreg ? 'checked' : ''}>Line up the flights (${Math.abs(H.shift.E).toFixed(2)} m ${H.shift.E >= 0 ? 'E' : 'W'}, ${Math.abs(H.shift.N).toFixed(2)} m ${H.shift.N >= 0 ? 'N' : 'S'})</label>` : ''}
-      <details id="chVol" style="font-size:12px;margin-top:6px"${C.openV ? ' open' : ''}><summary style="cursor:pointer" class="k">Volumes · ${(H.cover * 100).toFixed(0)}% overlap</summary>
+      ${H && H.shift ? `<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px" title="The flights are offset sideways; lining them up removes change that only follows the slope direction"><input type="checkbox" id="chCo" ${C.coreg ? 'checked' : ''}>Line up the flights (${Math.abs(H.shift.E).toFixed(2)} m ${H.shift.E >= 0 ? 'E' : 'W'}, ${Math.abs(H.shift.N).toFixed(2)} m ${H.shift.N >= 0 ? 'N' : 'S'})</label>` : `<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px" title="Auto-align sideways flight offset per tile"><input type="checkbox" id="chCo" ${C.coreg ? 'checked' : ''}>Line up flights (per tile)</label>`}
+      ${hasT ? `<details id="chVol" style="font-size:12px;margin-top:6px"${C.openV ? ' open' : ''}><summary style="cursor:pointer" class="k">Volumes · ${(H.cover * 100).toFixed(0)}% overlap</summary>
         <div class="lr" style="font-size:11.5px;margin-top:4px"><i style="background:rgb(10,65,180)"></i>Lost ${fm(st.cut)} m³ over ${fm(st.ac)} m²</div>
         <div class="lr" style="font-size:11.5px"><i style="background:rgb(180,20,20)"></i>Gained ${fm(st.fill)} m³ over ${fm(st.af)} m²</div>
         <div class="k" style="font-size:11px;margin-top:2px">Net ${st.fill - st.cut >= 0 ? '+' : '−'}${fm(Math.abs(st.fill - st.cut))} m³</div>
-      </details>
+      </details>` : ''}
       <details id="chFil" style="font-size:12px;margin-top:4px"${C.openF ? ' open' : ''}><summary style="cursor:pointer" class="k">Noise filters${filtOn ? ' · on' : ''}</summary>
-        <div class="row" style="gap:6px;align-items:center;margin-top:4px"><span class="k" title="Smaller changes count as none${H.lod ? ` (set from the data: ±${H.lod.toFixed(2)} m)` : ''}">Ignore changes under ±</span><input type="range" id="chThr" min="0" max="0.5" step="0.05" value="${C.thr}" style="width:64px"><span id="chThrV">${C.thr.toFixed(2)}</span><span class="k">m</span></div>
+        <div class="row" style="gap:6px;align-items:center;margin-top:4px"><span class="k" title="Smaller changes count as none${H && H.lod ? ` (set from the data: ±${H.lod.toFixed(2)} m)` : ''}">Ignore changes under ±</span><input type="range" id="chThr" min="0" max="0.5" step="0.05" value="${C.thr}" style="width:64px"><span id="chThrV">${C.thr.toFixed(2)}</span><span class="k">m</span></div>
         <div class="row" style="gap:6px;align-items:center"><label style="display:flex;gap:6px;align-items:center" title="A small sideways offset between the flights looks like a big height change on steep ground"><input type="checkbox" id="chSl" ${C.slopeAware ? 'checked' : ''}>More on steep slopes</label><span class="k">±</span><select id="chHe">${[0.1, 0.15, 0.3, 0.5].map(v => `<option${v === C.hErr ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="k">m</span></div>
         <div class="row" style="gap:6px;align-items:center"><span class="k">Ignore patches under</span><select id="chMa">${[0, 5, 20, 50, 100].map(v => `<option${v === C.minA ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="k">m²</span></div>
         <div class="row" style="gap:6px;align-items:center"><span class="k">Smooth</span><select id="chSm">${[[0, 'Off'], [1, '3×3 median'], [2, '5×5 median']].map(([v, l]) => `<option value="${v}"${v === C.smooth ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-        <label style="display:flex;gap:6px;align-items:center" title="Only for a known datum shift between the two flights"><input type="checkbox" id="chAl" ${C.align ? 'checked' : ''}>Remove overall offset (${H.med >= 0 ? '+' : '−'}${Math.abs(H.med).toFixed(2)} m)</label>
+        <label style="display:flex;gap:6px;align-items:center" title="Removes median vertical flight offset automatically"><input type="checkbox" id="chAl" ${C.align ? 'checked' : ''}>Remove overall offset${H ? ` (${H.med >= 0 ? '+' : '−'}${Math.abs(H.med).toFixed(2)} m)` : ' (per tile)'}</label>
       </details>
-      <details style="font-size:11px;margin-top:2px" class="k"><summary style="cursor:pointer">Projection</summary>${curN}: ${crs(WORK_EPSG)}<br>${cmpN}: ${H.ep ? H.ep.split(', ').map(crs).join('; ') : 'not in the file'}${H.ep && H.ep.split(', ').some(e => String(e) !== String(WORK_EPSG)) ? (H.mism ? '<br><b style="color:#ff9c94">Not lined up (unknown CRS)</b>' : '<br>Reprojected to match') : '<br>Same CRS'} · heights as stored</details>
-      <div class="row" style="gap:6px;margin-top:6px"><button type="button" id="chPr" class="${armed ? 'on' : ''}" title="Click any point on the 3D terrain or 2D map to inspect both years' elevations">${armed ? 'Info (click map)' : 'Info'}</button>${C.years ? '' : `<button type="button" id="chSw" title="No year in the names: say which is newer">Swap newer ⇄</button>`}</div>
+      ${hasT ? `<details style="font-size:11px;margin-top:2px" class="k"><summary style="cursor:pointer">Projection</summary>${curN}: ${crs(WORK_EPSG)}<br>${cmpN}: ${H.ep ? H.ep.split(', ').map(crs).join('; ') : 'not in the file'}${H.ep && H.ep.split(', ').some(e => String(e) !== String(WORK_EPSG)) ? (H.mism ? '<br><b style="color:#ff9c94">Not lined up (unknown CRS)</b>' : '<br>Reprojected to match') : '<br>Same CRS'} · heights as stored</details>` : ''}
+      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="chPr" class="${armed ? 'on' : ''}" title="Click any point on the 3D terrain or 2D map to inspect both years' elevations">${armed ? 'Info (click map)' : 'Info'}</button>${C.years ? '' : `<button type="button" id="chSw" title="No year in the names: say which is newer">Swap newer ⇄</button>`}<button type="button" id="chD" class="lnk" title="Switch comparison LiDAR folder">Change folder</button></div>
       </div>`;
   }
 
@@ -2288,7 +2344,7 @@ const CHG = (() => {
   }
   // the crosshair / cursor readout: change at that spot
   function at(E, N) { if (!T || !T.CH || $('colour').value !== 'chg') return NaN; const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell); if (c < 0 || r < 0 || c >= T.nx || r >= T.ny) return NaN; return view()[r * T.nx + c] * C.sign; }
-  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, prepareView, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
+  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, prepareView, coregAsync, runViewAsync, fileOf, pathOf, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
 })();
 // snow cover on the terrain: settles where the ground is gentle (from the true, unexaggerated normal), thins out on
 // steep faces, with a broken edge; it covers the colour map but the lighting still shows the relief
@@ -6708,7 +6764,7 @@ const LAYOUT = (() => {
       } else {
         renderLegend(k);
         if (LMAP.on) LMAP.refresh();
-        if (k === 'chg') toast('Click a spot on the map or drag a Box to run Change Detection', 2600);
+        if (k === 'chg') toast('Streaming 2D Change tiles across view… (click or Box any site for 0.5 m detail)', 2800);
       }
       PIN.refresh(); sw();
       return;
@@ -9515,13 +9571,19 @@ addEventListener('mousemove', e => {
   camera.quaternion.setFromEuler(ey); plc.dispatchEvent({ type: 'change' }); kick();
 }, true);
 
+// Tile-by-Tile 2D Change Detection (CHG2D) -> src/chg2d.js
+CHG2D = createChg2D({
+  PHONE, proj4, defineEPSG, getWORK_EPSG: () => WORK_EPSG, getINDEX: () => INDEX,
+  readTileWindow, CHG, SUN, CHG_GAIN, CHG_LOSS, CHG_RGB, chgClass,
+});
+
 // 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D, MEAS2D, ZBOX) -> src/lidar2d.js
 const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D, ZBOX: _ZBOX } = createLidar2D({
   $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
   flyToLL: (...a) => flyToLL(...a),
   covLayer, drawMini, heightAt, cellVal,
   loadArea: (...a) => loadArea(...a),
-  applyColour, toast, PIN, PHOTOS, CHG, MAP2D,
+  applyColour, toast, PIN, PHOTOS, CHG, CHG2D, MAP2D,
   getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
 });
 PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D; ZBOX = _ZBOX;

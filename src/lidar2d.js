@@ -10,7 +10,7 @@ export function createLidar2D(ctx) {
   const {
     $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
     flyToLL, covLayer, drawMini, heightAt, cellVal, loadArea, applyColour,
-    toast, PIN, PHOTOS, CHG, MAP2D, getT, getINDEX, getLoading,
+    toast, PIN, PHOTOS, CHG, CHG2D, MAP2D, getT, getINDEX, getLoading,
   } = ctx;
 
   let PROF2D, BOX2D, MEAS2D, ZBOX;
@@ -169,11 +169,21 @@ export function createLidar2D(ctx) {
       map.on('resize viewreset', () => { if (!zooming) redraw(); });
       map.on('moveend', () => { if (!on) return; redraw(); gatherGen++; if (building) dirty = true; else gather(); });
     }
+    // Non-blocking tile-by-tile 2D Change progress badge (auto-hides when idle)
+    const chgProgEl = document.createElement('div');
+    chgProgEl.id = 'chgProg';
+    chgProgEl.className = 'hidden';
+    document.body.appendChild(chgProgEl);
+    const setChgProg = txt => {
+      if (!txt) { chgProgEl.classList.add('hidden'); chgProgEl.textContent = ''; }
+      else { chgProgEl.textContent = txt; chgProgEl.classList.remove('hidden'); }
+    };
+
     async function gather() {
       const INDEX = getINDEX(), T = getT();
       if (!INDEX || building) return; building = true;
       const myGen = ++gatherGen;
-      if (idxFor !== INDEX) { srcs.clear(); idxFor = INDEX; }
+      if (idxFor !== INDEX) { srcs.clear(); if (CHG2D) CHG2D.clear(); idxFor = INDEX; }
       try {
         const curSun = MAP2D.sunKey ? MAP2D.sunKey() : '';
         const kind = $('colour').value === 'img' ? 'hill' : $('colour').value, key = T ? T.x0 + ',' + T.y0 + ',' + T.x1 + ',' + T.y1 + ',' + kind + ',' + curSun + ',' + (kind === 'chg' ? CHG.opacity + ',' : '') + (T.CH ? CHG.view() && T.CH.vk : '') : '';
@@ -185,16 +195,19 @@ export function createLidar2D(ctx) {
           tx.dispose();
         }
         const wantSlope = kind === 'slope' && typeof MAP2D.ovPreShadeSlope === 'function';
+        const wantChg = kind === 'chg' && CHG && CHG.files && CHG.files.length > 0 && !!CHG2D;
+        if (!wantChg) setChgProg('');
         draw();
         const c = map.getCenter(), [E, N] = utm(c.lat, c.lng), vb = map.getBounds(), cs = [vb.getNorthWest(), vb.getNorthEast(), vb.getSouthWest(), vb.getSouthEast()].map(q => utm(q.lat, q.lng));
         const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]);
         const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-        const list = tilesIn(x0, y0, x1, y1).filter(t => {
+        const visAll = tilesIn(x0, y0, x1, y1).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N));
+        const list = visAll.filter(t => {
           const s = srcs.get(t);
           if (!s) return true;
           if (wantSlope) return !(s.r && s.r.slopeCv && s.r.slopeCv.width > 0 && s.r.slopeSunKey === curSun);
           return !!(curSun && s.r && s.r.sunKey !== curSun);
-        }).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N)).slice(0, PHONE ? 60 : 160);
+        }).slice(0, PHONE ? 60 : 160);
         // 6-way concurrent tile overview + off-thread Sun/Slope re-shading with viewport-aware cancellation
         let next = 0, lastPaint = 0;
         const conc = Math.min(PHONE ? 4 : 6, list.length);
@@ -221,7 +234,41 @@ export function createLidar2D(ctx) {
           }
         }));
         if (on && myGen === gatherGen) draw();
-      } finally { building = false; if (dirty && on) { dirty = false; gather(); } }
+
+        // Tile-by-tile 2D Change Detection streaming (Cambio-style): each visible tile aligns & renders independently
+        if (wantChg && on && myGen === gatherGen && getINDEX() === INDEX) {
+          CHG2D.syncSig();
+          if (!CHG.hdr.length) {
+            setChgProg('Indexing comparison folder…');
+            await CHG.ensureIndexed();
+          }
+          if (on && myGen === gatherGen && getINDEX() === INDEX && $('colour').value === 'chg') {
+            const cap = PHONE ? 16 : 42;
+            const cList = visAll.slice(0, cap).filter(t => CHG2D.needsWork(t));
+            if (cList.length) {
+              let cNext = 0, cDone = 0;
+              const cTotal = cList.length, cConc = Math.min(2, cTotal);
+              setChgProg(`Change tiles 0 / ${cTotal}…`);
+              await Promise.all(Array.from({ length: cConc }, async () => {
+                while (on && myGen === gatherGen && cNext < cTotal && getINDEX() === INDEX && $('colour').value === 'chg') {
+                  const tile = cList[cNext++];
+                  try {
+                    await CHG2D.ensureTile(tile);
+                  } catch (e) { console.warn('chg2d tile', tile.name, e); }
+                  cDone++;
+                  if (on && myGen === gatherGen && $('colour').value === 'chg') {
+                    setChgProg(cDone < cTotal ? `Change tiles ${cDone} / ${cTotal}…` : '');
+                    redraw();
+                  }
+                }
+              }));
+              if (myGen === gatherGen) setChgProg('');
+            } else {
+              setChgProg('');
+            }
+          }
+        }
+      } finally { if (myGen === gatherGen) setChgProg(''); building = false; if (dirty && on) { dirty = false; gather(); } }
     }
     function draw() {
       if (!on || !cv) return; const sz = map.getSize(), dpr = Math.min(2, devicePixelRatio || 1);
@@ -233,12 +280,16 @@ export function createLidar2D(ctx) {
       const bw = Math.round(cwCss * dpr), bh = Math.round(chCss * dpr);
       if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; cv.style.width = cwCss + 'px'; cv.style.height = chCss + 'px'; }
       gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, cv.width, cv.height); gctx.imageSmoothingEnabled = true;
-      const wantSlope = $('colour').value === 'slope' && typeof MAP2D.ovSlope === 'function';
-      for (const s of srcs.values()) {
-        const tileCv = wantSlope ? MAP2D.ovSlope(s.r) : s.r.cv;
+      const col = $('colour').value;
+      const wantSlope = col === 'slope' && typeof MAP2D.ovSlope === 'function';
+      const wantChg = col === 'chg' && CHG && CHG.files && CHG.files.length > 0 && !!CHG2D;
+      for (const [tile, s] of srcs.entries()) {
+        const cCv = wantChg ? CHG2D.getCanvas(tile) : null;
+        const tileCv = cCv || (wantSlope ? MAP2D.ovSlope(s.r) : s.r.cv);
         blit(s, tileCv, cwCss, chCss, dpr);
       }
-      if (loaded) blit(loaded, loaded.cv, cwCss, chCss, dpr);
+      const skipCoarseLoaded = wantChg && getT() && getT().cell > 1.8;
+      if (loaded && !skipCoarseLoaded) blit(loaded, loaded.cv, cwCss, chCss, dpr);
       gctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     function blit(s, tileCv, cwCss, chCss, dpr) {
@@ -282,6 +333,7 @@ export function createLidar2D(ctx) {
       if (PIN) { if (v || document.body.classList.contains('bigmap')) PIN.refresh(); else PIN.hide(); }
       if (!v) {
         gatherGen++;
+        setChgProg('');
         cancelAnimationFrame(mt);
         PROF2D.cancel(); BOX2D.cancel();
         if (ZBOX) ZBOX.cancel(); if (MEAS2D) MEAS2D.cancel();

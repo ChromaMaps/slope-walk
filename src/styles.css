@@ -590,6 +590,8 @@
   #lidScale .scN{display:inline-flex;align-items:center;gap:3px;font-weight:700;color:#4fd1c5;letter-spacing:.03em}
   #lidScale .scN i{display:inline-block;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:7px solid #4fd1c5}
   #lidScale .scBar{height:6px;border:1.8px solid #e6ecef;border-top:0;min-width:24px;box-sizing:border-box}
+  #chgProg{position:fixed;left:18px;bottom:52px;z-index:32;padding:5px 11px;border-radius:999px;background:rgba(14,20,25,.86);border:1px solid rgba(255,159,107,.45);color:#ffd2b3;font:600 11.5px/1 system-ui;font-variant-numeric:tabular-nums;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  #chgProg.hidden,body:not(.bigmap) #chgProg,body:not(.lidarMap) #chgProg{display:none!important}
   #measBox{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:34;display:inline-flex;align-items:center;gap:8px;padding:6px 8px 6px 13px;border-radius:999px;background:rgba(14,20,25,.92);border:1px solid rgba(79,209,197,.35);color:#e6ecef;font:12px system-ui;font-variant-numeric:tabular-nums;box-shadow:0 10px 28px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);white-space:nowrap}
   body:not(.bigmap) #measBox{display:none!important}
   #measBox b{color:#4fd1c5;font-weight:700}
