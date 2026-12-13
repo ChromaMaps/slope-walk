@@ -496,7 +496,7 @@ import { CREW } from './src/crew.js';
 import { createLidar2D } from './src/lidar2d.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
-var STREAM, PROF2D, BOX2D, MEAS2D, HOTSPOTS, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
+var STREAM, PROF2D, BOX2D, MEAS2D, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
 //  Keys: a remapped key is translated, before anything else sees it, into the key the app expects, so every part of
@@ -720,34 +720,8 @@ addEventListener('pagehide', () => { try { _tiffPool && _tiffPool.destroy && _ti
 
 async function readHeader(e) {
   const file = await e.getFile();
-  let tiff, img;
-  // Peek TIFF header (8/16 bytes) so EOF-IFD GeoTIFFs don't waste a failed 64 KB head read + retry
-  let headOk = false;
-  if (file.size > 65536) {
-    try {
-      const hdr = await file.slice(0, 16).arrayBuffer();
-      const dv = new DataView(hdr), bo = dv.getUint16(0, false);
-      const le = bo === 0x4949;
-      if (le || bo === 0x4D4D) {
-        const ver = dv.getUint16(2, le);
-        const off = ver === 42 ? dv.getUint32(4, le)
-          : (ver === 43 && dv.getBigUint64 ? Number(dv.getBigUint64(8, le)) : 0);
-        headOk = off > 0 && off < 52000;
-      }
-    } catch (err) {}
-  }
-  if (headOk) {
-    try {
-      tiff = await GeoTIFF.fromBlob(file.slice(0, 65536));
-      img = await tiff.getImage();
-    } catch (err) {
-      tiff = await GeoTIFF.fromBlob(file);
-      img = await tiff.getImage();
-    }
-  } else {
-    tiff = await GeoTIFF.fromBlob(file);
-    img = await tiff.getImage();
-  }
+  const tiff = await GeoTIFF.fromBlob(file);
+  const img = await tiff.getImage();
   const [x0, y0, x1, y1] = img.getBoundingBox(), geo = img.getGeoKeys() || {};
   return { x0, y0, x1, y1, epsg: geo.ProjectedCSTypeGeoKey || null };
 }
@@ -794,11 +768,11 @@ async function indexEntries(entries, label) {
         tiles.push({ ...t.e, x0: t.E, x1: t.E + w, y0: rule === 'll' ? t.N : t.N - ht, y1: rule === 'll' ? t.N + ht : t.N, guessed: true });
       else unknown = unknown.concat(named.map(t => t.e));                                   // names don't match: read every header
     }
-    // Names that don't carry coordinates: read only the GeoTIFF header concurrently (24-way EOF-safe peek)
+    // Names that don't carry coordinates: read only the GeoTIFF header concurrently (10-way avoids HDD/OneDrive thrashing)
     if (unknown.length) {
       let done = 0;
       busy(`Reading tile headers 0/${unknown.length}…`); await tick();
-      await runPool(unknown, 24, async u => {
+      await runPool(unknown, 10, async u => {
         try {
           const h = await readHeader(u);
           if (h.epsg) epsgs.add(h.epsg);
@@ -1584,14 +1558,14 @@ const CHG = (() => {
   const inD = document.createElement('input'); inD.id = 'chgDir'; inD.type = 'file'; inD.multiple = true; inD.setAttribute('webkitdirectory', ''); inD.className = 'hidden';
   document.body.append(inF, inD);
   const HC = new WeakMap();
-  const C = { files: [], name: '', thr: 0.15, sign: 1, id: 0, lim: 2, align: false, smooth: 0, hdr: [], idxFor: null, cmpGrid: null, slopeAware: true, minA: 20, hErr: 0.15, style: 'class', coreg: true, opacity: 0.9 };
+  const C = { files: [], name: '', thr: 0.15, sign: 1, id: 0, lim: 2, align: false, smooth: 0, hdr: [], idxFor: null, slopeAware: true, minA: 20, hErr: 0.15, style: 'class', coreg: true, opacity: 0.9 };
   const pathOf = f => f.path || f.webkitRelativePath || f.name;
   const fileOf = f => f.getFile ? f.getFile() : Promise.resolve(f);
   let savedDir = null;
   kv.get('cmpDir').then(d => { if (d && d.kind === 'directory') savedDir = d; }).catch(() => {});
   function takeEntries(entries, label) {
     if (!entries.length) return toast('No GeoTIFFs in that selection', 2000);
-    C.files = entries; C.hdr = []; C.idxFor = null; C.cmpGrid = null;
+    C.files = entries; C.hdr = []; C.idxFor = null;
     C.name = label || (entries.length === 1 ? entries[0].name : entries.length + ' tiles');
     const yr = t => { const m = String(t || '').match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/); return m ? +m[1] : null; };
     const yA = yr(INDEX && INDEX.label), yB = yr(C.name) || yr(entries.slice(0, 8).map(pathOf).join(' '));
@@ -1639,49 +1613,10 @@ const CHG = (() => {
   }
   inF.onchange = e => { take(e.target.files); e.target.value = ''; };
   inD.onchange = e => { take(e.target.files); e.target.value = ''; };
-  // Fast comparison folder spatial lookup (1 km grid in WORK_EPSG, built once per comparison folder for instant 2D Change Preview)
-  function buildCmpGrid() {
-    const grid = new Map(), fwdCache = new Map(), invCache = new Map();
-    const getProj = ep => {
-      if (!ep || String(ep) === String(WORK_EPSG) || !defineEPSG(ep)) return null;
-      if (!fwdCache.has(ep)) {
-        fwdCache.set(ep, proj4('EPSG:' + WORK_EPSG, 'EPSG:' + ep));
-        invCache.set(ep, proj4('EPSG:' + ep, 'EPSG:' + WORK_EPSG));
-      }
-      return { fwd: fwdCache.get(ep), inv: invCache.get(ep) };
-    };
-    for (let i = 0; i < C.files.length; i++) {
-      const f = C.files[i], h = C.hdr[i];
-      if (!h) continue;
-      const pr = getProj(h.epsg);
-      let wx0 = h.x0, wy0 = h.y0, wx1 = h.x1, wy1 = h.y1;
-      if (pr) {
-        const P = [[h.x0, h.y0], [h.x1, h.y0], [h.x0, h.y1], [h.x1, h.y1]].map(p => pr.inv.forward(p));
-        wx0 = Math.min(...P.map(p => p[0])); wy0 = Math.min(...P.map(p => p[1]));
-        wx1 = Math.max(...P.map(p => p[0])); wy1 = Math.max(...P.map(p => p[1]));
-      }
-      const entry = { name: f.name, path: pathOf(f), getFile: () => fileOf(f), x0: h.x0, y0: h.y0, x1: h.x1, y1: h.y1, wx0, wy0, wx1, wy1, epsg: h.epsg || null, fwd: pr ? pr.fwd : null };
-      for (let e = Math.floor(wx0 / 1000); e < Math.ceil(wx1 / 1000); e++)
-        for (let n = Math.floor(wy0 / 1000); n < Math.ceil(wy1 / 1000); n++) {
-          const k = e + ',' + n; (grid.get(k) || grid.set(k, []).get(k)).push(entry);
-        }
-    }
-    C.cmpGrid = grid;
-  }
-  function cmpTilesIn(x0, y0, x1, y1) {
-    if (!C.cmpGrid) return [];
-    const set = new Set();
-    for (let e = Math.floor(x0 / 1000); e <= Math.floor((x1 - 1e-6) / 1000); e++)
-      for (let n = Math.floor(y0 / 1000); n <= Math.floor((y1 - 1e-6) / 1000); n++)
-        for (const t of C.cmpGrid.get(e + ',' + n) || [])
-          if (t.wx0 < x1 && t.wx1 > x0 && t.wy0 < y1 && t.wy1 > y0) set.add(t);
-    return [...set];
-  }
-  // Fast comparison folder indexing: IndexedDB cache -> coordinate filename rule (1 header peek) -> 20-way concurrent header scan
+  // Fast comparison folder indexing: IndexedDB cache -> coordinate filename rule (1 header peek) -> 10-way concurrent header scan
   async function indexCmpFiles() {
     const fs = C.files;
-    if (!fs.length) return;
-    if (C.idxFor === fs && C.hdr.length === fs.length) { if (!C.cmpGrid) buildCmpGrid(); return; }
+    if (!fs.length || (C.idxFor === fs && C.hdr.length === fs.length)) return;
     C.hdr = new Array(fs.length).fill(null);
     const sorted = fs.map(pathOf).sort();
     const cacheKey = `cmpidxv1:${C.name}:${fs.length}:${sorted[0] || ''}:${sorted[sorted.length - 1] || ''}`;
@@ -1698,7 +1633,7 @@ const CHG = (() => {
             C.hdr[idx] = h; HC.set(fs[idx], h);
           }
         }
-        if (okAll) { C.idxFor = fs; buildCmpGrid(); return; }
+        if (okAll) { C.idxFor = fs; return; }
         C.hdr.fill(null);
       }
     } catch (e) {}
@@ -1729,7 +1664,7 @@ const CHG = (() => {
     if (unknown.length) {
       let done = 0;
       busy(`Indexing comparison tiles (0/${unknown.length})…`); await tick();
-      await runPool(unknown, 20, async u => {
+      await runPool(unknown, 10, async u => {
         try {
           const h = await readHeader({ getFile: () => fileOf(u.f), name: u.f.name });
           C.hdr[u.idx] = h; HC.set(u.f, h);
@@ -1739,7 +1674,6 @@ const CHG = (() => {
       });
     }
     C.idxFor = fs;
-    buildCmpGrid();
     kv.set(cacheKey, {
       tiles: fs.map((f, i) => {
         const h = C.hdr[i];
@@ -1929,17 +1863,14 @@ const CHG = (() => {
     if (!out || !out.V) return view();
     H.vk = key; H.V = out.V; return H.V;
   }
-  // Both epochs are read at matching oversampled resolution (not the coarse overview the 3D mesh may use) and averaged into each grid cell
-  // the same way, so decimation and overview resampling don't show up as change. The median difference is the
-  // datum / survey offset between flights (e.g. CGVD28 vs CGVD2013): shown, and removed only when the user ticks it.
+  // Both epochs are read at native resolution (not the overview the 3D mesh may use) and averaged into each grid cell
+  // the same way, so decimation and overview resampling never show up as false striped change.
   async function compute() {
     if (!T || !C.files.length) return;
     const myT = T, win = [T.x0, T.y0, T.x1, T.y1], { nx, ny, cell } = T, N = nx * ny;
     const span = Math.max(win[2] - win[0], win[3] - win[1]);
-    const want = Math.max(cell * 0.5, span > 1200 ? cell : 0.25);  // >=2x oversampled for clean averaging without 36M-pixel reads
-    // Reuse loaded T.H directly when it was already built at matching/native resolution (eliminates duplicate Year A disk reads!)
-    const needA = !(T.srcRes && T.srcRes <= Math.max(want * 1.08, (T.native || 0) * 1.02));
-    const SA = needA ? new Float64Array(N) : null, CA = needA ? new Uint16Array(N) : null;
+    const want = (span / 0.25) ** 2 > 4e7 ? cell : 1e-6;          // native resolution so both years average identically
+    const SA = new Float64Array(N), CA = new Uint16Array(N);
     const SB = new Float64Array(N), CB = new Uint16Array(N);
     let usedB = 0, usedA = 0; const epsgs = new Set();
     function acc(t, S, Cn) {
@@ -1988,7 +1919,7 @@ const CHG = (() => {
     try {
       await indexCmpFiles();
       if (T !== myT) return;
-      const cur = needA ? tilesIn(win[0], win[1], win[2], win[3]) : [];
+      const cur = tilesIn(win[0], win[1], win[2], win[3]);
       const hitsB = [];
       for (let i = 0; i < C.files.length; i++) {
         const f = C.files[i], h = C.hdr[i];
@@ -1997,7 +1928,7 @@ const CHG = (() => {
         if (h.x1 < wnd[0] || h.x0 > wnd[2] || h.y1 < wnd[1] || h.y0 > wnd[3]) continue;
         hitsB.push({ f, fwd, wnd });
       }
-      // Decode Year A (only if needed) and Year B simultaneously in one unified 6-way concurrent pool
+      // Decode Year A and Year B simultaneously in one unified 6-way concurrent pool
       const jobs = [
         ...cur.map(tile => ({ side: 'A', tile })),
         ...hitsB.map(item => ({ side: 'B', ...item })),
@@ -2171,12 +2102,8 @@ const CHG = (() => {
   const fm = v => v >= 1e4 ? Math.round(v).toLocaleString() : v.toFixed(v < 10 ? 1 : 0);
   function legend() {
     if (!T || !T.CH) {
-      if (C.files.length) {
-        return `<div class="k" style="margin-bottom:4px">Change detection · 2D preview</div><div style="max-width:235px;font-size:12px"><b>${esc(C.name)}</b> ready (${C.files.length} tiles). Click <b>Analyze view</b> or pick a location on the map for full-res alignment &amp; volumes.</div>
-        <div class="row" style="gap:6px;margin-top:6px"><button type="button" id="chD">Change folder</button>${C.years ? '' : '<button type="button" id="chSw">Swap newer ⇄</button>'}</div>`;
-      }
-      return `<div class="k" style="margin-bottom:4px">Change detection</div><div style="max-width:230px;font-size:12px">Pick the other year's LiDAR for this area to compare with what's loaded.</div>
-        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="chD">Choose folder</button>${savedDir ? `<button type="button" id="chRe">Reopen “${esc(savedDir.name)}”</button>` : ''}<button type="button" id="chF" class="lnk">or files</button></div>`;
+      return `<div class="k" style="margin-bottom:4px">Change detection</div><div style="max-width:230px;font-size:12px">${C.files.length ? `<b>${esc(C.name)}</b> ready (${C.files.length} tiles). Click <b>Analyze view</b> or pick a spot to compare.` : "Pick the other year's LiDAR for this area to compare with what's loaded."}</div>
+        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="chD">${C.files.length ? 'Change folder' : 'Choose folder'}</button>${!C.files.length && savedDir ? `<button type="button" id="chRe">Reopen “${esc(savedDir.name)}”</button>` : ''}<button type="button" id="chF" class="lnk">or files</button></div>`;
     }
     const st = stats(), H = T.CH, L = C.lim, grad = [...[1, .66, .33].map(t => CHG_LOSS(t)), [235, 235, 230], ...[.33, .66, 1].map(t => CHG_GAIN(t))].map(c => `rgb(${c.map(Math.round)})`).join(',');
     const curN = esc((INDEX && INDEX.label) || 'Loaded LiDAR'), cmpN = esc(C.name);
@@ -2322,7 +2249,7 @@ const CHG = (() => {
   }
   // the crosshair / cursor readout: change at that spot
   function at(E, N) { if (!T || !T.CH || $('colour').value !== 'chg') return NaN; const c = Math.floor((E - T.x0) / T.cell), r = Math.floor((T.y1 - N) / T.cell); if (c < 0 || r < 0 || c >= T.nx || r >= T.ny) return NaN; return view()[r * T.nx + c] * C.sign; }
-  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, cmpTilesIn, prepareView, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
+  return Object.assign(C, { compute, ensureIndexed: indexCmpFiles, prepareView, legend, wire, at, stats, view, probe, probeAt, arm, clearProbe, get armed() { return armed; }, pick: k => (k === 'dir' ? pickDir() : inF.click()), reopenSaved });
 })();
 // snow cover on the terrain: settles where the ground is gentle (from the true, unexaggerated normal), thins out on
 // steep faces, with a broken edge; it covers the colour map but the lighting still shows the relief
@@ -6657,7 +6584,6 @@ const LAYOUT = (() => {
     '<label class="lop" id="lidBlendW" title="Blend 2D LiDAR over Satellite imagery"><span>LiDAR</span><input type="range" id="lidBlend" min="0.15" max="1" step="0.05" value="1"></label>' +
     '<label class="lop hidden" id="lidOpW" title="Blend Change Detection colours over LiDAR hillshade"><span>Change</span><input type="range" id="lidOp" min="0" max="1" step="0.05" value="0.9"></label>' +
     '<button type="button" class="lbtn chg hidden" id="lidAnalyze" title="Run Change Detection across the current visible map area">Analyze view</button>' +
-    '<button type="button" class="lbtn hidden" id="lidScan" title="Scan corridor overview for the biggest vertical change hotspots">Hotspots</button>' +
     '<button type="button" class="lbtn" id="lidBox" title="Drag a custom box on the 2D LiDAR map (or hold Shift + drag anytime)">Box</button>' +
     '<button type="button" class="lbtn" id="lidProf" title="Click two points anywhere on the 2D LiDAR map to plot an elevation &amp; Change profile">Profile</button>' +
     '<button type="button" class="lbtn" id="lidMeas" title="Click points on the 2D LiDAR map to measure distance, bearing, elevation &amp; grade">Measure</button>');
@@ -6690,13 +6616,12 @@ const LAYOUT = (() => {
       } else {
         renderLegend(k);
         if (LMAP.on) LMAP.refresh();
-        if (k === 'chg') toast('2D Change Preview active · click Analyze view for full-res alignment & volumes', 2800);
+        if (k === 'chg') toast('Click Analyze view, click a spot, or drag a Box to run Change Detection', 2600);
       }
       PIN.refresh(); sw();
       return;
     }
     if (e.target.closest('#lidAnalyze')) { e.target.blur(); if (typeof LMAP !== 'undefined' && LMAP.analyzeView) LMAP.analyzeView(); return; }
-    if (e.target.closest('#lidScan')) { e.target.blur(); if (typeof HOTSPOTS !== 'undefined') HOTSPOTS.toggle(); sw(); return; }
     if (e.target.closest('#lidBox')) { e.target.blur(); if (typeof BOX2D !== 'undefined') BOX2D.toggle(); sw(); return; }
     if (e.target.closest('#lidProf')) { e.target.blur(); if (typeof PROF2D !== 'undefined') PROF2D.toggle(); sw(); return; }
     if (e.target.closest('#lidMeas')) { e.target.blur(); if (typeof MEAS2D !== 'undefined') MEAS2D.toggle(); sw(); return; }
@@ -6713,11 +6638,6 @@ const LAYOUT = (() => {
     lidTools.querySelector('#lidOpW').classList.toggle('hidden', !isChg);
     const opIn = lidTools.querySelector('#lidOp'); if (document.activeElement !== opIn) opIn.value = String(CHG.opacity ?? 0.9);
     lidTools.querySelector('#lidAnalyze').classList.toggle('hidden', !isChg);
-    const scBtn = lidTools.querySelector('#lidScan');
-    if (scBtn) {
-      scBtn.classList.toggle('hidden', !isChg);
-      scBtn.classList.toggle('on', typeof HOTSPOTS !== 'undefined' && (HOTSPOTS.scanning || HOTSPOTS.open));
-    }
     lidTools.querySelector('#lidBox').classList.toggle('on', typeof BOX2D !== 'undefined' && BOX2D.armed);
     lidTools.querySelector('#lidProf').classList.toggle('on', typeof PROF2D !== 'undefined' && PROF2D.armed);
     lidTools.querySelector('#lidMeas').classList.toggle('on', typeof MEAS2D !== 'undefined' && MEAS2D.armed);
@@ -8479,7 +8399,7 @@ const MAP2D = (() => {
     }
     return cached.d || null;
   }
-  // Background Web Worker for overview hillshade, slope, and 2D Change Preview shading (keeps 2D map pan/zoom stutter-free)
+  // Background Web Worker for overview hillshade and slope shading (keeps 2D map pan/zoom stutter-free)
   let ovWorker = null, ovWSeq = 0;
   const ovWPending = new Map();
   function getOvWorker() {
@@ -8489,11 +8409,8 @@ const MAP2D = (() => {
         const src = `
         const SL_COL = [[188,210,190],[242,216,120],[238,142,68],[214,68,54],[144,44,128]];
         const T10 = Math.tan(10*Math.PI/180)**2, T20 = Math.tan(20*Math.PI/180)**2, T30 = Math.tan(30*Math.PI/180)**2;
-        const CHG_GAIN_RGB = [[240,213,173],[225,170,139],[210,128,104],[194,85,69],[179,43,35],[164,0,0]];
-        const CHG_LOSS_RGB = [[204,255,255],[170,212,238],[136,170,220],[102,128,203],[68,85,186],[34,43,168]];
-        const chgCls = (ad, lim) => ad < 0.10 ? -1 : ad >= lim ? 5 : Math.min(4, Math.floor((ad - 0.10) / Math.max(1e-6, (lim - 0.10) / 5)));
         self.onmessage = e => {
-          const { id, mode, d, diff, sw, sh, cx, cy, nd, off, sg, lim, thr0, op, sty } = e.data;
+          const { id, mode, d, sw, sh, cx, cy, nd } = e.data;
           const px = new Uint8ClampedArray(sw * sh * 4);
           const L0 = -Math.SQRT1_2 * Math.cos(Math.PI / 4), L1 = Math.SQRT1_2 * Math.cos(Math.PI / 4), L2 = Math.sin(Math.PI / 4);
           const ok = v => v !== nd && v > -1000 && v === v;
@@ -8508,22 +8425,6 @@ const MAP2D = (() => {
               const cls = g2 < T10 ? 0 : g2 < T20 ? 1 : g2 < T30 ? 2 : g2 < 1 ? 3 : 4;
               const col = SL_COL[cls], k = 0.7 + 0.45 * hs;
               px[o] = Math.min(255, col[0] * k); px[o + 1] = Math.min(255, col[1] * k); px[o + 2] = Math.min(255, col[2] * k); px[o + 3] = 255;
-            } else if (mode === 'chg' && diff) {
-              const base = 70 + 170 * hs;
-              let rr2 = base, gg = base * 0.99, bb = base * 0.97;
-              const rawD = diff[i];
-              if (rawD === rawD && op > 0.001) {
-                const dv = (rawD - off) * sg, ad = Math.abs(dv), thr = Math.sqrt(thr0 * thr0 + 0.12 * g2);
-                if (sty === 'class') {
-                  const k = chgCls(ad, lim);
-                  if (k >= 0 && ad > thr) { const col = (dv < 0 ? CHG_LOSS_RGB : CHG_GAIN_RGB)[k], f = 0.82 + 0.26 * hs; rr2 += (col[0] * f - rr2) * op; gg += (col[1] * f - gg) * op; bb += (col[2] * f - bb) * op; }
-                } else if (ad > thr * 0.6) {
-                  const a = Math.min(1, (ad - thr * 0.6) / Math.max(1e-3, thr * 0.4 + 0.2 * (lim - thr))) * op, t = Math.min(1, ad / lim);
-                  const col = dv < 0 ? [175 - 165 * t, 205 - 140 * t, 250 - 70 * t] : [250 - 70 * t, 205 - 185 * t, 170 - 150 * t];
-                  const k = 0.72 + 0.4 * hs; rr2 += (col[0] * k - rr2) * a; gg += (col[1] * k - gg) * a; bb += (col[2] * k - bb) * a;
-                }
-              }
-              px[o] = rr2 > 255 ? 255 : rr2; px[o + 1] = gg > 255 ? 255 : gg; px[o + 2] = bb > 255 ? 255 : bb; px[o + 3] = 255;
             } else {
               const k = 70 + 165 * hs;
               px[o] = k; px[o + 1] = k; px[o + 2] = k * 0.98; px[o + 3] = 255;
@@ -8585,22 +8486,6 @@ const MAP2D = (() => {
     const cv = document.createElement('canvas'); cv.width = rec.sw; cv.height = rec.sh;
     cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), rec.sw, rec.sh), 0, 0);
     rec.slopeCv = cv;
-    return cv;
-  }
-  async function ovPreShadeChange(rA, chgRec) {
-    if (!rA || !chgRec || !chgRec.diff) return rA ? rA.cv : null;
-    const styleKey = `${CHG.sign}|${CHG.lim}|${CHG.style}|${CHG.align}|${CHG.thr}|${CHG.opacity}`;
-    if (chgRec.cv && chgRec.cv.width > 0 && chgRec.key === styleKey) return chgRec.cv;
-    const buf = await shadeInWorker({
-      mode: 'chg', d: rA.d, diff: chgRec.diff, sw: rA.sw, sh: rA.sh, cx: rA.cx, cy: rA.cy, nd: rA.nd,
-      off: CHG.align ? chgRec.med : 0, sg: CHG.sign || 1, lim: CHG.lim || 2,
-      thr0: Math.max(0.25, CHG.thr || 0.15), op: CHG.opacity ?? 0.9, sty: CHG.style || 'class',
-    });
-    if (!buf) return ovChangeCanvas(rA, chgRec);
-    const cv = chgRec.cv || document.createElement('canvas');
-    if (cv.width !== rA.sw || cv.height !== rA.sh) { cv.width = rA.sw; cv.height = rA.sh; }
-    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), rA.sw, rA.sh), 0, 0);
-    chgRec.cv = cv; chgRec.key = styleKey;
     return cv;
   }
   // Direct file.slice() sampler for uncompressed single-band GeoTIFFs (Compression === 1): reads ~1% of file with zero decompression (<3 ms/tile)
@@ -8675,23 +8560,24 @@ const MAP2D = (() => {
     if (nd == null && n > 1) { try { nd = (await tiff.getImage(0)).getGDALNoData(); } catch (e) {} }
     const iw = img.getWidth(), ih = img.getHeight(), fd = img.fileDirectory || {};
     const rps = fd.RowsPerStrip || ih, isTiled = !!(img.isTiled || fd.TileWidth);
-    const sparseRows = n === 1 && !isTiled && iw * ih > 250000 && rps <= ih / 16;
+    const bigRaw = n === 1 && file.size > 12 * 2 ** 20 && iw * ih > 250000;
+    const sparseRows = bigRaw && !isTiled && rps <= ih / 16;
     const tw = fd.TileWidth || 256, th = fd.TileLength || 256;
     const ntx = isTiled ? Math.ceil(iw / tw) : 0, nty = isTiled ? Math.ceil(ih / th) : 0;
-    const sparseTiled = n === 1 && isTiled && iw * ih > 250000 && ntx * nty >= 36;
-    let S = sparseRows ? 64 : 112;
+    const sparseTiled = bigRaw && isTiled && ntx * nty >= 36;
+    let S = sparseRows ? 48 : 112;
     let sw = Math.max(8, Math.round(S * Math.min(1, w / h))), sh = Math.max(8, Math.round(S * Math.min(1, h / w)));
     let d = null;
-    // Fast path 1: uncompressed GeoTIFF direct slice (zero decompression, ~1% of file bytes)
-    if (n === 1 && iw * ih > 250000 && (fd.Compression == null || fd.Compression === 1)) {
+    // Fast path 1: large uncompressed GeoTIFF direct slice (zero decompression, ~1% of file bytes)
+    if (bigRaw && (fd.Compression == null || fd.Compression === 1)) {
       try { d = await readUncompressedOv(file, img, fd, iw, ih, sw, sh, isTiled); } catch (e) { d = null; }
     }
-    // Fast path 2: compressed strip GeoTIFF without pyramids -> read sh single-row strips (~3-5% of file bytes)
+    // Fast path 2: large compressed strip GeoTIFF without pyramids -> read sh single-row strips (~3% of file bytes)
     if (!d && sparseRows) {
       try {
         const out = new Float32Array(sw * sh);
         const rows = Array.from({ length: sh }, (_, r) => r);
-        await runPool(rows, 4, async r => {
+        await runPool(rows, 2, async r => {
           const srcRow = Math.min(ih - 1, Math.floor((r + 0.5) * ih / sh));
           const [row] = await readRastersFast(img, { window: [0, srcRow, iw, srcRow + 1], width: sw, height: 1, resampleMethod: 'nearest', interleave: false });
           if (!row || row.length !== sw) throw new Error('row width mismatch');
@@ -8700,7 +8586,7 @@ const MAP2D = (() => {
         d = out;
       } catch (e) { d = null; }
     }
-    // Fast path 3: compressed tiled GeoTIFF without pyramids -> decode sparse subset of internal tiles (4x-20x less I/O)
+    // Fast path 3: large compressed tiled GeoTIFF without pyramids -> decode sparse subset of internal tiles
     if (!d && sparseTiled) {
       try {
         const stride = Math.max(2, Math.round(Math.sqrt((ntx * nty) / 36)));
@@ -8713,7 +8599,7 @@ const MAP2D = (() => {
         const out = new Float32Array(gw * gh);
         const jobs = [];
         for (let j = 0; j < ys.length; j++) for (let i = 0; i < xs.length; i++) jobs.push([i, j, xs[i], ys[j]]);
-        await runPool(jobs, 4, async ([i, j, ti, tj]) => {
+        await runPool(jobs, 2, async ([i, j, ti, tj]) => {
           const wx0 = ti * tw, wy0 = tj * th, wx1 = Math.min(iw, wx0 + tw), wy1 = Math.min(ih, wy0 + th);
           const [blk] = await readRastersFast(img, { window: [wx0, wy0, wx1, wy1], width: 2, height: 2, resampleMethod: 'nearest', interleave: false });
           if (!blk || blk.length < 4) throw new Error('tile blk mismatch');
@@ -8746,102 +8632,6 @@ const MAP2D = (() => {
       oldP.then(freeOvRec).catch(() => {});
     }
     return p;
-  }
-  // Whole-corridor 2D Change Preview: caches lightweight Year B overview heights (no canvas) & diffs against Year A overviews
-  const OVRCMP = new Map(), OVRCMP_MAX = PHONE ? 120 : 400;
-  let ovrCmpFor = null;
-  function ovHeightsCmp(tb) {
-    if (ovrCmpFor !== CHG.files) { OVRCMP.clear(); ovrCmpFor = CHG.files; }
-    if (OVRCMP.has(tb)) { const hit = OVRCMP.get(tb); OVRCMP.delete(tb); OVRCMP.set(tb, hit); return hit; }
-    const p = decodeOvHeights(tb, 'ovv1:cmp:');
-    OVRCMP.set(tb, p); p.catch(() => OVRCMP.delete(tb));
-    while (OVRCMP.size > OVRCMP_MAX) OVRCMP.delete(OVRCMP.keys().next().value);
-    return p;
-  }
-  async function ovChange(tA, rA) {
-    const cmpFiles = CHG.files;
-    if (!cmpFiles || !cmpFiles.length || !rA) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
-    const hits = CHG.cmpTilesIn(tA.x0, tA.y0, tA.x1, tA.y1);
-    if (!hits.length) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
-    const bList = (await Promise.all(hits.map(tb => ovHeightsCmp(tb).then(r => r ? { tb, r } : null).catch(() => null)))).filter(Boolean);
-    if (!bList.length) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
-    const { d: dA, sw, sh, cx, cy, ok: okA } = rA;
-    const diff = new Float32Array(sw * sh).fill(NaN), smp = [];
-    let any = false;
-    for (let r = 0; r < sh; r++) {
-      const N = tA.y1 - (r + 0.5) * cy;
-      for (let c = 0; c < sw; c++) {
-        const i = r * sw + c, za = dA[i];
-        if (!okA(za)) continue;
-        const E = tA.x0 + (c + 0.5) * cx;
-        let zb = NaN;
-        for (let k = 0; k < bList.length; k++) {
-          const { tb, r: rB } = bList[k];
-          let X = E, Y = N;
-          if (tb.fwd) { const p = tb.fwd.forward([E, N]); X = p[0]; Y = p[1]; }
-          if (X < tb.x0 || X > tb.x1 || Y < tb.y0 || Y > tb.y1) continue;
-          const u = ((X - tb.x0) / Math.max(1e-6, tb.x1 - tb.x0)) * rB.sw - 0.5;
-          const v = ((tb.y1 - Y) / Math.max(1e-6, tb.y1 - tb.y0)) * rB.sh - 0.5;
-          const c0 = Math.max(0, Math.min(rB.sw - 1, Math.floor(u))), r0 = Math.max(0, Math.min(rB.sh - 1, Math.floor(v)));
-          const c1 = Math.min(rB.sw - 1, c0 + 1), r1 = Math.min(rB.sh - 1, r0 + 1);
-          const fx = Math.max(0, Math.min(1, u - c0)), fy = Math.max(0, Math.min(1, v - r0));
-          const z00 = rB.d[r0 * rB.sw + c0], z10 = rB.d[r0 * rB.sw + c1], z01 = rB.d[r1 * rB.sw + c0], z11 = rB.d[r1 * rB.sw + c1];
-          if (rB.ok(z00) && rB.ok(z10) && rB.ok(z01) && rB.ok(z11)) {
-            zb = (z00 * (1 - fx) + z10 * fx) * (1 - fy) + (z01 * (1 - fx) + z11 * fx) * fy;
-            break;
-          }
-          const near = rB.d[Math.round(Math.max(0, Math.min(rB.sh - 1, v))) * rB.sw + Math.round(Math.max(0, Math.min(rB.sw - 1, u)))];
-          if (rB.ok(near)) { zb = near; break; }
-        }
-        if (isFinite(zb)) {
-          const dv = za - zb; diff[i] = dv; any = true;
-          if ((i & 3) === 0) smp.push(dv);
-        }
-      }
-    }
-    if (!any) return { cmpFiles, diff: null, med: 0, cv: null, key: '' };
-    smp.sort((a, b) => a - b);
-    const med = smp.length ? smp[smp.length >> 1] : 0;
-    return { cmpFiles, diff, med, cv: null, key: '' };
-  }
-  function ovChangeCanvas(rA, chgRec) {
-    if (!rA || !chgRec || !chgRec.diff) return rA ? rA.cv : null;
-    const styleKey = `${CHG.sign}|${CHG.lim}|${CHG.style}|${CHG.align}|${CHG.thr}|${CHG.opacity}`;
-    if (chgRec.cv && chgRec.cv.width > 0 && chgRec.key === styleKey) return chgRec.cv;
-    const { d, sw, sh, cx, cy, ok } = rA, diff = chgRec.diff;
-    const cv = chgRec.cv || document.createElement('canvas');
-    if (cv.width !== sw || cv.height !== sh) { cv.width = sw; cv.height = sh; }
-    const ctx = cv.getContext('2d'), im = ctx.createImageData(sw, sh), px = im.data;
-    const L0 = -Math.SQRT1_2 * Math.cos(Math.PI / 4), L1 = Math.SQRT1_2 * Math.cos(Math.PI / 4), L2 = Math.sin(Math.PI / 4);
-    const off = CHG.align ? chgRec.med : 0, sg = CHG.sign || 1, lim = CHG.lim || 2;
-    const thr0 = Math.max(0.25, CHG.thr || 0.15), op = CHG.opacity ?? 0.9, sty = CHG.style || 'class';
-    for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
-      const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
-      const g = (cc, rr) => { cc = Math.min(sw - 1, Math.max(0, cc)); rr = Math.min(sh - 1, Math.max(0, rr)); const x = d[rr * sw + cc]; return ok(x) ? x : v; };
-      const dx = (g(c + 1, r) - g(c - 1, r)) / (2 * cx), dy = (g(c, r - 1) - g(c, r + 1)) / (2 * cy);
-      const g2 = dx * dx + dy * dy, hs = Math.max(0, (-dx * L0 - dy * L1 + L2) / Math.sqrt(g2 + 1));
-      const base = 70 + 170 * hs;
-      let rr2 = base, gg = base * 0.99, bb = base * 0.97;
-      const rawD = diff[i];
-      if (rawD === rawD && op > 0.001) {
-        const dv = (rawD - off) * sg, ad = Math.abs(dv);
-        // Slope-aware overview threshold keeps steep ridge sampling clean while real landslides/cuts/fills stand out
-        const thr = Math.sqrt(thr0 * thr0 + 0.12 * g2);
-        if (sty === 'class') {
-          const k = chgClass(ad, lim);
-          if (k >= 0 && ad > thr) { const col = (dv < 0 ? CHG_RGB.loss : CHG_RGB.gain)[k], f = 0.82 + 0.26 * hs; rr2 += (col[0] * f - rr2) * op; gg += (col[1] * f - gg) * op; bb += (col[2] * f - bb) * op; }
-        } else if (ad > thr * 0.6) {
-          const a = Math.min(1, (ad - thr * 0.6) / Math.max(1e-3, thr * 0.4 + 0.2 * (lim - thr))) * op, t = Math.min(1, ad / lim);
-          const col = dv < 0 ? CHG_LOSS(t) : CHG_GAIN(t), k = 0.72 + 0.4 * hs;
-          rr2 += (col[0] * k - rr2) * a; gg += (col[1] * k - gg) * a; bb += (col[2] * k - bb) * a;
-        }
-      }
-      const o = i * 4;
-      px[o] = rr2 > 255 ? 255 : rr2; px[o + 1] = gg > 255 ? 255 : gg; px[o + 2] = bb > 255 ? 255 : bb; px[o + 3] = 255;
-    }
-    ctx.putImageData(im, 0, 0);
-    chgRec.cv = cv; chgRec.key = styleKey;
-    return cv;
   }
   const _ovT10 = Math.tan(10 * Math.PI / 180) ** 2, _ovT20 = Math.tan(20 * Math.PI / 180) ** 2, _ovT30 = Math.tan(30 * Math.PI / 180) ** 2;
   function ovSlope(rec) {
@@ -8921,7 +8711,7 @@ const MAP2D = (() => {
   }
   // flat light in the map: the colour layer already carries its hillshade
   const hk = atmosHook; atmosHook = () => { hk(); if (on && L0) { L0.s = sun.intensity; L0.h = hemi.intensity; sun.intensity = 0; hemi.intensity = 2.2; scene.background = MAPBG; } };   // time of day changing under the map
-  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovChange, ovChangeCanvas, ovPreShadeSlope, ovPreShadeChange, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
+  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovPreShadeSlope, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
 })();
 
 // ======================================================================
@@ -9535,16 +9325,16 @@ addEventListener('mousemove', e => {
   camera.quaternion.setFromEuler(ey); plc.dispatchEvent({ type: 'change' }); kick();
 }, true);
 
-// 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D, MEAS2D, HOTSPOTS) -> src/lidar2d.js
-const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D, HOTSPOTS: _HOTSPOTS } = createLidar2D({
+// 2D LiDAR Map Suite (LMAP, PROF2D, BOX2D, MEAS2D) -> src/lidar2d.js
+const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D } = createLidar2D({
   $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
   flyToLL: (...a) => flyToLL(...a),
   covLayer, drawMini, heightAt, cellVal,
   loadArea: (...a) => loadArea(...a),
   applyColour, toast, PIN, PHOTOS, CHG, MAP2D,
-  getT: () => T, getINDEX: () => INDEX, getLoading: () => loading, getSITES: () => SITES,
+  getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
 });
-PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D; HOTSPOTS = _HOTSPOTS;
+PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D;
 
 // Sites panel: one tab per kind of thing — Sites (KMZ), Pins, Instruments, Routes — with counts
 (() => {

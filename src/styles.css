@@ -580,32 +580,6 @@
   #measBox button:hover{background:rgba(255,255,255,.16);color:#fff}
   .measLbl{background:rgba(14,20,25,.88)!important;border:1px solid rgba(79,209,197,.45)!important;color:#eef4f8!important;font:600 11px/1.2 system-ui!important;padding:2px 6px!important;border-radius:999px!important;box-shadow:0 2px 8px rgba(0,0,0,.4)!important}
   .measLbl::before{display:none!important}
-  #hotBox{position:fixed;left:18px;top:76px;z-index:34;width:min(308px,calc(100vw - 36px));max-height:min(58vh,460px);display:flex;flex-direction:column;background:rgba(14,20,25,.93);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,159,107,.35);border-radius:15px;color:#e6ecef;box-shadow:0 14px 34px rgba(0,0,0,.5);font:12px/1.35 system-ui;overflow:hidden}
-  body:not(.bigmap) #hotBox,body:not(.lidarMap) #hotBox{display:none!important}
-  #hotBox .hhd{display:flex;align-items:center;gap:7px;padding:9px 11px 8px;border-bottom:1px solid rgba(255,255,255,.09);cursor:grab;user-select:none}
-  #hotBox .hhd:active{cursor:grabbing}
-  #hotBox .hhd b{font-size:12.5px}
-  #hotBox .hhd .hsub{color:#9fb0ba;font-size:11px;margin-left:auto}
-  #hotBox .hhd button{border:0;background:none;color:#9fb0ba;font:700 13px system-ui;cursor:pointer;padding:1px 5px;border-radius:6px}
-  #hotBox .hhd button:hover{color:#fff;background:rgba(255,255,255,.1)}
-  #hotBox .hlist{overflow-y:auto;padding:5px 6px 6px;display:flex;flex-direction:column;gap:3px}
-  #hotBox .hrow{display:flex;align-items:center;gap:8px;padding:6px 7px;border-radius:10px;cursor:pointer;border:1px solid transparent;transition:background .12s}
-  #hotBox .hrow:hover,#hotBox .hrow.sel{background:rgba(255,255,255,.07);border-color:rgba(255,159,107,.32)}
-  #hotBox .hrank{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 11px/1 system-ui;color:#0b1318}
-  #hotBox .hrank.loss{background:#6fa4f5}
-  #hotBox .hrank.gain{background:#ff9070}
-  #hotBox .hinfo{flex:1 1 auto;min-width:0}
-  #hotBox .hdz{font:700 12.5px/1.2 system-ui;font-variant-numeric:tabular-nums}
-  #hotBox .hdz.loss{color:#8fb8ff}
-  #hotBox .hdz.gain{color:#ff9c80}
-  #hotBox .hloc{color:#9fb0ba;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #hotBox .hgo{flex:none;border:1px solid rgba(255,159,107,.45);background:rgba(255,159,107,.14);color:#ffd2b3;border-radius:999px;padding:3px 9px;font:600 11px system-ui;cursor:pointer}
-  #hotBox .hgo:hover{background:#ff9f6b;color:#140e0a;border-color:#ff9f6b}
-  .hotMk{background:none;border:0}
-  .hotMk i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2px solid #fff;font:700 10.5px/1 system-ui;font-style:normal;color:#0b1318;box-shadow:0 2px 10px rgba(0,0,0,.6);cursor:pointer;transition:transform .12s}
-  .hotMk i:hover{transform:scale(1.16)}
-  .hotMk.loss i{background:#6fa4f5}
-  .hotMk.gain i{background:#ff9070}
   #legend .chgDrag{display:flex;align-items:center;gap:6px;cursor:grab;user-select:none;margin:-2px -2px 4px;padding:2px 2px 4px;border-bottom:1px solid rgba(255,255,255,.08)}
   #legend .chgDrag:active{cursor:grabbing}
   #legend .chgGrip{color:#6f808a;font-size:12px;letter-spacing:-1px;line-height:1}
