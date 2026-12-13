@@ -8809,18 +8809,28 @@ const SIM = (() => {
     return p;
   }
   function wlProbe() { const p = new THREE.Group(), b = cyl(.008, .15, MET, 12); b.position.y = .075; p.add(b); const t = cyl(.004, .02, mats.black, 8); t.position.y = .005; p.add(t); return p; }
-  // inside the pipe, for the view down it: drawn over everything so the ground doesn't cut it off (only shown in that view)
+  // inside the pipe, for the view down it: SI uses a real depth-tested dark throat inside the hollow casing (no X-ray cross-section bleed)
   function interior(r, depth, kind) {
-    const G = new THREE.Group(), geo = new THREE.CylinderGeometry(r, r, depth, 20, 60, true).translate(0, -depth / 2, 0), col = [];
+    const isSi = kind === 'si';
+    const G = new THREE.Group(), geo = new THREE.CylinderGeometry(r, r, depth, 22, 48, true).translate(0, -depth / 2, 0), col = [];
     const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) { const k = .03 + .97 * Math.exp(-(-pos.getY(i)) / .9), base = kind === 'si' ? [.62, .64, .6] : [.85, .85, .8]; col.push(base[0] * k, base[1] * k, base[2] * k); }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const ov = m => Object.assign(m, { depthTest: false, depthWrite: false });
-    const wall = new THREE.Mesh(geo, ov(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); wall.renderOrder = 20; G.add(wall);
-    if (kind === 'si') for (let k = 0; k < 4; k++) {                  // the four grooves
-      const a = k * Math.PI / 2 + Math.PI / 4, gr = new THREE.Mesh(new THREE.BoxGeometry(.006, depth, .006).translate(Math.cos(a) * r * .97, -depth / 2, Math.sin(a) * r * .97), ov(new THREE.MeshBasicMaterial({ color: 0x1d1f1f }))); gr.renderOrder = 21; G.add(gr);
+    for (let i = 0; i < pos.count; i++) {
+      const d = -pos.getY(i);
+      const k = isSi ? (.012 + .26 * Math.exp(-d / .15)) : (.03 + .97 * Math.exp(-d / .9));
+      const base = isSi ? [.56, .58, .56] : [.85, .85, .8];
+      col.push(base[0] * k, base[1] * k, base[2] * k);
     }
-    const bot = new THREE.Mesh(new THREE.CircleGeometry(r, 20).rotateX(-Math.PI / 2), ov(new THREE.MeshBasicMaterial({ color: 0x0b0c0c }))); bot.position.y = -depth; bot.renderOrder = 21; G.add(bot);
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const ov = m => isSi ? m : Object.assign(m, { depthTest: false, depthWrite: false });
+    const wall = new THREE.Mesh(geo, ov(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    if (!isSi) wall.renderOrder = 20;
+    G.add(wall);
+    if (isSi) for (let k = 0; k < 4; k++) {                  // four subtle dark grooves fading quickly into the dark tunnel
+      const a = k * Math.PI / 2 + Math.PI / 4, gGeo = new THREE.BoxGeometry(.0045, .36, .0045).translate(Math.cos(a) * r * .95, -.18, Math.sin(a) * r * .95);
+      G.add(new THREE.Mesh(gGeo, new THREE.MeshBasicMaterial({ color: 0x0b0d0e })));
+    }
+    const bot = new THREE.Mesh(new THREE.CircleGeometry(r, 22).rotateX(-Math.PI / 2), ov(new THREE.MeshBasicMaterial({ color: 0x030405 })));
+    bot.position.y = -depth; if (!isSi) bot.renderOrder = 21; G.add(bot);
     return G;
   }
 
@@ -8943,18 +8953,21 @@ const SIM = (() => {
     g.position.copy(P); g.visible = true;
     const ang = Math.atan2(camera.position.x - P.x, camera.position.z - P.z), th = ang + Math.PI;
     const wl = kind === 'wl', top = wl ? .84 : .9, rad = wl ? .055 : .085;
-    const casing = cyl(rad, top, wl ? mats.pvc : mats.red, 18); casing.position.y = top / 2; g.add(casing);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(rad * (wl ? .82 : .58), 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050607 })); hole.position.y = top + (wl ? .001 : .026); g.add(hole);
-    if (!wl) {
-      // hollow open-top aluminum casing lip + dark recessed bore so the probe & cable visibly go INSIDE the casing
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(.048, .048, .05, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xd5d9dc, roughness: .35, metalness: .7, side: THREE.DoubleSide }));
+    if (wl) {
+      const casing = cyl(rad, top, mats.pvc, 18); casing.position.y = top / 2; g.add(casing);
+    } else {
+      // true hollow open-top SI casing so peering into the mouth looks cleanly down into the dark bore (no X-ray bleed)
+      const casingWall = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, top, 20, 1, true), mats.red);
+      casingWall.position.y = top / 2; g.add(casingWall);
+      const casingTop = new THREE.Mesh(new THREE.RingGeometry(.038, rad, 20).rotateX(-Math.PI / 2), mats.red);
+      casingTop.position.y = top; g.add(casingTop);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(.048, .048, .05, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xd5d9dc, roughness: .35, metalness: .7, side: THREE.DoubleSide }));
       rim.position.y = top + .005; g.add(rim);
-      const lip = new THREE.Mesh(new THREE.RingGeometry(.038, .050, 18).rotateX(-Math.PI / 2), mats.alu);
+      const lip = new THREE.Mesh(new THREE.RingGeometry(.038, .050, 20).rotateX(-Math.PI / 2), mats.alu);
       lip.position.y = top + .03; g.add(lip);
-      const bore = new THREE.Mesh(new THREE.CircleGeometry(.039, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x040506 }));
-      bore.position.y = top + .029; g.add(bore);
-      hole.visible = false;
     }
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(rad * .82, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050607 }));
+    hole.position.y = top + .001; hole.visible = wl; g.add(hole);
     const [kx, kz] = rotY(-.45, -.15, th), capOff = wl ? cyl(.064, .07, mats.pvc, 14) : cyl(.102, .12, mats.alu, 16);
     capOff.rotation.x = Math.PI / 2; capOff.position.set(kx, gyAt(P, kx, kz) + (wl ? .064 : .102), kz); g.add(capOff);
     const ch = CREW.makeCharacter({ hat: CREW.HATS[0], seed: 7, body: ME.b, gear: 'none', outfit: CREWENV.outfit });
@@ -8976,8 +8989,8 @@ const SIM = (() => {
       s.puckRest = new THREE.Vector3(px0, gyAt(P, px0, pz0) + .002, pz0);
       s.puckOn = new THREE.Vector3(0, top + .030, 0);
       s.puck.position.copy(s.puckRest); g.add(s.puck);
-      // yellow 0.5 m cable depth ferrule (seats cleanly into the red puck slot at each reading stop)
-      s.ferrule = cyl(.010, .026, mats.yellow, 12); s.ferrule.visible = false; g.add(s.ferrule);
+      // subtle matte gold-yellow 0.5 m cable ferrule (seats cleanly into the red puck slot at each reading stop)
+      s.ferrule = cyl(.0072, .018, M(0xc79e18), 12); s.ferrule.visible = false; g.add(s.ferrule);
       const [qx, qz] = rotY(.6, .3, th); s.coil = new THREE.Group(); s.coil.position.set(cx + qx, gyAt(P, cx + qx, cz + qz), cz + qz); g.add(s.coil);
       s.tab = tablet(); ch.armL.add(s.tab); s.bottom = 5; s.d = -.38; s.phase = 'insert';
     } else {
@@ -8988,16 +9001,20 @@ const SIM = (() => {
       s.phase = 'saa'; s.step = -1;
       puff(new THREE.Vector3(rx, gyAt(P, rx, rz) + .6, rz), 12, 1);
     }
-    // inside the pipe (V)
-    const iR = wl ? .046 : .03, dep = wl ? 5 : 6;
-    s.inside = interior(iR, dep, wl ? 'wl' : 'si'); s.inside.position.y = top; s.inside.visible = false; g.add(s.inside);
-    s.inRope = rope(new THREE.MeshBasicMaterial({ color: wl ? 0xf4f4ee : 0x18191a, depthTest: false }), wl ? .003 : .0045); s.inRope.renderOrder = 23; s.inRope.visible = false; g.add(s.inRope);
+    // inside the pipe: SI has a real depth-tested dark recessed tunnel inside the casing (always visible down the mouth, zero X-ray)
+    const iR = wl ? .046 : .037, dep = wl ? 5 : .78;
+    s.inside = interior(iR, dep, wl ? 'wl' : 'si'); s.inside.position.y = wl ? top : top + .028; s.inside.visible = !wl; g.add(s.inside);
+    s.inRope = rope(wl ? new THREE.MeshBasicMaterial({ color: 0xf4f4ee, depthTest: false }) : mats.cable, wl ? .003 : .0045);
+    if (wl) s.inRope.renderOrder = 23;
+    s.inRope.visible = false; g.add(s.inRope);
     s.inMarks = [];
     if (kind === 'si') {
-      const mkM = new THREE.MeshBasicMaterial({ color: 0xf2c200, depthTest: false });
-      for (let i = 0; i < 6; i++) { const m = cyl(.0068, .022, mkM, 10); m.renderOrder = 24; m.visible = false; g.add(m); s.inMarks.push(m); }
+      const mkM = new THREE.MeshStandardMaterial({ color: 0xb58d18, roughness: .75, metalness: .05 });
+      for (let i = 0; i < 3; i++) { const m = cyl(.0054, .014, mkM, 10); m.visible = false; g.add(m); s.inMarks.push(m); }
     }
-    s.inProbe = wl ? wlProbe() : siProbe(); s.inProbe.rotation.y = Math.PI / 4; s.inProbe.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.depthTest = false; m.renderOrder = 25; } }); s.inProbe.visible = false; g.add(s.inProbe);
+    s.inProbe = wl ? wlProbe() : siProbe(); s.inProbe.rotation.y = Math.PI / 4;
+    if (wl) s.inProbe.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.depthTest = false; m.renderOrder = 25; } });
+    s.inProbe.visible = false; g.add(s.inProbe);
     if (wl) { s.water = new THREE.Mesh(new THREE.CircleGeometry(iR, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2b5d78, transparent: true, opacity: .9, depthTest: false })); s.water.renderOrder = 22; s.water.position.y = top - s.wat; s.water.visible = false; g.add(s.water); }
     st = s;
     camYaw = ang + (kind === 'saa' ? 1.9 : 2.3); camPitch = kind === 'saa' ? .42 : .36; camDist = kind === 'saa' ? 5.2 : 3.1; view = 'crew';
@@ -9108,17 +9125,20 @@ const SIM = (() => {
     else saaFrame(dt, s, C);
     // view down the pipe
     const pov = view === 'pov' && s.kind !== 'saa', depth = s.wl ? s.d : Math.max(0, s.d);
-    s.ch.root.visible = !pov; s.inside.visible = pov; s.inRope.visible = pov; s.inProbe.visible = pov && depth > 0; if (s.water) s.water.visible = pov;
+    s.ch.root.visible = !pov;
+    if (s.wl) { s.inside.visible = pov; s.inProbe.visible = pov && depth > 0; }
+    else { s.inside.visible = true; s.inProbe.visible = pov && depth > 0 && depth < 0.72; }
+    s.inRope.visible = pov; if (s.water) s.water.visible = pov;
     // keep the external cable + red puck + ferrule visible in SI POV too so you clearly see the cable emerging out of the casing!
     if (s.line2 && s.kind === 'si') s.line2.visible = false;
     s.inProbe.position.set(0, s.top - depth - (s.wl ? .15 : .68), 0);
-    const cableEnd = depth > 0 ? Math.min(s.top - .04, s.top - depth) : s.top - .25;
-    seg(s.inRope, B.set(0, s.top + .06, 0), A.set(0, cableEnd, 0), s.inRope.userData.r);
+    const cableEnd = s.wl ? (depth > 0 ? Math.min(s.top - .04, s.top - depth) : s.top - .25) : s.top - .72;
+    seg(s.inRope, B.set(0, s.top + .055, 0), A.set(0, cableEnd, 0), s.inRope.userData.r);
     if (s.inMarks && s.inMarks.length) {
       const rem = depth % 0.5;
       for (let i = 0; i < s.inMarks.length; i++) {
-        const my = s.top - rem - i * 0.5;
-        const showM = pov && depth > 0.1 && my <= s.top + .04 && my >= cableEnd + .04;
+        const my = s.top + .02 - rem - i * 0.5;
+        const showM = pov && depth > 0.1 && my <= s.top + .05 && my >= s.top - .45;
         s.inMarks[i].visible = showM;
         if (showM) s.inMarks[i].position.set(0, my, 0);
       }
@@ -9126,10 +9146,15 @@ const SIM = (() => {
     if (s.water) { const sc = s.lit ? 1 + .05 * Math.sin(performance.now() / 80) : 1; s.water.scale.set(sc, 1, sc); }
     const Cc = new THREE.Vector3(g.position.x, g.position.y + s.top, g.position.z);
     if (pov) {
-      camera.fov = 44; camera.near = .02; camera.updateProjectionMatrix();
-      const [ox, oz] = rotY(-.055, -.085, s.th);
-      camera.position.set(Cc.x + ox, Cc.y + .34, Cc.z + oz);
-      camera.lookAt(Cc.x, Cc.y - .38, Cc.z);
+      camera.fov = s.wl ? 44 : 40; camera.near = .02; camera.updateProjectionMatrix();
+      if (s.wl) {
+        camera.position.set(Cc.x, Cc.y + .28, Cc.z);
+        camera.lookAt(Cc.x + .001, Cc.y - 1.5, Cc.z);
+      } else {
+        const [ox, oz] = rotY(-.075, -.13, s.th);
+        camera.position.set(Cc.x + ox, Cc.y + .36, Cc.z + oz);
+        camera.lookAt(Cc.x, Cc.y - .04, Cc.z);
+      }
     } else {
       camera.fov = saved.fov; camera.near = .05; camera.updateProjectionMatrix();
       const hz = Math.cos(camPitch) * camDist, ly = s.kind === 'saa' ? .8 : .05;
