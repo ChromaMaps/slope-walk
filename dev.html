@@ -112,11 +112,17 @@
   <div class="sec" id="sitesSec">
     <h3>Sites</h3>
     <div class="row">
-      <button id="openKmz">Load KMZ / KML</button>
+      <button id="openKmz" title="Import any CSV, KMZ or KML of sites">Load CSV / KMZ</button>
+      <button id="addSiteBtn" title="Place a new site on the map or 3D view">+ New</button>
       <button id="clearKmz" class="hidden" title="Remove sites">Clear</button>
     </div>
+    <div class="row hidden" id="sitesExpRow" style="margin-top:6px">
+      <button id="expSiteCsv" title="Export all sites as CSV (with coordinates &amp; elevation)">Export CSV</button>
+      <button id="expSiteKmz" title="Export all sites as KMZ (Google Earth / Global Mapper)">Export KMZ</button>
+      <button id="appendSiteBtn" title="Import another CSV or KMZ and append to current sites">+ Add</button>
+    </div>
     <div class="stat" id="kmzStat">No sites loaded</div>
-    <div style="margin-top:8px"><input type="search" id="q" placeholder="Search name or Site ID…"></div>
+    <div style="margin-top:8px"><input type="search" id="q" placeholder="Search name, folder or ID…"></div>
     <div id="siteList"></div>
   </div>
 </aside>
@@ -358,7 +364,7 @@
 <div id="busy"><div><canvas id="busyCv" width="440" height="300" aria-hidden="true"></canvas><div id="busyT" role="status">Loading</div></div></div>
 <input type="file" id="fileIn" multiple accept=".tif,.tiff,image/tiff" class="hidden">
 <input type="file" id="dirIn" webkitdirectory class="hidden">
-<input type="file" id="kmzIn" accept=".kmz,.kml" class="hidden">
+<input type="file" id="kmzIn" accept=".kmz,.kml,.csv,.tsv,.txt" class="hidden">
 
 <script type="text/plain" id="drainSrc">
 // Slope Walk drainage worker (v12a)
@@ -494,9 +500,10 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CREW } from './src/crew.js';
 import { createLidar2D } from './src/lidar2d.js';
+import { createSitesTool } from './src/sites.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
-var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
+var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, SITES_UI, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
 //  Keys: a remapped key is translated, before anything else sees it, into the key the app expects, so every part of
@@ -1041,7 +1048,7 @@ addEventListener('dragleave', () => document.body.classList.remove('dragging'));
 addEventListener('drop', e => {
   e.preventDefault(); document.body.classList.remove('dragging');
   const all = [...e.dataTransfer.files];
-  const kmz = all.find(f => /\.km[lz]$/i.test(f.name));
+  const kmz = all.find(f => /\.(km[lz]|csv|tsv)$/i.test(f.name));
   if (kmz) return loadKmz(kmz);
   const f = all.filter(f => /\.tiff?$/i.test(f.name));
   if (f.length) loadFiles(f);
@@ -2394,26 +2401,13 @@ let SITES = [];
 let selected = null;
 $('openKmz').onclick = () => $('kmzIn').click();
 $('kmzIn').onchange = e => { if (e.target.files[0]) loadKmz(e.target.files[0]); e.target.value = ''; };
-$('clearKmz').onclick = () => { SITES = []; selected = null; kv.del('kmz'); renderSites(); buildOverlay(); drawMini(); $('kmzStat').textContent = 'No sites loaded'; $('clearKmz').classList.add('hidden'); sitesChanged(); };
+$('clearKmz').onclick = () => { if (SITES_UI) SITES_UI.closeEditor(); SITES = []; selected = null; kv.del('kmz'); kv.del('sites_v1'); renderSites(); buildOverlay(); drawMini(); $('kmzStat').textContent = 'No sites loaded'; $('clearKmz').classList.add('hidden'); if ($('sitesExpRow')) $('sitesExpRow').classList.add('hidden'); sitesChanged(); };
 // patrol line list follows the KMZ (the dropdown is disabled when empty, so it can't refresh itself on focus)
 function sitesChanged() { apStop(false, 'Autopilot off: sites changed'); if (mode === 'heli') apUI.refresh(); else apUI.invalidate(); }
 $('q').oninput = renderSites;
 
 async function loadKmz(file) {
-  try {
-    busy('Reading ' + file.name + '…'); await tick();
-    let text;
-    if (/\.kmz$/i.test(file.name)) {
-      const zip = await JSZip.loadAsync(file);
-      const kmls = Object.keys(zip.files).filter(n => /\.kml$/i.test(n));
-      if (!kmls.length) throw new Error('No .kml inside the KMZ.');
-      const main = kmls.find(n => /(^|\/)doc\.kml$/i.test(n)) || kmls[0];
-      text = await zip.file(main).async('string');
-    } else text = await file.text();
-    parseKml(text, file.name);
-    kv.set('kmz', { name: file.name, text });
-  } catch (err) { console.error(err); toast('Could not read KMZ: ' + err.message, 7000); }
-  finally { busy(null); }
+  if (typeof SITES_UI !== 'undefined' && SITES_UI) return SITES_UI.loadFile(file);
 }
 
 function parseKml(text, fname) {
@@ -2441,16 +2435,21 @@ function parseKml(text, fname) {
     for (const g of pm.getElementsByTagNameNS('*', 'Polygon')) { const ob = first(g, 'outerBoundaryIs') || g; const c = first(ob, 'coordinates'); if (c) geoms.push({ type: 'poly', lonlat: parseCoords(c.textContent) }); }
     const keep = geoms.filter(g => g.lonlat.length);
     if (!keep.length) continue;
+    const colRaw = data.color || data.Color || '';
+    const color = /^#[0-9a-f]{6}$/i.test(colRaw) ? colRaw : '';
     // label point (set in projectSites): the point itself, the middle vertex of a line, or polygon centroid
-    out.push({ i: out.length, name, id: idKey ? data[idKey] : '', desc, data, folder, kind: keep[0].type, geoms: keep });
+    out.push({ i: out.length, name, id: idKey ? data[idKey] : '', desc, data, folder, color, kind: keep[0].type, geoms: keep });
   }
   if (!out.length) throw new Error('No placemarks with coordinates found.');
   SITES = out; selected = null;
   projectSites();
   markCoverage();
-  const nPts = out.filter(s => s.kind === 'point').length;
-  $('kmzStat').innerHTML = `<b>${out.length}</b> features · ${nPts} sites · ${esc(fname)}`;
-  $('clearKmz').classList.remove('hidden');
+  if (typeof SITES_UI !== 'undefined' && SITES_UI) SITES_UI.syncStat(fname);
+  else {
+    const nPts = out.filter(s => s.kind === 'point').length;
+    $('kmzStat').innerHTML = `<b>${out.length}</b> features · ${nPts} sites · ${esc(fname)}`;
+    $('clearKmz').classList.remove('hidden');
+  }
   renderSites(); buildOverlay(); miniFit();
   sitesChanged();
 }
@@ -2485,15 +2484,20 @@ function markCoverage() {
 
 function renderSites() {
   const q = $('q').value.trim().toLowerCase();
-  const list = SITES.filter(s => !q || (s.name + ' ' + s.id + ' ' + s.folder).toLowerCase().includes(q));
+  const list = SITES.filter(s => !q || (s.name + ' ' + s.id + ' ' + s.folder + ' ' + (s.desc || '')).toLowerCase().includes(q));
   $('siteList').innerHTML = list.map(s => {
     const cov = s.covered === false ? '<span class="badge">no LiDAR</span>' : '';
     const sub = [s.id && s.id !== s.name.split(' ')[0] ? s.id : '', s.folder, s.kind !== 'point' ? (s.kind === 'line' ? 'line' : 'polygon') : '']
       .filter(Boolean).join(' · ');
+    const dotSty = s.color ? ` style="background:${esc(s.color)}"` : '';
     return `<div class="site${selected === s ? ' sel' : ''}${s.covered === false ? ' nocov' : ''}" data-i="${s.i}">
-      <span class="dot ${s.kind}"></span><div><div class="t">${esc(s.name)}${cov}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div></div>`;
+      <span class="dot ${s.kind}"${dotSty}></span><div style="flex:1;min-width:0"><div class="t">${esc(s.name)}${cov}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div><button type="button" class="sEd" data-ed="${s.i}" title="Edit site (name, notes, coords, color)">✎</button></div>`;
   }).join('') || (SITES.length ? '<div class="stat">No matches</div>' : '');
-  for (const el of $('siteList').querySelectorAll('.site')) el.onclick = () => goSite(SITES[+el.dataset.i]);
+  for (const el of $('siteList').querySelectorAll('.site')) el.onclick = e => {
+    const eb = e.target.closest('.sEd');
+    if (eb) { e.stopPropagation(); if (SITES_UI) SITES_UI.openEditor(SITES[+eb.dataset.ed]); return; }
+    goSite(SITES[+el.dataset.i]);
+  };
 }
 
 async function goSite(s) {
@@ -2556,7 +2560,7 @@ function buildOverlay() {
         if (!isFinite(z)) continue;
         const base = toWorld(E, N, z);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(pinH / 60, pinH / 60, pinH, 6),
-          new THREE.MeshBasicMaterial({ color: selected === s ? 0xe0a43a : 0x3aa0e0 }));
+          new THREE.MeshBasicMaterial({ color: selected === s ? 0xe0a43a : (s.color || 0x3aa0e0) }));
         pole.position.copy(base).add(new THREE.Vector3(0, pinH / 2, 0)); pole.userData.site = s;
         const head = new THREE.Mesh(new THREE.SphereGeometry(pinH / 10, 12, 8), pole.material);
         head.position.copy(base).add(new THREE.Vector3(0, pinH, 0));
@@ -2565,7 +2569,7 @@ function buildOverlay() {
       } else {
         for (const run of drapedPoints(g.pts, g.type === 'poly')) {
           const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(run),
-            new THREE.LineBasicMaterial({ color: g.type === 'line' ? 0xe8603c : 0x4fd1c5 }));
+            new THREE.LineBasicMaterial({ color: s.color || (g.type === 'line' ? 0xe8603c : 0x4fd1c5) }));
           line.userData.site = s;
           overlay.add(line);
         }
@@ -2581,7 +2585,7 @@ function buildOverlay() {
 function updateLabelSel() {
   overlay.traverse(o => {
     if (o.isCSS2DObject) o.element.classList.toggle('sel', o.userData.site === selected);
-    if (o.isMesh && o.userData.site) o.material.color.set(o.userData.site === selected ? 0xe0a43a : 0x3aa0e0);
+    if (o.isMesh && o.userData.site) o.material.color.set(o.userData.site === selected ? 0xe0a43a : (o.userData.site.color || 0x3aa0e0));
   });
   drawMini();
 }
@@ -2648,19 +2652,25 @@ function drawSitesOnMap() {
   siteLayer.clearLayers();
   for (const s of SITES) {
     const sel = selected === s;
+    const tipTxt = esc(s.name) + (s.folder ? ` <span style="opacity:.65">· ${esc(s.folder)}</span>` : '') + '<br><span style="opacity:.6;font-size:10px">Click to go · Right-click to edit</span>';
     for (const g of s.geoms) {
       if (g.type === 'point') continue;
       const lls = g.pts.map(p => ll(p[0], p[1]));
+      const baseC = s.color || (g.type === 'line' ? '#e8603c' : '#4fd1c5');
       const lyr = g.type === 'line'
-        ? L.polyline(lls, { color: sel ? '#e0a43a' : '#e8603c', weight: sel ? 4 : 3 })
-        : L.polygon(lls, { color: sel ? '#e0a43a' : '#4fd1c5', weight: 2, fillOpacity: 0.12 });
-      lyr.bindTooltip(esc(s.name), { className: 'sw', sticky: true }).on('click', ev => { L.DomEvent.stop(ev); goSite(s); });
+        ? L.polyline(lls, { color: sel ? '#e0a43a' : baseC, weight: sel ? 4 : 3 })
+        : L.polygon(lls, { color: sel ? '#e0a43a' : baseC, weight: 2, fillOpacity: 0.12 });
+      lyr.bindTooltip(tipTxt, { className: 'sw', sticky: true })
+        .on('click', ev => { L.DomEvent.stop(ev); goSite(s); })
+        .on('contextmenu', ev => { L.DomEvent.stop(ev); if (SITES_UI) SITES_UI.openEditor(s); });
       siteLayer.addLayer(lyr);
     }
     if (s.kind === 'point') {
-      const m = L.circleMarker(ll(s.E, s.N), { radius: sel ? 7 : 5, color: '#0f1418', weight: 1.5, fillOpacity: 1,
-        fillColor: sel ? '#e0a43a' : s.covered === false ? '#7a8a94' : '#3aa0e0' });
-      m.bindTooltip(esc(s.name), { className: 'sw', direction: 'top', offset: [0, -6] }).on('click', ev => { L.DomEvent.stop(ev); goSite(s); });
+      const fillC = sel ? '#e0a43a' : s.color || (s.covered === false ? '#7a8a94' : '#3aa0e0');
+      const m = L.circleMarker(ll(s.E, s.N), { radius: sel ? 7 : 5.5, color: '#0f1418', weight: 1.5, fillOpacity: 1, fillColor: fillC });
+      m.bindTooltip(tipTxt, { className: 'sw', direction: 'top', offset: [0, -6] })
+        .on('click', ev => { L.DomEvent.stop(ev); goSite(s); })
+        .on('contextmenu', ev => { L.DomEvent.stop(ev); if (SITES_UI) SITES_UI.openEditor(s); });
       siteLayer.addLayer(m);
     }
   }
@@ -2842,6 +2852,7 @@ const PIN = (() => {
 })();
 map.on('click', e => {
   if (typeof ZBOX !== 'undefined' && (ZBOX.consumeClick() || ZBOX.busy)) return;
+  if (typeof SITES_UI !== 'undefined' && (SITES_UI.onMapClick(e.latlng) || SITES_UI.consumeClick())) return;
   if (!INDEX) return toast('Open your LiDAR folder first.');
   if (typeof BOX2D !== 'undefined' && BOX2D.consumeClick()) return;
   if (typeof CHG !== 'undefined' && CHG.armed) {
@@ -2869,6 +2880,7 @@ function toggleBig(on) {
     if (typeof LMAP !== 'undefined' && LMAP.on) LMAP.setOn(false);
     if (typeof MEAS2D !== 'undefined' && MEAS2D.open) MEAS2D.cancel();
     if (typeof ZBOX !== 'undefined' && ZBOX.armed) ZBOX.cancel();
+    if (typeof SITES_UI !== 'undefined' && SITES_UI.busy) SITES_UI.cancelModes();
     if (typeof PIN !== 'undefined') PIN.hide();
   }
   if (document.body.classList.contains('bigmap')) plc.unlock();
@@ -6326,11 +6338,7 @@ function loop(now) {
 resize();
 requestAnimationFrame(loop);
 
-// restore last KMZ
-(async () => {
-  const k = await kv.get('kmz');
-  if (k && k.text) { try { parseKml(k.text, k.name); } catch (e) { console.warn(e); } }
-})();
+// Sites restore runs once SITES_UI is initialized below
 
 
 // ======================================================================
@@ -6751,7 +6759,8 @@ const LAYOUT = (() => {
     if (e.key === 'Enter' && body.classList.contains('bigmap') && !e.target.closest('input') && typeof MEAS2D !== 'undefined' && MEAS2D.armed) {
       e.preventDefault(); MEAS2D.finish(); sw(); return;
     }
-    if (e.key === 'Escape' && body.classList.contains('bigmap') && !e.target.closest('input')) {
+    if (e.key === 'Escape' && body.classList.contains('bigmap') && !e.target.closest('input,textarea,select')) {
+      if (typeof SITES_UI !== 'undefined' && (SITES_UI.busy || SITES_UI.editing)) { if (SITES_UI.busy) SITES_UI.cancelModes(); else SITES_UI.closeEditor(); return; }
       if (typeof ZBOX !== 'undefined' && ZBOX.armed) { ZBOX.cancel(); sw(); return; }
       if (typeof CHG !== 'undefined' && CHG.armed) { CHG.arm(false); return; }
       if (typeof PROF2D !== 'undefined' && (PROF2D.armed || PROF2D.open)) { PROF2D.cancel(); sw(); return; }
@@ -9516,6 +9525,20 @@ const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D, ZBOX: _ZBOX } = c
   getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
 });
 PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D; ZBOX = _ZBOX;
+
+// Universal CSV / KML / KMZ Site Importer, Editor & Exporter -> src/sites.js
+SITES_UI = createSitesTool({
+  $, map, L, proj4, defineEPSG, kv, esc, busy, tick, toast,
+  getSITES: () => SITES, setSITES: v => { SITES = v; },
+  getSelected: () => selected, setSelected: v => { selected = v; },
+  getWORK_EPSG: () => WORK_EPSG, getT: () => T, getINDEX: () => INDEX,
+  getMode: () => mode, getOrbit: () => orbit, getCamera: () => camera,
+  getTruck: () => truck, getHeli: () => heli, getLMAP: () => LMAP,
+  heightAt, ll, utm,
+  projectSites, markCoverage, renderSites, buildOverlay, drawMini, miniFit, sitesChanged, goSite,
+  toggleBig, parseKml, JSZip,
+});
+SITES_UI.restoreSaved();
 
 // Sites panel: one tab per kind of thing — Sites (KMZ), Pins, Instruments, Routes — with counts
 (() => {
