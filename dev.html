@@ -8889,9 +8889,14 @@ const SIM = (() => {
     const p = new THREE.Group(), body = cyl(.0125, .62, MET, 14); body.position.y = .34; p.add(body);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(.0125, 10, 8), MET); tip.position.y = .03; p.add(tip);
     const con = cyl(.009, .07, mats.black, 10); con.position.y = .68; p.add(con);
+    // Distinct A+ fixed-wheel reference side (red marker band on +X upper carriage so the 180° A0 -> A180 flip is unmistakable)
+    const aMark = new THREE.Mesh(new THREE.BoxGeometry(.016, .036, .016), mats.red); aMark.position.set(.014, .56, 0); p.add(aMark);
     for (const y of [.12, .56]) {                                     // wheel carriage: sprung arms, a wheel each side, in the grooves
       const arm = new THREE.Mesh(new THREE.BoxGeometry(.07, .012, .012), MET); arm.position.y = y; p.add(arm);
-      for (const s of [-1, 1]) { const w = cyl(.011, .008, mats.alu, 12); w.rotation.z = Math.PI / 2; w.position.set(s * .036, y, 0); p.add(w); }
+      for (const s of [-1, 1]) {
+        const w = cyl(.011, .008, (s === 1 && y > .5) ? mats.red : mats.alu, 12);
+        w.rotation.z = Math.PI / 2; w.position.set(s * .036, y, 0); p.add(w);
+      }
     }
     return p;
   }
@@ -8963,10 +8968,12 @@ const SIM = (() => {
   function stepPuffs(dt) { for (let i = puffs.length - 1; i >= 0; i--) { const s = puffs[i], u = s.userData; u.t += dt; const k = u.t / u.life; s.position.addScaledVector(u.v, dt); s.scale.setScalar(u.s0 * (1 + k * 1.6)); s.material.opacity = Math.max(0, 1 - k); if (k >= 1) { g.remove(s); s.material.dispose(); puffs.splice(i, 1); } } }
 
   // ---- state ----
-  let st = null, view = 'crew', camYaw = 0, camPitch = .5, camDist = 2.4, saved = null;
+  let st = null, view = 'crew', speed = 1, camYaw = 0, camPitch = .5, camDist = 2.4, saved = null;
   const ui = document.createElement('div'); ui.id = 'simUi'; ui.className = 'hidden';
-  ui.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:40;background:rgba(14,20,25,.82);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 14px;color:#e6ecef;font:12px/1.4 system-ui;backdrop-filter:blur(8px);white-space:nowrap';
+  ui.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:40;display:inline-flex;align-items:center;gap:8px;background:rgba(14,20,25,.84);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 12px;color:#e6ecef;font:12px/1.4 system-ui;backdrop-filter:blur(8px);white-space:nowrap';
   document.body.appendChild(ui);
+  function cycleSpeed() { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; caption(); kick(); }
+  ui.onclick = e => { const b = e.target.closest('button[data-spd]'); if (b) { b.blur(); cycleSpeed(); } };
   const hint = document.createElement('div'); hint.id = 'simHint'; hint.className = 'hidden'; // styled in CSS: a small card beside the instrument with one row per action
   document.body.appendChild(hint);
   hint.onclick = e => { const b = e.target.closest('button'); if (!b || !hintO) return; b.blur(); start(hintO, b.dataset.k); };
@@ -9103,7 +9110,7 @@ const SIM = (() => {
     if (wl) s.inProbe.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.depthTest = false; m.renderOrder = 25; } });
     s.inProbe.visible = false; g.add(s.inProbe);
     if (wl) { s.water = new THREE.Mesh(new THREE.CircleGeometry(iR, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2b5d78, transparent: true, opacity: .9, depthTest: false })); s.water.renderOrder = 22; s.water.position.y = top - s.wat; s.water.visible = false; g.add(s.water); }
-    st = s;
+    st = s; speed = 1;
     camYaw = ang + (kind === 'saa' ? 1.9 : 2.3); camPitch = kind === 'saa' ? .42 : .36; camDist = kind === 'saa' ? 5.2 : 3.1; view = 'crew';
     S.on = true; ui.classList.remove('hidden'); $('cross').style.display = 'none'; $('help').style.visibility = 'hidden'; caption(); kick();
   }
@@ -9129,8 +9136,10 @@ const SIM = (() => {
   const STEP = { saa0: 'Setting up: casing cap on, SAA reel on the sawhorse', saa1: 'Feeding the SAA down the casing', saa2: 'Compression test', saa3: 'Green cap on', saa4: 'Building the station' };
   function caption() {
     if (!st) return;
-    const step = st.kind === 'saa' && STEP[st.cap] ? `<b>${STEP[st.cap]}</b> · ` : '';
-    ui.innerHTML = `${step}<span style="opacity:.7">${st.kind === 'saa' ? '' : `<b>V</b> ${view === 'pov' ? 'crew view' : 'look down the pipe'} · `}<b>drag</b> orbit · <b>Esc</b> ${st.kind === 'saa' ? 'skip' : 'leave'}</span>`;
+    const step = st.kind === 'saa' && STEP[st.cap] ? `<b>${STEP[st.cap]}</b> · `
+      : st.kind === 'si' ? `<b>${st.phase === 'turn' ? 'Rotating probe 180° (A0 → A180)' : (st.pass === 2 ? 'Pass 2 · A180' : 'Pass 1 · A0')}</b> · ` : '';
+    const spdBtn = `<button type="button" data-spd style="border:1px solid rgba(255,255,255,.22);background:${speed > 1 ? 'rgba(79,209,197,.26)' : 'rgba(255,255,255,.08)'};color:${speed > 1 ? '#4fd1c5' : '#e6ecef'};border-radius:999px;padding:1px 9px;font:600 11px system-ui;cursor:pointer" title="Speed up simulation (F)">${speed}× speed</button>`;
+    ui.innerHTML = `<span>${step}<span style="opacity:.75">${st.kind === 'saa' ? '' : `<b>V</b> ${view === 'pov' ? 'crew view' : 'look down the pipe'} · `}<b>F</b> speed · <b>drag</b> orbit · <b>Esc</b> ${st.kind === 'saa' ? 'skip' : 'leave'}</span></span>${spdBtn}`;
   }
   // ---- keys / mouse ----
   let hintO = null;
@@ -9144,6 +9153,7 @@ const SIM = (() => {
     }
     const c = e.code; if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'KeyV', 'Enter', 'Escape', 'KeyC', 'KeyT', 'KeyF', 'KeyG', 'KeyI'].includes(c)) { e.preventDefault(); e.stopImmediatePropagation(); }
     if (c === 'Escape') { if (st.kind === 'saa' && !st.swapped) { swapToSAA(); } return stop(); }
+    if (c === 'KeyF' && !e.repeat) { cycleSpeed(); return; }
     if (c === 'KeyV' && !e.repeat && st.kind !== 'saa') { view = view === 'pov' ? 'crew' : 'pov'; caption(); kick(); }
   }, true);
   let drag = null;
@@ -9196,20 +9206,21 @@ const SIM = (() => {
       return;
     }
     if (!T || !st.o.m.root.parent) return stop();
-    const s = st; s.t += dt; let feed = 0; stepPuffs(dt);
-    const C = s.ch; s.ch.update(dt, { speed: 0, action: 'idle' });
+    const sdt = dt * speed;
+    const s = st; s.t += sdt; let feed = 0; stepPuffs(sdt);
+    const C = s.ch; s.ch.update(sdt, { speed: 0, action: 'idle' });
     if (s.wl) {
-      if (s.phase === 'lower') { s.d = Math.min(s.wat, s.d + dt * 2.6); feed = 1; if (s.d >= s.wat) { s.phase = 'wet'; s.wt = 0; s.lit = true; beep(true); } }
-      else if (s.phase === 'wet') { s.wt += dt; if (s.wt > 1.8) { s.phase = 'up'; s.lit = false; beep(false); } }
-      else if (s.phase === 'up') { s.d = Math.max(0, s.d - dt * 3.2); feed = -1; if (s.d <= 0) { if ((s.end = (s.end || 0) + dt) > .6) return stop(); } }
+      if (s.phase === 'lower') { s.d = Math.min(s.wat, s.d + sdt * 2.6); feed = 1; if (s.d >= s.wat) { s.phase = 'wet'; s.wt = 0; s.lit = true; beep(true); } }
+      else if (s.phase === 'wet') { s.wt += sdt; if (s.wt > 1.8) { s.phase = 'up'; s.lit = false; beep(false); } }
+      else if (s.phase === 'up') { s.d = Math.max(0, s.d - sdt * 3.2); feed = -1; if (s.d <= 0) { if ((s.end = (s.end || 0) + sdt) > .6) return stop(); } }
       const R = s.reel.userData; R.led.material.color.set(s.lit ? 0xff2a1a : 0x3a0b0b); R.glow.material.opacity = s.lit ? .95 : 0; R.hub.rotation.x = s.d * 6;
       // left hand on the carry handle, right hand turning the crank
       C.armL.rotation.set(-.72, 0, .22); C.head.rotation.x = .38;
       const a = s.d * 6; C.armR.rotation.set(-.95 + .22 * Math.sin(a), 0, -.18 + .12 * Math.cos(a));
       const out = s.reel.localToWorld(A.copy(R.out)).sub(g.position);
       seg(s.line, out, B.set(0, s.top + .015, 0), s.line.userData.r); s.line2.visible = false;
-    } else if (s.kind === 'si') siFrame(dt, s, C);
-    else saaFrame(dt, s, C);
+    } else if (s.kind === 'si') siFrame(sdt, s, C);
+    else saaFrame(sdt, s, C);
     // view down the pipe
     const pov = view === 'pov' && s.kind !== 'saa', depth = s.wl ? s.d : Math.max(0, s.d);
     s.ch.root.visible = !pov;
@@ -9259,8 +9270,17 @@ const SIM = (() => {
     else if (s.phase === 'survey') {
       if (!s.pull) { s.wt += dt; if (s.wt > .9 && s.d > .5 + 1e-6) { s.pull = 1; s.pullFrom = s.d; } }
       else { s.pull = Math.max(0, s.pull - dt / .8); s.d = Math.max(.5, s.pullFrom - .5 * Math.min(1, (1 - s.pull) * 1.3)); if (!s.pull) { s.d = Math.max(.5, +(s.pullFrom - .5).toFixed(1)); s.look = 1; s.wt = 0; tone(1800, .06); if (s.d <= .5 + 1e-6) { s.phase = 'out'; s.wt = 0; } } }
-    } else if (s.phase === 'out') { s.d = Math.max(-.38, s.d - dt * .6); if (s.d <= -.38) { s.wt = 0; if ((s.pass || 1) === 1) { s.phase = 'turn'; s.pass = 2; } else s.phase = 'done'; } }
-    else if (s.phase === 'turn') { s.wt += dt; s.probe.rotation.y = Math.PI / 4 + Math.PI * Math.min(1, s.wt / 1.4); if (s.wt > 1.8) { s.phase = 'insert'; s.wt = 0; } }   // second pass: probe turned 180°
+    } else if (s.phase === 'out') { s.d = Math.max(-.38, s.d - dt * .6); if (s.d <= -.38) { s.wt = 0; if ((s.pass || 1) === 1) { s.phase = 'turn'; s.pass = 2; caption(); } else s.phase = 'done'; } }
+    else if (s.phase === 'turn') {
+      // full 180° flip (A0 -> A180) with smooth ease-in-out and synced POV probe orientation
+      s.wt += dt;
+      const u = Math.max(0, Math.min(1, (s.wt - .25) / 1.4));
+      const ease = u * u * (3 - 2 * u);
+      const rot = Math.PI / 4 + Math.PI * ease;
+      s.probe.rotation.y = rot;
+      if (s.inProbe) s.inProbe.rotation.y = rot;
+      if (s.wt > 2.0) { s.probe.rotation.y = Math.PI / 4 + Math.PI; if (s.inProbe) s.inProbe.rotation.y = s.probe.rotation.y; s.phase = 'insert'; s.wt = 0; caption(); }
+    }
     else if (s.phase === 'done') { s.wt += dt; if (s.wt > 1.2) return stop(); }
     s.look = Math.max(0, s.look - dt / 1.1);
     s.reel.userData.hub.rotation.x = -Math.min(Math.max(s.d, 0), s.bottom) * 2;   // top of the drum turns toward the casing (−z) as cable pays out

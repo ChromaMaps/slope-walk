@@ -1144,11 +1144,11 @@ const decal = (key, w, h, tw, th, draw) => new THREE.Mesh(cached(key + 'G', () =
 // a VWP lead: comes out from under the cap, loops over the rim and hangs down the casing to the ground
 const vwpLead = (top, r) => [new THREE.Vector3(0, top - .02, 0), new THREE.Vector3(r + .02, top + .03, 0), new THREE.Vector3(r + .035, top - .12, -.01), new THREE.Vector3(r + .03, top * .55, -.03), new THREE.Vector3(r + .06, .1, -.05), new THREE.Vector3(r + .2, .02, -.12), new THREE.Vector3(r + .34, .02, .02)];
 const leadGeo = (P, r = .009, hex = DARK) => P.slice(1).map((B, i) => tube(P[i], B, r, hex));
-// SI: red casing, silver locking cap. opts.vwp: a VWP lead hangs from under the cap (VWPs sit in the SI casing)
+// SI: red casing, flat-top silver locking cap. opts.vwp: a VWP lead hangs from under the cap (VWPs sit in the SI casing)
 function makeSI(opts = {}) {
   const root = new THREE.Group();
-  root.add(mesh(cached(opts.vwp ? 'inSIv2' : 'inSI2', () => mergeDispose([
-    cyl(.085, .92, 0, .44, 0, RED, 16), cyl(.102, .12, 0, .94, 0, ALU, 16), cyl(.07, .02, 0, 1.01, 0, '#e2e6e9', 16),
+  root.add(mesh(cached(opts.vwp ? 'inSIv3' : 'inSI3', () => mergeDispose([
+    cyl(.085, .92, 0, .44, 0, RED, 16), cyl(.102, .12, 0, .94, 0, ALU, 16),
     paintGeo(new THREE.BoxGeometry(.05, .07, .05).translate(.1, .93, 0), '#8d969b'),
     ...(opts.vwp ? leadGeo(vwpLead(.9, .1)) : []),
   ]))));
