@@ -48,36 +48,6 @@ export function createLidar2D(ctx) {
       try { localStorage.setItem('sw.lidAlpha', String(alpha)); } catch (e) {}
       syncAlpha();
     }
-    async function analyzeView() {
-      if (!getINDEX()) { toast('Open your LiDAR folder first.', 1600); return; }
-      if (getLoading && getLoading()) return;
-      if (!CHG.files || !CHG.files.length) {
-        $('colour').value = 'chg';
-        toast('Choose a comparison LiDAR folder to analyze this view', 3200);
-        CHG.pick('dir');
-        return;
-      }
-      const vb = map.getBounds();
-      const cs = [vb.getNorthWest(), vb.getNorthEast(), vb.getSouthWest(), vb.getSouthEast()].map(q => utm(q.lat, q.lng));
-      const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]);
-      let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const E = (x0 + x1) / 2, N = (y0 + y1) / 2;
-      const MAX_SPAN = 3000;
-      let clamped = false;
-      if (x1 - x0 > MAX_SPAN) { x0 = E - MAX_SPAN / 2; x1 = E + MAX_SPAN / 2; clamped = true; }
-      if (y1 - y0 > MAX_SPAN) { y0 = N - MAX_SPAN / 2; y1 = N + MAX_SPAN / 2; clamped = true; }
-      const win = [x0, y0, x1, y1];
-      if (!tilesIn(x0, y0, x1, y1).length) { toast('No LiDAR covers the current view', 1800); return; }
-      if (clamped) toast('Zoomed out — analyzing central 3 × 3 km of view', 2200);
-      if (PROF2D) PROF2D.cancel();
-      if (BOX2D) BOX2D.cancel();
-      if (PIN) PIN.hide();
-      $('colour').value = 'chg';
-      const ok = await loadArea(E, N, Math.max(x1 - x0, y1 - y0) / 2, false, null, win, { fast2D: true });
-      if (!ok) return;
-      await applyColour('chg');
-      if (on) { freeLoaded(); gather(); drawMini(); }
-    }
 
     // Works-anywhere 2D DEM sampler: high-res loaded T when inside it, otherwise bilinearly interpolated cached overview DEM
     function sampleAt(E, N) {
@@ -316,7 +286,7 @@ export function createLidar2D(ctx) {
       if (instant) requestAnimationFrame(() => { if (cv) cv.style.transition = 'opacity .25s'; });
     }
     addEventListener('pagehide', () => { clearTimeout(shrinkT); freeLoaded(); srcs.clear(); if (cv) { cv.width = 0; cv.height = 0; } });
-    return { setOn, setAlpha, analyzeView, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; gatherGen++; if (building) dirty = true; else gather(); } };
+    return { setOn, setAlpha, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; gatherGen++; if (building) dirty = true; else gather(); } };
   })();
 
   // ---- PROF2D: 2D LiDAR cross-section profile (draggable A/B ends + Global Mapper slope angle tool) ----

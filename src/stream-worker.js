@@ -108,24 +108,35 @@ self.onmessage = async e => {
     }
     if (!parts.length) { self.postMessage({ id, key, empty: true }); return; }
 
-    // Mosaic into padded (N+3)x(N+3) grid: cell (c,r) sits at E = x0 + (c-1)*cell, N = y1 - (r-1)*cell
+    // Mosaic into padded (N+3)x(N+3) grid using exact-centre bilinear resampling (eliminates nearest-neighbour banding on slopes)
     const H = new Float32Array(nx * ny).fill(NaN);
     for (const t of parts) {
-      const ndv = t.nd == null ? null : Number(t.nd);
+      const ndv = t.nd == null ? null : Number(t.nd), data = t.data, tw = t.w, th = t.h;
+      const rx = t.rx, ry = t.ry, tx0 = t.x0, ty1 = t.y1;
+      const bil = (Ep, Np) => {
+        const fc = (Ep - tx0) / rx - 0.5, fr = (ty1 - Np) / ry - 0.5;
+        if (fc < -0.5 || fr < -0.5 || fc > tw - 0.5 || fr > th - 0.5) return NaN;
+        const c0 = Math.max(0, Math.min(tw - 2, Math.floor(fc)));
+        const r0 = Math.max(0, Math.min(th - 2, Math.floor(fr)));
+        const u = fc - c0, w = fr - r0;
+        if (u >= 0 && u <= 1 && w >= 0 && w <= 1) {
+          const i0 = r0 * tw + c0;
+          const a = data[i0], b = data[i0 + 1], c = data[i0 + tw], d = data[i0 + tw + 1];
+          if (a !== ndv && b !== ndv && c !== ndv && d !== ndv && a > -1000 && b > -1000 && c > -1000 && d > -1000) {
+            return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w;
+          }
+        }
+        const tc = Math.max(0, Math.min(tw - 1, Math.round(fc))), tr = Math.max(0, Math.min(th - 1, Math.round(fr)));
+        const v = data[tr * tw + tc];
+        return v === ndv || !(v > -1000) ? NaN : v;
+      };
       const c0 = Math.max(0, Math.floor((t.x0 - x0) / cell) + 1), c1 = Math.min(nx, Math.ceil((t.x1 - x0) / cell) + 2);
       const r0 = Math.max(0, Math.floor((y1 - t.y1) / cell) + 1), r1 = Math.min(ny, Math.ceil((y1 - t.y0) / cell) + 2);
       for (let r = r0; r < r1; r++) {
         const Np = y1 - (r - 1) * cell;
-        const tr = Math.floor((t.y1 - Np) / t.ry);
-        if (tr < 0 || tr >= t.h) continue;
-        const rowOff = tr * t.w;
         for (let c = c0; c < c1; c++) {
-          const Ep = x0 + (c - 1) * cell;
-          const tc = Math.floor((Ep - t.x0) / t.rx);
-          if (tc < 0 || tc >= t.w) continue;
-          const v = t.data[rowOff + tc];
-          if (v === ndv || !(v > -1000)) continue;
-          H[r * nx + c] = v;
+          const v = bil(x0 + (c - 1) * cell, Np);
+          if (v === v) H[r * nx + c] = v;
         }
       }
     }
