@@ -17,10 +17,10 @@ export function createLidar2D(ctx) {
 
   // ---- LMAP: LiDAR layer on Leaflet (exact view sync with satellite + full-map Hillshade/Slope + Sat blend + Analyze View) ----
   const LMAP = (() => {
-    let on = false, loaded = null, building = false, dirty = false, pane = null, cv = null, gctx = null, phL = null, phFor = null, zooming = false, idxFor = null, shrinkT = 0;
+    let on = false, loaded = null, building = false, dirty = false, gatherGen = 0, pane = null, cv = null, gctx = null, phL = null, phFor = null, zooming = false, idxFor = null, shrinkT = 0;
     let alpha = 1;
     try { const a0 = parseFloat(localStorage.getItem('sw.lidAlpha')); if (isFinite(a0)) alpha = Math.max(0.15, Math.min(1, a0)); } catch (e) {}
-    const srcs = new Map(), SRCS_MAX = PHONE ? 120 : 400;
+    const srcs = new Map(), SRCS_MAX = PHONE ? 120 : 600;
     const cornersOf = (x0, y0, x1, y1) => ({ nw: ll(x0, y1), ne: ll(x1, y1), sw: ll(x0, y0), se: ll(x1, y0) });
     function freeLoaded() {
       if (loaded && loaded.cv) { loaded.cv.width = 0; loaded.cv.height = 0; }
@@ -179,11 +179,13 @@ export function createLidar2D(ctx) {
       cv = document.createElement('canvas'); cv.id = 'lmapCv'; cv.className = 'leaflet-zoom-animated'; cv.style.cssText = 'position:absolute;opacity:0;transition:opacity .25s'; pane.appendChild(cv); gctx = cv.getContext('2d');
       map.on('zoomanim', e => { if (!on) return; zooming = true; const sc = map.getZoomScale(e.zoom, map.getZoom()), off = map._latLngToNewLayerPoint(map.containerPointToLatLng([0, 0]), e.zoom, e.center); L.DomUtil.setTransform(cv, off, sc); });
       map.on('zoomend', () => { zooming = false; redraw(); if (on) covVis(); });
-      map.on('move resize viewreset', () => { if (!zooming) redraw(); }); map.on('moveend', () => on && gather());
+      map.on('move resize viewreset', () => { if (!zooming) redraw(); });
+      map.on('moveend', () => { if (!on) return; gatherGen++; if (building) dirty = true; else gather(); });
     }
     async function gather() {
       const INDEX = getINDEX(), T = getT();
       if (!INDEX || building) return; building = true;
+      const myGen = ++gatherGen;
       if (idxFor !== INDEX) { srcs.clear(); idxFor = INDEX; }
       try {
         const kind = $('colour').value === 'img' ? 'hill' : $('colour').value, key = T ? T.x0 + ',' + T.y0 + ',' + T.x1 + ',' + T.y1 + ',' + kind + ',' + (kind === 'chg' ? CHG.opacity + ',' : '') + (T.CH ? CHG.view() && T.CH.vk : '') : '';
@@ -199,23 +201,25 @@ export function createLidar2D(ctx) {
         const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]);
         const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
         const list = tilesIn(x0, y0, x1, y1).filter(t => !srcs.has(t)).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N)).slice(0, PHONE ? 60 : 160);
-        // 6-way concurrent tile overview decode + throttled canvas redraws (4-6x faster 2D LiDAR rendering)
+        // 6-way concurrent tile overview decode + viewport-aware cancellation (aborts stale off-screen tiles on pan/zoom)
         let next = 0, lastPaint = 0;
         const conc = Math.min(PHONE ? 4 : 6, list.length);
         await Promise.all(Array.from({ length: conc }, async () => {
-          while (on && next < list.length && getINDEX() === INDEX) {
+          while (on && myGen === gatherGen && next < list.length && getINDEX() === INDEX) {
             const tile = list[next++];
             try {
               const r = await MAP2D.ovRaster(tile);
-              if (on && getINDEX() === INDEX) {
+              if (getINDEX() === INDEX) {
                 putSrc(tile, r);
-                const now = performance.now();
-                if (now - lastPaint > 55) { lastPaint = now; redraw(); }
+                if (on && myGen === gatherGen) {
+                  const now = performance.now();
+                  if (now - lastPaint > 55) { lastPaint = now; redraw(); }
+                }
               }
             } catch (e) { console.warn('lidar map tile', tile.name, e); }
           }
         }));
-        draw();
+        if (on && myGen === gatherGen) draw();
       } finally { building = false; if (dirty && on) { dirty = false; gather(); } }
     }
     function draw() {
@@ -267,6 +271,7 @@ export function createLidar2D(ctx) {
       drawMini();
       if (PIN) { if (v || document.body.classList.contains('bigmap')) PIN.refresh(); else PIN.hide(); }
       if (!v) {
+        gatherGen++;
         cancelAnimationFrame(mt);
         PROF2D.cancel(); BOX2D.cancel(); if (MEAS2D) MEAS2D.cancel();
         freeLoaded();
@@ -276,7 +281,7 @@ export function createLidar2D(ctx) {
       if (instant) requestAnimationFrame(() => { if (cv) cv.style.transition = 'opacity .25s'; });
     }
     addEventListener('pagehide', () => { clearTimeout(shrinkT); freeLoaded(); srcs.clear(); if (cv) { cv.width = 0; cv.height = 0; } });
-    return { setOn, setAlpha, analyzeView, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; if (building) dirty = true; else gather(); } };
+    return { setOn, setAlpha, analyzeView, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; gatherGen++; if (building) dirty = true; else gather(); } };
   })();
 
   // ---- PROF2D: 2D LiDAR cross-section profile (draggable A/B ends + Global Mapper slope angle tool) ----
