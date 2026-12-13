@@ -13,7 +13,7 @@ export function createLidar2D(ctx) {
     toast, PIN, PHOTOS, CHG, MAP2D, getT, getINDEX, getLoading,
   } = ctx;
 
-  let PROF2D, BOX2D, MEAS2D;
+  let PROF2D, BOX2D, MEAS2D, ZBOX;
 
   // ---- LMAP: LiDAR layer on Leaflet (exact view sync with satellite + full-map Hillshade/Slope + Sat blend + Analyze View) ----
   const LMAP = (() => {
@@ -119,11 +119,11 @@ export function createLidar2D(ctx) {
     }
     map.on('zoomend moveend resize', updateScale);
 
-    // Live 2D LiDAR hover readout (works across entire folder using high-res T or cached overview DEM)
+    // Live 2D map hover readout (works in both Satellite and 2D LiDAR modes; shows Elev/Slope over loaded or cached LiDAR)
     const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     let lastHover = 0;
     map.on('mousemove', e => {
-      if (!on || !document.body.classList.contains('bigmap')) return;
+      if (!document.body.classList.contains('bigmap')) return;
       const now = performance.now();
       if (now - lastHover < 65) return;
       lastHover = now;
@@ -131,20 +131,21 @@ export function createLidar2D(ctx) {
       const s = sampleAt(E, N);
       const rt = $('readTitle'), rs = $('rSlope'), rr = $('rRest'), rm = $('rMore');
       if (!rt || !rs || !rr || !rm) return;
+      const llTxt = `${e.latlng.lat.toFixed(5)}°, ${e.latlng.lng.toFixed(5)}°`;
       if (!s) {
-        rt.textContent = '2D LiDAR';
+        rt.textContent = on ? '2D LiDAR' : 'Satellite';
         rs.textContent = '–';
-        rr.innerHTML = `E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
+        rr.innerHTML = `E ${E.toFixed(1)} · N ${N.toFixed(1)}<br>${llTxt}`;
         rm.innerHTML = '';
         return;
       }
-      rt.textContent = s.hiRes ? '2D LiDAR' : '2D LiDAR (~)';
+      rt.textContent = on ? (s.hiRes ? '2D LiDAR' : '2D LiDAR (~)') : 'Satellite';
       rs.textContent = isFinite(s.slope) ? `${s.slope.toFixed(1)}°` : '–';
       const dc = s.hiRes && CHG && CHG.at ? CHG.at(E, N) : NaN;
       const chgTxt = isFinite(dc) ? ` · Δ <b style="color:${dc < 0 ? '#8fb4ff' : '#ff8a7a'}">${dc >= 0 ? '+' : '−'}${Math.abs(dc).toFixed(2)} m</b>` : '';
       rr.innerHTML = `Elev ${s.hiRes ? '' : '~'}${s.z.toFixed(s.hiRes ? 2 : 1)} m${chgTxt}<br>E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
       const asp = isFinite(s.aspect) ? `Faces ${DIRS[Math.round(s.aspect / 45) % 8]} (${s.aspect.toFixed(0)}°)` : '';
-      rm.innerHTML = [asp, s.hiRes ? 'High-res DEM' : 'Overview DEM'].filter(Boolean).join('<br>');
+      rm.innerHTML = [llTxt, asp, s.hiRes ? 'High-res DEM' : 'Overview DEM'].filter(Boolean).join('<br>');
     });
     function mount() {
       if (pane) return;
@@ -282,7 +283,8 @@ export function createLidar2D(ctx) {
       if (!v) {
         gatherGen++;
         cancelAnimationFrame(mt);
-        PROF2D.cancel(); BOX2D.cancel(); if (MEAS2D) MEAS2D.cancel();
+        PROF2D.cancel(); BOX2D.cancel();
+        if (ZBOX) ZBOX.cancel(); if (MEAS2D) MEAS2D.cancel();
         freeLoaded();
         shrinkT = setTimeout(() => { if (!on && cv) { cv.width = 0; cv.height = 0; } }, 300);
       }
@@ -320,6 +322,7 @@ export function createLidar2D(ctx) {
         if (!getINDEX() && !getT()) { toast('Open a LiDAR folder first to plot a profile', 2200); return; }
         BOX2D.cancel();
         if (MEAS2D) MEAS2D.cancel();
+        if (ZBOX) ZBOX.cancel();
         if (CHG && CHG.armed) CHG.arm(false);
         PIN.hide();
         clearMap(); closeBox();
@@ -664,6 +667,7 @@ export function createLidar2D(ctx) {
         if (!getINDEX()) { toast('Open your LiDAR folder first.', 1600); return; }
         PROF2D.cancel();
         if (MEAS2D) MEAS2D.cancel();
+        if (ZBOX) ZBOX.cancel();
         if (CHG && CHG.armed) CHG.arm(false);
         PIN.hide(); clearBox();
         armed = true; setCursor('crosshair');
@@ -780,6 +784,7 @@ export function createLidar2D(ctx) {
       const next = force !== undefined ? !!force : !armed;
       if (next) {
         PROF2D.cancel(); BOX2D.cancel();
+        if (ZBOX) ZBOX.cancel();
         if (CHG && CHG.armed) CHG.arm(false);
         PIN.hide();
         clearMap(); closeBox();
@@ -886,5 +891,112 @@ export function createLidar2D(ctx) {
     };
   })();
 
-  return { LMAP, PROF2D, BOX2D, MEAS2D };
+  // ---- ZBOX: Global Mapper-style Zoom Box tool + Previous View history (works in Satellite & 2D LiDAR) ----
+  ZBOX = (() => {
+    let armed = false, drawing = false, startLL = null, startPt = null, rect = null, tip = null, ignoreClickUntil = 0;
+    const hist = [], HIST_MAX = 25;
+    let jumping = false, lastPushAt = 0;
+    const setCursor = c => { map.getContainer().style.cursor = c || ''; };
+    const fmtDim = m => m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+    function clearRect() {
+      if (rect) { map.removeLayer(rect); rect = null; }
+      if (tip) { map.removeLayer(tip); tip = null; }
+      startLL = null; startPt = null;
+    }
+    function sameView(a, b) {
+      return a && b && Math.abs(a.zoom - b.zoom) < 0.08 && Math.abs(a.center.lat - b.center.lat) < 1e-5 && Math.abs(a.center.lng - b.center.lng) < 1e-5;
+    }
+    function pushView(force) {
+      if (jumping || !document.body.classList.contains('bigmap')) return;
+      const now = performance.now();
+      if (!force && now - lastPushAt < 900) return;
+      const cur = { center: map.getCenter(), zoom: map.getZoom() };
+      if (hist.length && sameView(hist[hist.length - 1], cur)) return;
+      hist.push(cur);
+      if (hist.length > HIST_MAX) hist.shift();
+      lastPushAt = now;
+    }
+    map.on('movestart', () => pushView(false));
+    function back() {
+      if (!hist.length) return;
+      const cur = { center: map.getCenter(), zoom: map.getZoom() };
+      let prev = hist.pop();
+      while (hist.length && sameView(prev, cur)) prev = hist.pop();
+      if (!prev) return;
+      jumping = true;
+      map.setView(prev.center, prev.zoom, { animate: true });
+      setTimeout(() => { jumping = false; }, 450);
+    }
+    function cancel() {
+      armed = false; drawing = false;
+      clearRect(); setCursor('');
+      map.dragging.enable();
+    }
+    function toggle(force) {
+      const next = force !== undefined ? !!force : !armed;
+      if (next) {
+        if (PROF2D && PROF2D.armed) PROF2D.cancel();
+        if (BOX2D && BOX2D.armed) BOX2D.cancel();
+        if (MEAS2D && MEAS2D.armed) MEAS2D.cancel();
+        if (CHG && CHG.armed) CHG.arm(false);
+        if (PIN) PIN.hide();
+        clearRect();
+        armed = true; setCursor('zoom-in');
+        toast('Zoom box: drag a rectangle to zoom in (or click to zoom · Esc to cancel)', 2200);
+      } else {
+        cancel();
+      }
+    }
+    const mc = map.getContainer();
+    mc.addEventListener('mousedown', e => {
+      if (!armed || !document.body.classList.contains('bigmap') || e.button !== 0) return;
+      if (e.target.closest('.leaflet-tooltip,button,input,select,#mapHead,#profBox,#mapAct,#measBox,#lidSunPop')) return;
+      e.preventDefault(); e.stopPropagation();
+      clearRect();
+      drawing = true;
+      map.dragging.disable();
+      const r = mc.getBoundingClientRect();
+      startPt = L.point(e.clientX - r.left, e.clientY - r.top);
+      startLL = map.containerPointToLatLng(startPt);
+      rect = L.rectangle([startLL, startLL], { color: '#4fd1c5', weight: 2, dashArray: '5 4', fillColor: '#4fd1c5', fillOpacity: 0.12, interactive: false }).addTo(map);
+    }, true);
+    addEventListener('mousemove', e => {
+      if (!drawing || !startLL || !rect) return;
+      const r = mc.getBoundingClientRect();
+      const curLL = map.containerPointToLatLng(L.point(e.clientX - r.left, e.clientY - r.top));
+      rect.setBounds(L.latLngBounds(startLL, curLL));
+      const [e0, n0] = utm(startLL.lat, startLL.lng), [e1, n1] = utm(curLL.lat, curLL.lng);
+      const w = Math.abs(e1 - e0), h = Math.abs(n1 - n0);
+      if (!tip) tip = L.tooltip({ permanent: true, direction: 'top', className: 'swSel', offset: [0, -6] }).setLatLng(curLL).addTo(map);
+      tip.setLatLng(curLL).setContent(`${fmtDim(w)} × ${fmtDim(h)}`);
+    });
+    addEventListener('mouseup', e => {
+      if (!drawing) return;
+      drawing = false;
+      map.dragging.enable();
+      ignoreClickUntil = performance.now() + 260;
+      const r = mc.getBoundingClientRect();
+      const endPt = L.point(e.clientX - r.left, e.clientY - r.top);
+      const endLL = map.containerPointToLatLng(endPt);
+      const keepArmed = e.shiftKey;
+      const sLL = startLL, dx = Math.abs(endPt.x - startPt.x), dy = Math.abs(endPt.y - startPt.y);
+      clearRect();
+      if (!keepArmed) { armed = false; setCursor(''); }
+      pushView(true);
+      if (dx < 10 && dy < 10) {
+        map.setView(endLL, Math.min(19, map.getZoom() + 1.5), { animate: true });
+      } else {
+        map.fitBounds(L.latLngBounds(sLL, endLL), { paddingTopLeft: [18, 62], paddingBottomRight: [18, 18], maxZoom: 19, animate: true });
+      }
+    });
+    return {
+      toggle, cancel, back, pushView,
+      consumeClick() { return performance.now() < ignoreClickUntil; },
+      get armed() { return armed; },
+      get busy() { return armed || drawing; },
+      get canBack() { return hist.length > 0; },
+    };
+  })();
+
+  return { LMAP, PROF2D, BOX2D, MEAS2D, ZBOX };
 }
