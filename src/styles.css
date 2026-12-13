@@ -520,6 +520,7 @@
   #mapHead .mswitch{background:rgba(14,20,25,.85);align-self:center}
   #lidTools{display:flex;gap:6px;align-items:center;padding:4px 6px;border-radius:999px;background:rgba(16,22,27,.84);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);align-self:center}
   body:not(.lidarMap) #lidTools{display:none!important}
+  body.lidarMap #loadHere{display:none!important}
   #lidTools .lseg{display:inline-flex;border:1px solid rgba(255,255,255,.14);border-radius:999px;overflow:hidden}
   #lidTools .lseg button{border:0;background:none;color:#cfd8dc;padding:4px 10px;font:12px system-ui;cursor:pointer;border-radius:0}
   #lidTools .lseg button.on{background:#4fd1c5;color:#0d1418;font-weight:600}

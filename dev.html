@@ -1587,7 +1587,7 @@ const CHG = (() => {
   const inD = document.createElement('input'); inD.id = 'chgDir'; inD.type = 'file'; inD.multiple = true; inD.setAttribute('webkitdirectory', ''); inD.className = 'hidden';
   document.body.append(inF, inD);
   const HC = new WeakMap();
-  const C = { files: [], name: '', thr: 0.15, sign: 1, id: 0, lim: 2, align: false, smooth: 0, hdr: [], idxFor: null, slopeAware: true, minA: 20, hErr: 0.15, style: 'class', coreg: true, opacity: 0.9 };
+  const C = { files: [], name: '', thr: 0.15, sign: 1, id: 0, lim: 2, align: true, smooth: 0, hdr: [], idxFor: null, slopeAware: true, minA: 20, hErr: 0.3, style: 'class', coreg: true, opacity: 0.9 };
   const pathOf = f => f.path || f.webkitRelativePath || f.name;
   const fileOf = f => f.getFile ? f.getFile() : Promise.resolve(f);
   let savedDir = null;
@@ -2019,7 +2019,10 @@ const CHG = (() => {
     const yA = yr(INDEX && INDEX.label) || yr((T.tiles || []).join(' ')), yB = yr(C.name) || yr(C.files.map(pathOf).join(' '));
     C.years = yA && yB && yA !== yB ? [yA, yB] : null;
     if (C.years) C.sign = yA > yB ? 1 : -1;
-    if (Math.abs(med) > 0.08) toast(`The two sets differ by ${med >= 0 ? '+' : '−'}${Math.abs(med).toFixed(2)} m overall (median). Showing raw difference; tick "Remove offset" if it's a datum shift`, 5000);
+    const mOff = T.CH.med;
+    if (Math.abs(mOff) > 0.08) toast(C.align
+      ? `Auto-removed ${mOff >= 0 ? '+' : '−'}${Math.abs(mOff).toFixed(2)} m vertical flight offset (toggle under Noise filters)`
+      : `The two sets differ by ${mOff >= 0 ? '+' : '−'}${Math.abs(mOff).toFixed(2)} m overall (median). Showing raw difference; tick "Remove offset" if it's a datum shift`, 4500);
   }
   // The difference as shown: offset removed (if ticked) → median 3×3 / 5×5 (if on) → level of detection: below the noise
   // floor counts as no change. On steep ground a small horizontal mismatch between flights reads as a big vertical one
