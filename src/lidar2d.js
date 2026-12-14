@@ -10,7 +10,7 @@ export function createLidar2D(ctx) {
   const {
     $, map, L, PHONE, utm, ll, tilesIn, makeTexture, tick, esc, toggleBig,
     flyToLL, covLayer, drawMini, heightAt, cellVal, loadArea, applyColour,
-    toast, PIN, PHOTOS, CHG, CHG2D, MAP2D, getT, getINDEX, getLoading,
+    toast, PIN, PHOTOS, CHG, CHG2D, HI2D, MAP2D, getT, getINDEX, getLoading,
   } = ctx;
 
   let PROF2D, BOX2D, MEAS2D, ZBOX;
@@ -190,16 +190,16 @@ export function createLidar2D(ctx) {
     chgProgEl.id = 'chgProg';
     chgProgEl.className = 'hidden';
     document.body.appendChild(chgProgEl);
-    const setChgProg = txt => {
-      if (!txt) { chgProgEl.classList.add('hidden'); chgProgEl.textContent = ''; }
-      else { chgProgEl.textContent = txt; chgProgEl.classList.remove('hidden'); }
+    const setChgProg = (txt, isHi = false) => {
+      if (!txt) { chgProgEl.classList.add('hidden'); chgProgEl.classList.remove('hi'); chgProgEl.textContent = ''; }
+      else { chgProgEl.textContent = txt; chgProgEl.classList.toggle('hi', isHi); chgProgEl.classList.remove('hidden'); }
     };
 
     async function gather() {
       const INDEX = getINDEX(), T = getT();
       if (!INDEX || building) return; building = true;
       const myGen = ++gatherGen;
-      if (idxFor !== INDEX) { srcs.clear(); if (CHG2D) CHG2D.clear(); idxFor = INDEX; }
+      if (idxFor !== INDEX) { srcs.clear(); if (CHG2D) CHG2D.clear(); if (HI2D) HI2D.clear(); idxFor = INDEX; }
       try {
         const curSun = MAP2D.sunKey ? MAP2D.sunKey() : '';
         const kind = $('colour').value === 'img' ? 'hill' : $('colour').value, key = T ? T.x0 + ',' + T.y0 + ',' + T.x1 + ',' + T.y1 + ',' + kind + ',' + curSun + ',' + (kind === 'chg' ? CHG.opacity + ',' : '') + (T.CH ? CHG.view() && T.CH.vk : '') : '';
@@ -283,6 +283,35 @@ export function createLidar2D(ctx) {
               setChgProg('');
             }
           }
+        } else if (!wantChg && HI2D && on && myGen === gatherGen && getINDEX() === INDEX) {
+          // Progressive zoom-detail 2D LiDAR (Hillshade & Slope): sharpens visible tiles automatically as you zoom in
+          const tier = HI2D.tierForZoom(map.getZoom());
+          if (tier > 0) {
+            HI2D.syncIndex();
+            const hList = visAll.slice(0, HI2D.capForTier(tier)).filter(t => HI2D.needsWork(t, tier, wantSlope));
+            if (hList.length) {
+              let hNext = 0, hDone = 0;
+              const hTotal = hList.length, hConc = Math.min(2, hTotal);
+              const tLbl = tier === 2 ? 'Hi-res' : 'Detail';
+              setChgProg(`${tLbl} 0 / ${hTotal}…`, true);
+              await Promise.all(Array.from({ length: hConc }, async () => {
+                while (on && myGen === gatherGen && hNext < hTotal && getINDEX() === INDEX) {
+                  const curCol = $('colour').value;
+                  if (curCol === 'chg' && CHG && CHG.files && CHG.files.length > 0) break;
+                  const tile = hList[hNext++];
+                  try {
+                    await HI2D.ensureTile(tile, tier, wantSlope);
+                  } catch (e) { console.warn('hi2d tile', tile.name, e); }
+                  hDone++;
+                  if (on && myGen === gatherGen) {
+                    setChgProg(hDone < hTotal ? `${tLbl} ${hDone} / ${hTotal}…` : '', true);
+                    redraw();
+                  }
+                }
+              }));
+              if (myGen === gatherGen) setChgProg('');
+            }
+          }
         }
       } finally { if (myGen === gatherGen) setChgProg(''); building = false; if (dirty && on) { dirty = false; gather(); } }
     }
@@ -301,10 +330,12 @@ export function createLidar2D(ctx) {
       const wantChg = col === 'chg' && CHG && CHG.files && CHG.files.length > 0 && !!CHG2D;
       for (const [tile, s] of srcs.entries()) {
         const cCv = wantChg ? CHG2D.getCanvas(tile) : null;
-        const tileCv = cCv || (wantSlope ? MAP2D.ovSlope(s.r) : s.r.cv);
+        const hiCv = !cCv && HI2D ? HI2D.getCanvas(tile, wantChg ? false : wantSlope) : null;
+        const tileCv = cCv || hiCv || (wantSlope ? MAP2D.ovSlope(s.r) : s.r.cv);
         blit(s, tileCv, cwCss, chCss, dpr);
       }
-      const skipCoarseLoaded = wantChg && getT() && getT().cell > 1.8;
+      const T0 = getT();
+      const skipCoarseLoaded = (wantChg && T0 && T0.cell > 1.8) || (!wantChg && HI2D && HI2D.tierForZoom(map.getZoom()) > 0 && T0 && T0.cell > 2.2);
       if (loaded && !skipCoarseLoaded) blit(loaded, loaded.cv, cwCss, chCss, dpr);
       gctx.setTransform(1, 0, 0, 1, 0, 0);
     }

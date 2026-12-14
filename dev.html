@@ -501,11 +501,12 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CREW } from './src/crew.js';
 import { createLidar2D } from './src/lidar2d.js';
+import { createLidar2DHi } from './src/lidar2d-hi.js';
 import { createChg2D } from './src/chg2d.js';
 import { createSitesTool } from './src/sites.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
-var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, CHG2D, SITES_UI, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
+var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, HI2D, CHG2D, SITES_UI, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
 //  Keys: a remapped key is translated, before anything else sees it, into the key the app expects, so every part of
@@ -8759,25 +8760,30 @@ const MAP2D = (() => {
           const Ls = dirs.map(a => { const r = a * Math.PI / 180; return [Math.sin(r) * ca, Math.cos(r) * ca, sa]; });
           const nL = Ls.length;
           const ok = v => v !== nd && v > -1000 && v === v;
-          for (let r = 0; r < sh; r++) for (let c = 0; c < sw; c++) {
-            const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
-            const cL = c > 0 ? c - 1 : 0, cR = c < sw - 1 ? c + 1 : sw - 1, rU = r > 0 ? r - 1 : 0, rD = r < sh - 1 ? r + 1 : sh - 1;
-            const xL = d[r * sw + cL], xR = d[r * sw + cR], yU = d[rU * sw + c], yD = d[rD * sw + c];
-            const dx = ((ok(xR) ? xR : v) - (ok(xL) ? xL : v)) / (2 * cx);
-            const dy = ((ok(yU) ? yU : v) - (ok(yD) ? yD : v)) / (2 * cy);
-            const g2 = dx * dx + dy * dy, inv = 1 / Math.sqrt(g2 + 1), nx = -dx * inv, ny = -dy * inv, nz = inv;
-            let hs = 0;
-            for (let j = 0; j < nL; j++) { const L = Ls[j], dot = nx * L[0] + ny * L[1] + nz * L[2]; if (dot > 0) hs += dot; }
-            hs /= nL;
-            if (multi) hs = Math.max(0, Math.min(1, (hs - 0.35) * 1.6 + 0.35));
-            const o = i * 4;
-            if (mode === 'slope') {
-              const cls = g2 < T10 ? 0 : g2 < T20 ? 1 : g2 < T30 ? 2 : g2 < 1 ? 3 : 4;
-              const col = SL_COL[cls], k = 0.7 + 0.45 * hs;
-              px[o] = Math.min(255, col[0] * k); px[o + 1] = Math.min(255, col[1] * k); px[o + 2] = Math.min(255, col[2] * k); px[o + 3] = 255;
-            } else {
-              const k = 70 + 165 * hs;
-              px[o] = k; px[o + 1] = k; px[o + 2] = k * 0.98; px[o + 3] = 255;
+          for (let r = 0; r < sh; r++) {
+            const rU = r > 0 ? r - 1 : 0, rD = r < sh - 1 ? r + 1 : sh - 1;
+            const iy = (r > 0 && r < sh - 1) ? 0.5 / cy : 1 / cy;
+            for (let c = 0; c < sw; c++) {
+              const i = r * sw + c, v = d[i]; if (!ok(v)) continue;
+              const cL = c > 0 ? c - 1 : 0, cR = c < sw - 1 ? c + 1 : sw - 1;
+              const xL = d[r * sw + cL], xR = d[r * sw + cR], yU = d[rU * sw + c], yD = d[rD * sw + c];
+              const ix = (c > 0 && c < sw - 1) ? 0.5 / cx : 1 / cx;
+              const dx = ((ok(xR) ? xR : v) - (ok(xL) ? xL : v)) * ix;
+              const dy = ((ok(yU) ? yU : v) - (ok(yD) ? yD : v)) * iy;
+              const g2 = dx * dx + dy * dy, inv = 1 / Math.sqrt(g2 + 1), nx = -dx * inv, ny = -dy * inv, nz = inv;
+              let hs = 0;
+              for (let j = 0; j < nL; j++) { const L = Ls[j], dot = nx * L[0] + ny * L[1] + nz * L[2]; if (dot > 0) hs += dot; }
+              hs /= nL;
+              if (multi) hs = Math.max(0, Math.min(1, (hs - 0.35) * 1.6 + 0.35));
+              const o = i * 4;
+              if (mode === 'slope') {
+                const cls = g2 < T10 ? 0 : g2 < T20 ? 1 : g2 < T30 ? 2 : g2 < 1 ? 3 : 4;
+                const col = SL_COL[cls], k = 0.7 + 0.45 * hs;
+                px[o] = Math.min(255, col[0] * k); px[o + 1] = Math.min(255, col[1] * k); px[o + 2] = Math.min(255, col[2] * k); px[o + 3] = 255;
+              } else {
+                const k = 70 + 165 * hs;
+                px[o] = k; px[o + 1] = k; px[o + 2] = k * 0.98; px[o + 3] = 255;
+              }
             }
           }
           self.postMessage({ id, buf: px.buffer }, [px.buffer]);
@@ -8800,13 +8806,15 @@ const MAP2D = (() => {
     return ovWorker || null;
   }
   addEventListener('pagehide', () => { try { ovWorker && ovWorker.terminate && ovWorker.terminate(); } catch (e) {} ovWorker = null; });
-  function shadeInWorker(payload) {
+  function shadeInWorker(payload, transfer = false) {
     const w = getOvWorker();
     if (!w) return Promise.resolve(null);
     return new Promise(res => {
       const id = ++ovWSeq;
       ovWPending.set(id, res);
-      w.postMessage({ id, sun: { az: SUN.az, alt: SUN.alt, multi: SUN.multi }, ...payload });
+      const msg = { id, sun: { az: SUN.az, alt: SUN.alt, multi: SUN.multi }, ...payload };
+      if (transfer && payload.d && payload.d.buffer) w.postMessage(msg, [payload.d.buffer]);
+      else w.postMessage(msg);
     });
   }
   function buildOvHill(d, sw, sh, cx, cy, ok, reuseCv) {
@@ -9078,7 +9086,7 @@ const MAP2D = (() => {
   }
   // flat light in the map: the colour layer already carries its hillshade
   const hk = atmosHook; atmosHook = () => { hk(); if (on && L0) { L0.s = sun.intensity; L0.h = hemi.intensity; sun.intensity = 0; hemi.intensity = 2.2; scene.background = MAPBG; } };   // time of day changing under the map
-  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovPreShadeSlope, ovReshadeHill, sunKey, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
+  return { frame, enter, exit, toggle, syncR, center, loadAt, ovRaster, ovSlope, ovPreShadeSlope, ovReshadeHill, shadeInWorker, sunKey, panTo: (E, N) => { orbit.target.set(E - T.cx, orbit.target.y, T.cy - N); camera.position.x = orbit.target.x; camera.position.z = orbit.target.z + .001; kick(); }, get on() { return on; }, get busy() { return !!tw || wantBack; } };
 })();
 
 // ======================================================================
@@ -9737,6 +9745,11 @@ addEventListener('mousemove', e => {
   camera.quaternion.setFromEuler(ey); plc.dispatchEvent({ type: 'change' }); kick();
 }, true);
 
+// Progressive Zoom-Detail 2D LiDAR (HI2D) -> src/lidar2d-hi.js
+HI2D = createLidar2DHi({
+  PHONE, getINDEX: () => INDEX, readTileWindow, MAP2D,
+});
+
 // Tile-by-Tile 2D Change Detection (CHG2D) -> src/chg2d.js
 CHG2D = createChg2D({
   PHONE, proj4, defineEPSG, getWORK_EPSG: () => WORK_EPSG, getINDEX: () => INDEX, tilesIn,
@@ -9749,7 +9762,7 @@ const { LMAP, PROF2D: _PROF2D, BOX2D: _BOX2D, MEAS2D: _MEAS2D, ZBOX: _ZBOX } = c
   flyToLL: (...a) => flyToLL(...a),
   covLayer, drawMini, heightAt, cellVal,
   loadArea: (...a) => loadArea(...a),
-  applyColour, toast, PIN, PHOTOS, CHG, CHG2D, MAP2D,
+  applyColour, toast, PIN, PHOTOS, CHG, CHG2D, HI2D, MAP2D,
   getT: () => T, getINDEX: () => INDEX, getLoading: () => loading,
 });
 PROF2D = _PROF2D; BOX2D = _BOX2D; MEAS2D = _MEAS2D; ZBOX = _ZBOX;
