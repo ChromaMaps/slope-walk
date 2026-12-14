@@ -49,20 +49,27 @@ export function createLidar2D(ctx) {
       syncAlpha();
     }
 
-    // Works-anywhere 2D DEM sampler: high-res loaded T when inside it, otherwise bilinearly interpolated cached overview DEM
+    // Works-anywhere 2D DEM sampler: loaded 3D T (if sharp) -> zoomed HI2D detail (0.5-2 m) -> cached overview DEM
     function sampleAt(E, N) {
       const T = getT();
-      if (T && E >= T.x0 && E <= T.x1 && N >= T.y0 && N <= T.y1) {
+      if (T && T.cell <= 1.8 && E >= T.x0 && E <= T.x1 && N >= T.y0 && N <= T.y1) {
         const z = heightAt(E, N);
         if (isFinite(z)) {
           const gx = cellVal(T.GX, E, N), gy = cellVal(T.GY, E, N);
           const slope = isFinite(gx) && isFinite(gy) ? Math.atan(Math.hypot(gx, gy)) * 57.29578 : NaN;
           const aspect = isFinite(gx) && isFinite(gy) && slope > 0.5 ? (Math.atan2(-gx, -gy) * 180 / Math.PI + 360) % 360 : NaN;
-          return { z, slope, aspect, hiRes: true };
+          return { z, slope, aspect, hiRes: true, cell: T.cell };
         }
       }
-      if (!srcs.size || !getINDEX()) return null;
+      if (!getINDEX()) return null;
       const cand = tilesIn(E, N, E, N);
+      if (HI2D) {
+        for (const t of cand) {
+          const hi = HI2D.sampleAt(t, E, N);
+          if (hi) return hi;
+        }
+      }
+      if (!srcs.size) return null;
       for (const t of cand) {
         const hit = srcs.get(t);
         if (!hit || !hit.r || !hit.r.d) continue;
@@ -139,7 +146,8 @@ export function createLidar2D(ctx) {
         rm.innerHTML = '';
         return;
       }
-      rt.textContent = on ? (s.hiRes ? '2D LiDAR' : '2D LiDAR (~)') : 'Satellite';
+      const exactZ = s.hiRes || (s.cell && s.cell <= 2.2);
+      rt.textContent = on ? (exactZ ? '2D LiDAR' : '2D LiDAR (~)') : 'Satellite';
       rs.textContent = isFinite(s.slope) ? `${s.slope.toFixed(1)}°` : '–';
       const Tcur = getT();
       const isChgMode = $('colour').value === 'chg';
@@ -159,9 +167,10 @@ export function createLidar2D(ctx) {
             ? ` · Δ <b style="color:${dc < 0 ? '#8fb4ff' : '#ff8a7a'}">${dc >= 0 ? '+' : '−'}${Math.abs(dc).toFixed(2)} m</b>`
             : ` · <span style="opacity:.65">Δ 0.00 m</span>`)
         : '';
-      rr.innerHTML = `Elev ${s.hiRes ? '' : '~'}${s.z.toFixed(s.hiRes ? 2 : 1)} m${chgTxt}<br>E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
+      rr.innerHTML = `Elev ${exactZ ? '' : '~'}${s.z.toFixed(exactZ ? 2 : 1)} m${chgTxt}<br>E ${E.toFixed(1)} · N ${N.toFixed(1)}`;
       const asp = isFinite(s.aspect) ? `Faces ${DIRS[Math.round(s.aspect / 45) % 8]} (${s.aspect.toFixed(0)}°)` : '';
-      rm.innerHTML = [llTxt, asp, dcSrc || (s.hiRes ? 'High-res DEM' : 'Overview DEM')].filter(Boolean).join('<br>');
+      const demSrc = s.hiRes ? 'High-res DEM' : s.cell ? `2D LiDAR (${s.cell.toFixed(1)} m)` : 'Overview DEM';
+      rm.innerHTML = [llTxt, asp, dcSrc || demSrc].filter(Boolean).join('<br>');
     });
     function mount() {
       if (pane) return;
@@ -183,7 +192,22 @@ export function createLidar2D(ctx) {
         if (Math.abs((cur.x - PAD) - paintOrigin.x) > PAD - 24 || Math.abs((cur.y - PAD) - paintOrigin.y) > PAD - 24) redraw();
       });
       map.on('resize viewreset', () => { if (!zooming) redraw(); });
-      map.on('moveend', () => { if (!on) return; redraw(); gatherGen++; if (building) dirty = true; else gather(); });
+      map.on('moveend', () => {
+        if (!on) return;
+        redraw();
+        gatherGen++;
+        scheduleGather(160);
+      });
+    }
+    let gatherT = 0;
+    function scheduleGather(delay) {
+      clearTimeout(gatherT);
+      if (delay <= 0) { gatherT = 0; if (building) dirty = true; else gather(); return; }
+      gatherT = setTimeout(() => { gatherT = 0; if (!on) return; if (building) dirty = true; else gather(); }, delay);
+    }
+    function currentMpp() {
+      const lat = map.getCenter().lat;
+      return 156543.03392 * Math.cos(lat * Math.PI / 180) / (2 ** map.getZoom());
     }
     // Non-blocking tile-by-tile 2D Change progress badge (auto-hides when idle)
     const chgProgEl = document.createElement('div');
@@ -284,15 +308,15 @@ export function createLidar2D(ctx) {
             }
           }
         } else if (!wantChg && HI2D && on && myGen === gatherGen && getINDEX() === INDEX) {
-          // Progressive zoom-detail 2D LiDAR (Hillshade & Slope): sharpens visible tiles automatically as you zoom in
-          const tier = HI2D.tierForZoom(map.getZoom());
+          // Progressive zoom-detail 2D LiDAR (Hillshade & Slope): sharpens automatically by screen m/px up to native 0.5 m
+          const tier = HI2D.tierForMpp(currentMpp());
           if (tier > 0) {
             HI2D.syncIndex();
             const hList = visAll.slice(0, HI2D.capForTier(tier)).filter(t => HI2D.needsWork(t, tier, wantSlope));
             if (hList.length) {
               let hNext = 0, hDone = 0;
               const hTotal = hList.length, hConc = Math.min(2, hTotal);
-              const tLbl = tier === 2 ? 'Hi-res' : 'Detail';
+              const tLbl = HI2D.labelForTier(tier);
               setChgProg(`${tLbl} 0 / ${hTotal}…`, true);
               await Promise.all(Array.from({ length: hConc }, async () => {
                 while (on && myGen === gatherGen && hNext < hTotal && getINDEX() === INDEX) {
@@ -335,7 +359,7 @@ export function createLidar2D(ctx) {
         blit(s, tileCv, cwCss, chCss, dpr);
       }
       const T0 = getT();
-      const skipCoarseLoaded = (wantChg && T0 && T0.cell > 1.8) || (!wantChg && HI2D && HI2D.tierForZoom(map.getZoom()) > 0 && T0 && T0.cell > 2.2);
+      const skipCoarseLoaded = (wantChg && T0 && T0.cell > 1.8) || (!wantChg && HI2D && HI2D.tierForMpp(currentMpp()) > 0 && T0 && T0.cell > 2.2);
       if (loaded && !skipCoarseLoaded) blit(loaded, loaded.cv, cwCss, chCss, dpr);
       gctx.setTransform(1, 0, 0, 1, 0, 0);
     }
@@ -380,6 +404,7 @@ export function createLidar2D(ctx) {
       if (PIN) { if (v || document.body.classList.contains('bigmap')) PIN.refresh(); else PIN.hide(); }
       if (!v) {
         gatherGen++;
+        clearTimeout(gatherT); gatherT = 0;
         setChgProg('');
         cancelAnimationFrame(mt);
         PROF2D.cancel(); BOX2D.cancel();
@@ -390,8 +415,8 @@ export function createLidar2D(ctx) {
       if (v) { draw(); updateScale(); gather().catch(e => console.warn('lidar map', e)); setTimeout(redraw, 300); }
       if (instant) requestAnimationFrame(() => { if (cv) cv.style.transition = 'opacity .25s'; });
     }
-    addEventListener('pagehide', () => { clearTimeout(shrinkT); freeLoaded(); srcs.clear(); if (cv) { cv.width = 0; cv.height = 0; } });
-    return { setOn, setAlpha, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; gatherGen++; if (building) dirty = true; else gather(); } };
+    addEventListener('pagehide', () => { clearTimeout(shrinkT); clearTimeout(gatherT); freeLoaded(); srcs.clear(); if (cv) { cv.width = 0; cv.height = 0; } });
+    return { setOn, setAlpha, sampleAt, updateScale, photos, get alpha() { return alpha; }, get on() { return on; }, get n() { return srcs.size; }, get busy() { return building; }, refresh: () => { freeLoaded(); if (!on) return; gatherGen++; scheduleGather(0); } };
   })();
 
   // ---- PROF2D: 2D LiDAR cross-section profile (draggable A/B ends + Global Mapper slope angle tool) ----
@@ -484,8 +509,8 @@ export function createLidar2D(ctx) {
 
     function buildProfile(E0, N0, E1, N1, len, keepOnEmpty) {
       const T = getT();
-      const step = T ? Math.max(0.5, T.cell * 0.8) : Math.max(1.5, len / 180);
-      const Nsamp = Math.max(40, Math.min(240, Math.round(len / step)));
+      const step = T && T.cell <= 1.8 ? Math.max(0.5, T.cell * 0.8) : Math.max(0.75, len / 220);
+      const Nsamp = Math.max(40, Math.min(260, Math.round(len / step)));
       const isChgMode = $('colour').value === 'chg';
       const hasTCh = !!(T && T.CH && isChgMode && T.cell <= 1.8);
       const hasTileCh = !!(isChgMode && CHG2D && CHG && CHG.files && CHG.files.length > 0);
