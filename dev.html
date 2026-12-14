@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f1418">
-<link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+<link rel="preconnect" href="https://server.arcgisonline.com">
 <link rel="stylesheet" href="./src/styles.css">
 <script type="importmap">
 { "imports": {
@@ -2778,7 +2778,7 @@ const utm = (lat, lon) => toLL.inverse([lon, lat]);
 const map = L.map('map', { preferCanvas: true, zoomControl: false, attributionControl: true, worldCopyJump: false, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 110, wheelDebounceTime: 25 })
   .setView([56.5, -112.5], 6);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
-const BASE_OPT = { maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, updateWhenZooming: false, updateInterval: 100, crossOrigin: true };
+const BASE_OPT = { maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, updateWhenZooming: false, updateInterval: 100 };
 const BASE = {
   dark: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: ESRI_ATTR })],
   img: [L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...BASE_OPT, attribution: ESRI_ATTR })],
@@ -3204,9 +3204,10 @@ async function fetchImageryAtZoom(latN, latS, lonW, lonE, z, baseCv, baseMeta) {
   const coords = [];
   for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) coords.push([x, y]);
   let failed = 0;
+  const ESRI_CORS = 'https://services.arcgisonline.com/ArcGIS/rest/services/';
   await runPool(coords, 12, async ([x, y]) => {
     try {
-      const im = await loadImg(`${ESRI}World_Imagery/MapServer/tile/${z}/${y}/${x}`);
+      const im = await loadImg(`${ESRI_CORS}World_Imagery/MapServer/tile/${z}/${y}/${x}`);
       ctx.drawImage(im, (x - tx0) * 256, (y - ty0) * 256);
     } catch (e) { failed++; }
   });
@@ -3281,7 +3282,8 @@ async function ensureImagery() {
     imgTex = isFinal ? dropImage(tex0) : tex0;
     imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.flipY = false; imgTex.channel = 1;
     imgTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    imgFor = myT; myT.imgZ = img.z;
+    if (isFinal) imgFor = myT;
+    myT.imgZ = img.z;
     myT.imgMeta = { z: img.z, ox: img.ox, oy: img.oy, canvas: { width: img.canvas.width, height: img.canvas.height } };
     if (mesh && T === myT) {
       mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(imageryUVs(myT.imgMeta), 2).onUpload(dropCPU));
