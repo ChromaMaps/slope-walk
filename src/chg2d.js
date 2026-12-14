@@ -167,24 +167,36 @@ export function createChg2D(ctx) {
     }
   }
 
+  // Sample median vertical offset on gentle DRY terrain only (slope ~0.25°–11.3°):
+  // excludes dead-flat hydro-flattened rivers/lakes (g2 <= 2e-5) so water-level changes never hijack a tile's datum offset!
   function gentleMedian(D, GX, GY) {
     const g = [], all = [];
     for (let i = 0; i < D.length; i += 2) {
       const d = D[i];
       if (!(d === d)) continue;
-      if ((i & 7) === 0) all.push(d);
       const gx = GX[i], gy = GY[i];
-      if (gx === gx && gy === gy && gx * gx + gy * gy < 0.04) g.push(d);
+      if (!(gx === gx && gy === gy)) continue;
+      const g2 = gx * gx + gy * gy;
+      if (g2 > 2e-5 && g2 < 0.04) g.push(d);
+      else if (g2 > 2e-5 && (i & 7) === 0) all.push(d);
     }
-    if (g.length >= 120) {
+    if (g.length >= 160) {
       g.sort((a, b) => a - b);
       return { med: g[g.length >> 1], nGentle: g.length * 2 };
     }
-    if (all.length >= 40) {
+    if (all.length >= 80) {
       all.sort((a, b) => a - b);
       return { med: all[all.length >> 1], nGentle: g.length * 2 };
     }
     return { med: corridorMed, nGentle: g.length * 2 };
+  }
+
+  function safeTileMed(m, nGentle) {
+    if (!Number.isFinite(m)) return corridorMed;
+    if (nGentle < 320 && corridorMeds.length) return corridorMed;
+    // Outlier guard: neighboring tiles in the same corridor don't jump >0.25 m vertically at a 1 km grid line
+    if (corridorMeds.length >= 2 && Math.abs(m - corridorMed) > 0.25) return corridorMed;
+    return m;
   }
 
   function recordCorridorMed(m) {
@@ -300,8 +312,8 @@ export function createChg2D(ctx) {
     }
 
     const gm0 = gentleMedian(D0, GX, GY);
-    const reliable = gm0.nGentle >= 250;
-    let med0 = reliable ? gm0.med : (corridorMeds.length ? corridorMed : gm0.med);
+    const reliable = gm0.nGentle >= 320;
+    let med0 = safeTileMed(gm0.med, gm0.nGentle);
     let DA = null, medA = med0;
 
     if (reliable) {
@@ -311,10 +323,12 @@ export function createChg2D(ctx) {
         if (cr && cr.D) {
           DA = cr.D;
           const gmA = gentleMedian(DA, GX, GY);
-          medA = gmA.nGentle >= 250 ? gmA.med : cr.med;
+          medA = safeTileMed(gmA.nGentle >= 320 ? gmA.med : cr.med, gmA.nGentle);
         }
       } catch (e) { console.warn('chg2d coreg', tile.name, e); }
-      recordCorridorMed(DA ? medA : med0);
+      if (Math.abs((DA ? medA : med0) - corridorMed) <= 0.25 || corridorMeds.length < 2) {
+        recordCorridorMed(DA ? medA : med0);
+      }
     }
 
     const rec = {
