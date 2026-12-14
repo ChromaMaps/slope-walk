@@ -3804,7 +3804,6 @@ function cycleDriveCam() {
   Object.assign(DCAM, DCAM_VIEWS[DCAM.view]); DCAM.yawOff = 0; towCam();
   if (truckModel && truckModel.parts.glass) truckModel.parts.glass.opacity = DCAM.view === 'cab' ? 0.06 : 0.3;
   camera.near = DCAM.view === 'cab' ? 0.05 : 0.3; camera.updateProjectionMatrix();
-  toast({ chase: 'Camera: chase', cab: 'Camera: driver', high: 'Camera: high chase' }[DCAM.view], 1200);
 }
 const CAB_EYE = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cq2 = new THREE.Quaternion(), _ce = new THREE.Euler(0, 0, 0, 'YXZ');
 function driveCamera(s, h, snap) {
@@ -3957,7 +3956,7 @@ const HELI = {
   yawMax: 1.2,                         // rad/s
   linDrag: 0.08, quadDrag: 0.0025,     // 1/s, 1/m
   ceiling: 500,                        // m above ground
-  spool: 1.2,                          // rotor spool-up rate (≈ 2 s to flying rpm)
+  spool: 2.4,                          // quick rotor spool-up (~1 s to flying rpm)
   slopeMax: 8,                         // ° — steepest ground the skids can sit on (⚙ setting)
   landVy: 3, landVh: 5,                // m/s — touchdown faster than this is a hard landing / terrain strike
   resetAGL: 6,                         // m — where a hard landing puts you back
@@ -4237,7 +4236,7 @@ function poseHeli(s) {
 }
 const HCAM_VIEWS = { chase: { pitch: 0.22, dist: 22 }, high: { pitch: 0.85, dist: 60 }, cockpit: { pitch: 0.14, dist: 0 }, pilot: { pitch: 0.12, dist: 2.7 }, belly: { pitch: 0, dist: 0 } };
 const HCAM = { view: 'chase', order: ['chase', 'high', 'cockpit', 'pilot', 'belly'],
-               names: { chase: 'chase', high: 'high chase', cockpit: 'cockpit (drag to look around)', pilot: 'pilot, through the windscreen (drag to move round, wheel to zoom)', belly: 'belly cam: straight down' } };
+               names: { chase: 'chase', high: 'high', cockpit: 'cockpit', pilot: 'pilot', belly: 'belly' } };
 const PILOT_HEAD = new THREE.Vector3(0.45, 0.78, -0.64), _pv = new THREE.Vector3(), _ph = new THREE.Vector3();
 const COCKPIT_EYE = new THREE.Vector3(0.45, 0.78, -0.68);          // true pilot eye position: right seat, clear view of binnacle, chin bubble, cyclic, collective, & overhead console
 function setHeliView(v, quiet) {
@@ -4245,7 +4244,6 @@ function setHeliView(v, quiet) {
   if (heliModel) heliModel.parts.glass.opacity = v === 'cockpit' ? 0.06 : v === 'pilot' ? 0.14 : 0.3;   // see out clearly from inside
   camera.near = v === 'cockpit' || v === 'pilot' ? 0.05 : 0.3; camera.updateProjectionMatrix();
   $('cross').style.display = v === 'belly' ? 'block' : 'none';
-  if (!quiet) toast('Camera: ' + HCAM.names[v], 1400);
 }
 function heliCamera(s, h, snap) {
   if (HCAM.view === 'pilot') {                                    // in front of the windscreen, looking back at the pilot
@@ -4308,10 +4306,9 @@ function enterHeli(prev, at) {
       if (!isFinite(groundY(x, z))) { x = truck.pos.x; z = truck.pos.z; }
     } else { x = camera.position.x + tf.x * 10; z = camera.position.z + tf.z * 10; }
     heli = spawnHeli(x, z, yaw);
-    if (!heli) { toast('No ground here to set the helicopter down.'); setMode('orbit'); return; }
+    if (!heli) { toast('No ground here'); setMode('orbit'); return; }
     heli.T = T;
   }
-  if (heli.rpm < 0.9) toast('Rotor spooling up… then hold Space to lift off', 3000);
   setHeliView(HCAM.view, true);
   apUI.refresh();
   poseHeli(heli); heliCamera(heli, 0, true);
@@ -4324,7 +4321,7 @@ function leaveHeli(next) {
   if (!s.landed) {                                                         // switching mode in the air: set it down below
     const g = heliGround(s, s.pos.x, s.pos.z);
     if (isFinite(g)) { s.groundZ = g; s.pos.y = g + HELI.skidH; }
-    s.landed = true; toast('Helicopter set down below you', 2000);
+    s.landed = true;
     const att = skidAttitude(); if (att) { s.gp = att.gp; s.gz = att.gz; s.sink = g - att.avg; }
   }
   s.vel.set(0, 0, 0); s.yawRate = 0; s.pitch = 0; s.roll = 0; s.rpm = 0; s.agl = 0;
@@ -4345,7 +4342,6 @@ function resetHeli() {
   const g = heliGround(s, s.pos.x, s.pos.z);
   if (isFinite(g)) { s.groundZ = g; s.pos.y = g + HELI.skidH; }
   s.vel.set(0, 0, 0); s.yawRate = 0; s.pitch = 0; s.roll = 0; s.landed = true; s.event = '';
-  toast('Helicopter reset: set down on the ground', 1500);
 }
 
 // ---------- per frame ----------
@@ -4386,7 +4382,7 @@ function heliReadout() {
   const vh = Math.hypot(s.vel.x, s.vel.z) * 3.6, hdg = ((s.yaw * 180 / Math.PI) % 360 + 360) % 360;
   const sl = s.skidSlope, lim = HELI.slopeMax;
   const skid = isFinite(sl) && (s.landed || s.agl < 15) ? `${s.landed ? 'Landed · ' : ''}<span style="color:${sl > lim ? '#ff6b5a' : 'inherit'}">skid slope ${sl.toFixed(1)}° / ${lim}°</span>` : '';
-  const flags = [s.rpm < 0.9 ? `Rotor spooling ${(s.rpm * 100).toFixed(0)}%` : '', skid, s.edge ? 'Edge of loaded area' : '', s.ceiling ? `Ceiling ${HELI.ceiling} m AGL` : ''].filter(Boolean).join(' · ');
+  const flags = [skid, s.edge ? 'Area edge' : '', s.ceiling ? `Ceiling ${HELI.ceiling} m` : ''].filter(Boolean).join(' · ');
   $('rSlope').textContent = `${vh.toFixed(0)} km/h`;
   const apTxt = AP ? `<br><span style="color:#ff9f43">AP ${esc(AP.name)} · ${((AP.path.len - AP.s) / 1000).toFixed(2)} km to go · ${AP.agl} m AGL · off line ${Math.abs(AP.cross).toFixed(0)} m</span>` : '';
   $('rRest').innerHTML = `Elev ${(s.pos.y / vex + T.z0).toFixed(0)} m · ${s.agl.toFixed(0)} m up<br>E ${E.toFixed(1)} · N ${N.toFixed(1)}` + (flags ? `<br><span style="color:var(--acc)">${flags}</span>` : '') + apTxt;
@@ -4786,8 +4782,8 @@ const TBTN = {   // [icon, label, action, extra class]   action: {press: button}
   orbit: [[SVGI.walk, 'Walk', { press: 0 }]],
   walk:  [[SVGI.eye, 'View', { fn: () => window.TPCAM?.toggle() }, 'sm'], [SVGI.boost, 'Sprint', { hold: 'lt' }, 'sp'], [SVGI.jump, 'Jump', { press: 0 }, 'big']],
   fly:   [[SVGI.sprint, 'Fast', { hold: 'lt' }], [SVGI.walk, 'Walk', { press: 10 }], [SVGI.up, 'Up', { hold: 12 }], ['', '', null], ['', '', null], [SVGI.down, 'Down', { hold: 13 }]],
-  drive: [],                                     // left stick: up = go, down = brake / reverse, sideways = steer
-  heli:  [],
+  drive: [[SVGI.eye, 'View', { fn: () => cycleDriveCam() }, 'sm'], [SVGI.reset, 'Reset', { fn: () => resetTruck() }, 'sm']],   // left stick: gas/reverse + steer; compact View & Reset on right
+  heli:  [[SVGI.eye, 'View', { fn: () => cycleDriveCam() }, 'sm'], [SVGI.reset, 'Reset', { fn: () => resetHeli() }, 'sm']],
 };
 const HINTS = { walk: ['move', 'look'], fly: ['move', 'look'], drive: ['drive · steer', 'look'], heli: ['climb · turn', 'fly'] };
 
@@ -4895,7 +4891,7 @@ const TOUCHUI = (() => {
       camera.quaternion.setFromEuler(euler);
     } else if (mode === 'drive' || mode === 'heli') {
       DCAM.yawOff -= dx * 0.0065;
-      const pMin = mode === 'heli' && HCAM.view === 'cockpit' ? -0.7 : 0.04;
+      const pMin = (mode === 'heli' && HCAM.view === 'cockpit') || (mode === 'drive' && DCAM.view === 'cab') ? -0.65 : 0.04;
       DCAM.pitch = Math.min(1.4, Math.max(pMin, DCAM.pitch + dy * 0.005));
       DCAM.lastInput = performance.now();
     }
@@ -4955,11 +4951,7 @@ const PHONEUI = (() => {
   $('go').addEventListener('keydown', e => { if (e.key === 'Enter') setTimeout(() => drawer(false), 50); });
   $('empty').querySelector('.card').insertAdjacentHTML('beforeend', '<p style="margin-top:14px"><button class="primary" id="emptyMenu">☰ Open menu</button></p>');
   $('emptyMenu').onclick = () => drawer(true);
-  let hinted = false;
-  function hintLandscape(m) {
-    if (hinted || m === 'orbit' || innerWidth > innerHeight) return;
-    hinted = true; toast('Tip: turn your phone sideways for a wider view', 3000);
-  }
+  function hintLandscape() {}
   return { placeSun: () => { $('sunSlot').appendChild($('sunGrp')); return true; }, drawer, hintLandscape };
 })();
 function onModeUI(m) {
@@ -5022,7 +5014,7 @@ const AREA = (() => {
     const E = Math.round((box[0] + box[2]) / 2), N = Math.round((box[1] + box[3]) / 2);
     const name = `Area E${E} N${N} (${Math.round(box[2] - box[0])} m)`;
     const head = new TextEncoder().encode(JSON.stringify({ v: 1, name, epsg: WORK_EPSG, box, cell, nx, ny, zmin, scale,
-      sites: sitesKml(t), tiles: t.tiles.length, created: new Date().toISOString() }));
+      sites: res === 'phone' ? '' : sitesKml(t), tiles: t.tiles.length, created: new Date().toISOString() }));
     const off = 8 + head.length + ((8 + head.length) & 1);
     const raw = new Uint8Array(off + q.byteLength);
     raw.set(new TextEncoder().encode(MAGIC), 0); new DataView(raw.buffer).setUint32(4, head.length, true);
@@ -5060,10 +5052,12 @@ const AREA = (() => {
       buildMesh();
       T.loadMs = performance.now() - t0; T.auto = false; T.pkg = h.name;
       T.center = [(h.box[0] + h.box[2]) / 2, (h.box[1] + h.box[3]) / 2]; T.radius = Math.max(h.box[2] - h.box[0], h.box[3] - h.box[1]) / 2;
-      if (h.sites) { try { parseKml(h.sites, label || h.name); } catch (e) { console.warn('area sites', e); } }
+      const isGuest = document.body.classList.contains('mp-guest');
+      if (h.sites && !isGuest) { try { parseKml(h.sites, label || h.name); } catch (e) { console.warn('area sites', e); } }
       renderInfo(); showTerrainUI();
       frameOn(T.center[0], T.center[1], T.radius);
-      buildOverlay(); buildContours(); drawMini(); showLoadedOnMap(); TOD.refresh(); WATER.refresh(); MP.onTerrain();
+      if (!isGuest) { buildOverlay(); buildContours(); drawMini(); showLoadedOnMap(); }
+      TOD.refresh(); WATER.refresh(); MP.onTerrain();
       if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
       if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
       return true;
@@ -5187,9 +5181,9 @@ const MP = (() => {
         break;
       case 'area':
         st.expect = { name: m.name, size: m.size };
-        if (m.from !== myId) busy(`Receiving area from the host… (${(m.size / 1048576).toFixed(1)} MB)`);
+        if (m.from !== myId) busy('Loading terrain…');
         break;
-      case 'area-ok': toast(`Area shared with the room (${(m.size / 1048576).toFixed(2)} MB)`, 2000); break;
+      case 'area-ok': toast('Room ready', 1400); break;
       case 'S': for (const [id, s] of Object.entries(m.p)) if (id !== myId) snap(id, s); break;
       case 'ping': showPing(m); gestureOf(m.from, 'point'); break;
       case 'summon': if (st.role === 'guest') summoned(m); break;
@@ -5288,14 +5282,16 @@ const MP = (() => {
   }
   function summoned(m) {
     if (!T) return;
-    placeNear(m.E, m.N, m.y); toast('The host brought everyone here', 2500);
+    placeNear(m.E, m.N, m.y); toast('Host brought everyone here', 1600);
   }
   function goTo(id) {
     if (id === myId || !T) return;
     const s = avatars.get(id)?.snaps.at(-1);
     if (!s) return toast('No position yet', 1200);
-    if (!isFinite(heightAt(s.E, s.N))) return toast('That person is outside the loaded area', 2000);
+    if (!isFinite(heightAt(s.E, s.N))) return toast('Outside area', 1600);
     placeNear(s.E, s.N, s.y);
+    if (typeof LAYOUT !== 'undefined' && LAYOUT.close) LAYOUT.close();
+    if (PHONE) PHONEUI.drawer(false);
   }
 
   // ---------- my state ----------
@@ -5311,17 +5307,20 @@ const MP = (() => {
     return { m: mode, E, N, z: (camera.position.y - EYE * vex) / vex + T.z0, y: yaw, p: pitch };
   }
   function sendState(now) {
-    if (!active() || !T || !st.placed && st.role === 'guest') return;
+    if (!active() || !T || (!st.placed && st.role === 'guest')) return;
+    if (!st.force && now - st.lastSend < 150) return;                 // avoid 60 Hz serialization/GC overhead on mobile
+    if (now - st.lastHb > 2000) { st.force = true; st.lastHb = now; }
     let s = selfAbs(); if (!s) return;
     if (st.following) s = { ...(st.last && st.last.m !== 'orbit' ? st.last : s), m: 'watch' };   // watching the host: my walker steps out of the way
     const l = st.last;
     s.v = MYCREW.profile();
-    const moved = !l || st.force || l.m !== s.m || JSON.stringify(s.v) !== JSON.stringify(l.v) || Math.hypot(s.E - l.E, s.N - l.N) > 0.05 || Math.abs(s.z - l.z) > 0.05 || Math.abs(wrapPI(s.y - l.y)) > 0.03 || Math.abs((s.p || 0) - (l.p || 0)) > 0.03 || Math.abs((s.r || 0) - (l.r || 0)) > 0.03;
-    if (moved && now - st.lastSend >= 150) {
+    const profSig = JSON.stringify(s.v);
+    const moved = !l || st.force || l.m !== s.m || profSig !== st.lastProf || Math.hypot(s.E - l.E, s.N - l.N) > 0.05 || Math.abs(s.z - l.z) > 0.05 || Math.abs(wrapPI(s.y - l.y)) > 0.03 || Math.abs((s.p || 0) - (l.p || 0)) > 0.03 || Math.abs((s.r || 0) - (l.r || 0)) > 0.03;
+    if (moved) {
       const r = v => Math.round(v * 100) / 100;
       send({ t: 's', m: s.m, E: r(s.E), N: r(s.N), z: r(s.z), y: Math.round(s.y * 1000) / 1000, p: s.p != null ? Math.round(s.p * 1000) / 1000 : undefined, r: s.r != null ? Math.round(s.r * 1000) / 1000 : undefined, v: s.v });
-      st.last = s; st.lastSend = now; st.lastHb = now; st.force = false;
-    } else if (now - st.lastHb > 2000) { st.force = true; st.lastHb = now; }   // idle: re-send my position every 2 s (late joiners find me)
+      st.last = s; st.lastProf = profSig; st.lastSend = now; st.lastHb = now; st.force = false;
+    }
   }
 
   // ---------- avatars: voxel crew. Body, gear, vehicle and paint ride along with each player's state (v) ----------
@@ -5488,7 +5487,7 @@ const MP = (() => {
     const host = st.players.get(st.hostId);
     $('followTxt').innerHTML = SVGI.eye + ` Following ${esc(host ? host.name : 'the host')}`;
     $('followBar').classList.remove('hidden');
-    if (announce) toast(`Following ${host ? host.name : 'the host'} — drag to look around, Stop to roam`, 3500);
+    if (announce) toast(`Following ${host ? host.name : 'host'}`, 1800);
   }
   function stopFollow(msg) {
     st.followAt = null;
@@ -5610,7 +5609,7 @@ const MP = (() => {
       .bindTooltip(esc(m.name), { className: 'sw', permanent: true, direction: 'top', offset: [0, -8] }).addTo(map);
     pings.push({ g, el, mk, t0: performance.now(), ring, beam, from: m.from || m.name });
     st.lastPing = m;
-    if (m.from !== myId) toast(`${m.name} pinged a spot${TOUCH ? '' : ' — Shift+G to look'}`, 2500);
+    if (m.from !== myId) toast(`${m.name} pinged`, 1600);
     kick();
   }
   function framePings(now) {
@@ -5644,9 +5643,15 @@ const MP = (() => {
     const url = joinUrl(st.code);
     let svg = '';
     try { const q = qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { svg = ''; }
-    $('mpQR').innerHTML = `<button class="x" id="mpQRx" title="Hide">✕</button><div class="k">Scan to join Slope Walk</div>${svg}
-      <div class="code">${esc(st.code)}</div><div class="url">${esc(url)}</div><div class="k" style="margin-top:6px">${st.players.size} in the room</div>`;
+    $('mpQR').innerHTML = `<button class="x" id="mpQRx" title="Hide">✕</button><div class="k">Scan to join</div>${svg}
+      <div class="code">${esc(st.code)}</div><button type="button" id="mpCopyLink" class="mpCopyBtn">Copy link</button><div class="k" style="margin-top:6px">${st.players.size} in room</div>`;
     $('mpQRx').onclick = () => $('mpQR').classList.add('hidden');
+    $('mpCopyLink').onclick = async e => {
+      e.currentTarget.blur();
+      if (PHONE && navigator.share) { try { await navigator.share({ title: 'Slope Walk', url }); return; } catch (err) { if (err.name === 'AbortError') return; } }
+      try { await navigator.clipboard.writeText(url); toast('Link copied', 1400); }
+      catch (err) { toast('Room code: ' + st.code, 2000); }
+    };
   }
 
   // ---------- Phase C: Free one-click relay diagnostics (HTTPS + WebSocket probe) ----------
@@ -5792,19 +5797,24 @@ const MP = (() => {
     if (h) pingAt(h.x + T.cx, T.cy - h.z);
   });
 
+  // Clean minimal waiting card for phone/web guests (replaces desktop LiDAR instructions)
+  function showGuestWait(msg) {
+    const c = $('empty')?.querySelector('.card');
+    if (c) c.innerHTML = `<h1>Slope <span style="color:var(--acc)">Walk</span></h1><p id="mpWait" style="color:var(--acc);margin-top:8px">${esc(msg)}</p>`;
+  }
   // name prompt (join by code / QR link)
   function askName(code) {
     const dlg = document.createElement('div'); dlg.id = 'mpDlg';
-    dlg.innerHTML = `<div class="card"><h2>Join Slope Walk</h2><div class="k">Room <span class="code">${esc(code)}</span></div>
+    dlg.innerHTML = `<div class="card"><h2>Join room <span class="code">${esc(code)}</span></h2>
       <input type="text" id="mpDlgName" maxlength="24" placeholder="Your name" autocomplete="nickname" value="${esc(nameIn.value)}">
-      <button class="primary" id="mpDlgGo">Join</button><div class="k" style="margin-top:8px;font-size:11px">You'll appear to everyone with this name.</div></div>`;
+      <button class="primary" id="mpDlgGo">Join</button></div>`;
     document.body.appendChild(dlg);
     const inp = $('mpDlgName'); setTimeout(() => inp.focus(), 50);
     const go = () => {
       const n = inp.value.trim(); if (!n) { inp.focus(); return; }
       nameIn.value = n; nameIn.onchange(); dlg.remove();
       if (PHONE) PHONEUI.drawer(false);
-      $('empty').querySelector('h1').insertAdjacentHTML('afterend', '<p id="mpWait" style="color:var(--acc)">Joining the room… the host\'s area will load here.</p>');
+      showGuestWait(`Joining room ${code}…`);
       connect(code, 'guest');
     };
     $('mpDlgGo').onclick = go;
@@ -5814,8 +5824,8 @@ const MP = (() => {
   let back = null; try { back = JSON.parse(sessionStorage.getItem('sw.mproom') || 'null'); } catch (e) {}
   if (back && back.code && nameIn.value.trim() && (!qr || qr === back.code)) {   // page reloaded mid-session: straight back in
     setTimeout(() => {
-      if (back.role === 'guest') $('empty').querySelector('h1').insertAdjacentHTML('afterend', '<p id="mpWait" style="color:var(--acc)">Rejoining the room…</p>');
-      connect(back.code, back.role); toast(`Rejoining room ${back.code}…`, 2000);
+      if (back.role === 'guest') showGuestWait(`Rejoining room ${back.code}…`);
+      connect(back.code, back.role);
     }, 300);
   } else if (qr.length >= 4) setTimeout(() => askName(qr), 300);
   addEventListener('beforeunload', () => { st.want = false; });
@@ -5978,7 +5988,7 @@ const TOD = (() => {
     },   // rebuild sky/light from scratch (weather changed)
     lampToggle() {
       if (!st.on) { toast('Turn on 🌗 day & night first', 1500); return; }
-      if (!PERF.spot) { toast('Lights are off on phones to keep it smooth', 1800); return; }
+      if (!PERF.spot) return;
       st.lampAuto = false; st.lampOn = !st.lampOn; lights();
       toast(st.lampOn ? (mode === 'drive' ? 'Headlights on' : mode === 'heli' ? 'Searchlight on' : 'Headlamp on') : 'Lights off', 1000);
     },

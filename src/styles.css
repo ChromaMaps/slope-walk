@@ -222,6 +222,8 @@
         border-radius:14px;padding:14px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.45);max-width:92vw}
   #mpQR svg{background:#fff;border-radius:8px;display:block;margin:6px auto;width:200px;height:200px}
   #mpQR .code{font-size:30px;font-weight:700;letter-spacing:.18em;color:#fff;font-family:'JetBrains Mono',ui-monospace,monospace}
+  #mpQR .mpCopyBtn{margin-top:8px;padding:6px 14px;border-radius:999px;border:1px solid rgba(79,209,197,.5);background:rgba(79,209,197,.16);color:#9ef2ea;font:600 12px system-ui;cursor:pointer}
+  #mpQR .mpCopyBtn:hover{background:rgba(79,209,197,.28);color:#fff}
   #mpQR .url{font-size:12px;color:var(--mute);word-break:break-all;max-width:260px;margin:0 auto}
   #mpQR .x{position:absolute;top:6px;right:8px;background:none;border:none;color:var(--mute);font-size:16px;cursor:pointer}
   #mpDlg{position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:center;justify-content:center}
@@ -695,8 +697,9 @@
   #tFull.hidden{display:none}
   #tFull .t{display:none}
   html.phone .seg button svg.i{width:20px;height:20px}
-  /* guests (phones joining a room): a much smaller bar — map, how you move, talk, room, full screen */
-  body.mp-guest #tLidar,body.mp-guest #tView,body.mp-guest #tWx,body.mp-guest #tSet{display:none!important}
+  /* guests (phones joining a room): clean, fun minimal bar — Walk, Fly, Vehicle, Crew, Chat/Emote, Room */
+  body.mp-guest #tLidar,body.mp-guest #tView,body.mp-guest #tWx,body.mp-guest #tSet,body.mp-guest #mpDiagBar,body.mp-guest #mpDiag{display:none!important}
+  html.phone body.mp-guest #top .brand,html.phone body.mp-guest #barFold,html.phone body.mp-guest #barOpen,html.phone body.mp-guest #pingBtn,html.phone body.mp-guest [data-mode=orbit]{display:none!important}
   body.mp-guest .lbl{display:none!important}
   body.mp-guest #p_mp h4{font-size:0}
   body.mp-guest #p_mp h4::after{content:"Room";font-size:11px}
@@ -707,6 +710,7 @@
   body.mp-guest #mpLeave{grid-column:1/-1;justify-content:center!important}
   body.mp #tapeBtn,body.mp #pinBtn,body.mp #tSites,body.mp #tPhotos,body.mp #tapeBox{display:none!important}   /* rooms: no tape, pins, sites or photos */
   body.mp-guest #tMap,body.mp-guest #mini,body.mp-guest #mapOv{display:none!important}
+  html.phone body.mp-guest.mv-heli #tbtns{top:calc(68px + env(safe-area-inset-top))}
   html.phone #read,body.mp-guest #read{display:none!important}
 
   /* ===== loading: isometric cube terrain, "Loading" with a soft shimmer ===== */
