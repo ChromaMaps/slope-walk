@@ -76,9 +76,10 @@
   #presX{display:none}
   body.presenter #presX{display:block;position:fixed;top:14px;right:14px;z-index:90;opacity:.35}
   body.presenter #presX:hover{opacity:1}
-  #followBar{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:#0f1418e6;border:1px solid var(--acc);color:#fff;border-radius:999px;padding:6px 8px 6px 14px;font-size:13px;box-shadow:0 4px 18px #0007}
+  #followBar{position:fixed;left:50%;top:calc(62px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:rgba(14,20,25,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(79,209,197,.65);color:#fff;border-radius:999px;padding:6px 8px 6px 14px;font:500 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
   #followBar.hidden{display:none}
-  #followBar button{padding:4px 12px;border-radius:999px}
+  #followBar button{padding:4px 12px;border-radius:999px;background:rgba(79,209,197,.22);border:1px solid rgba(79,209,197,.6);color:#9ef2ea;font:600 12px system-ui;cursor:pointer}
+  #followBar button:hover{background:#4fd1c5;color:#0d1418}
   #mpFollow.on{background:var(--acc);color:#111;border-color:var(--acc)}
   body.mp-envlock #todBtn,body.mp-envlock #rainBtn,body.mp-envlock #snowBtn,body.mp-envlock #snowGrp,body.mp-envlock #todGrp,body.mp-envlock #rainGrp{pointer-events:none;opacity:.55}
   #sitesSec{flex:1;display:flex;flex-direction:column;min-height:240px}
@@ -231,7 +232,28 @@
   #mpDlg h2{margin:0 0 4px;font-size:18px} #mpDlg .code{color:var(--acc);font-weight:800;letter-spacing:.14em}
   #mpDlg input{width:100%;margin:12px 0;font-size:16px;padding:10px 12px}
   #mpDlg button{width:100%;padding:10px;font-size:15px}
-  .avLbl{font:600 11px system-ui,Segoe UI,sans-serif;color:#fff;padding:1px 6px;border-radius:5px;white-space:nowrap;transform:translateY(-6px);text-shadow:0 1px 2px #000;pointer-events:none}
+  .avLbl{display:inline-flex;align-items:center;gap:5px;font:600 11px/1.15 system-ui,Segoe UI,sans-serif;color:#f3f7f9;background:rgba(14,20,25,.82);border:1px solid rgba(255,255,255,.22);padding:3px 7px 3px 6px;border-radius:999px;white-space:nowrap;transform:translateY(-6px);box-shadow:0 3px 10px rgba(0,0,0,.42);pointer-events:none}
+  .avLbl i{width:7px;height:7px;border-radius:50%;flex:none}
+  .avLbl .dist{color:#9fb0ba;font-weight:500;font-variant-numeric:tabular-nums}
+  .chatBubble{max-width:190px;padding:5px 10px;border-radius:12px;background:rgba(14,20,25,.9);border:1px solid rgba(255,255,255,.22);color:#fff;font:500 12px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45);pointer-events:none;word-wrap:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;animation:chatPop .18s ease-out}
+  @keyframes chatPop{from{opacity:0;transform:translateY(6px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+  #mpEdges{position:fixed;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+  body.map2d #mpEdges,body.bigmap #mpEdges,body.presenter #mpEdges{display:none!important}
+  .mpEdge{position:absolute;left:0;top:0;pointer-events:auto;display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 6px;border-radius:999px;background:rgba(14,20,25,.82);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#eef2f4;font:600 11px/1 system-ui,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.38);transform:translate(-50%,-50%);transition:background .15s,border-color .15s}
+  .mpEdge:hover,.mpEdge:active{background:rgba(28,40,48,.94);border-color:rgba(79,209,197,.7)}
+  .mpEdge .dot{width:7px;height:7px;border-radius:50%;flex:none}
+  .mpEdge .arr{display:inline-block;font-size:10px;line-height:1;color:#9ef2ea}
+  .mpEdge .dist{color:#9fb0ba;font-weight:500;font-variant-numeric:tabular-nums}
+  #tMp,#sayBtn{position:relative}
+  .mpBadge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#4fd1c5;color:#0b1317;font:700 10px/16px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.45);pointer-events:none}
+  .mpBadge.hidden{display:none}
+  #sayBtn.unread::after{content:"";position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#4fd1c5;box-shadow:0 0 0 2px #131a20}
+  #mpDlg .mpSex{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 10px}
+  #mpDlg .mpSex button{padding:7px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#cfd8dc;font:500 12.5px system-ui;cursor:pointer}
+  #mpDlg .mpSex button.on{background:rgba(79,209,197,.22);border-color:#4fd1c5;color:#fff;font-weight:600}
+  body.mp #p_mp #mpName{display:none}
+  #p_mp .mpP .goIco{margin-left:4px;color:#4fd1c5;font-size:12px;opacity:.75}
+  #p_mp .mpP:hover .goIco{opacity:1}
   .pingLbl{font:700 12px system-ui,Segoe UI,sans-serif;color:#fff;padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px #0008}
   html.phone #mpQR{top:calc(56px + env(safe-area-inset-top))}
   .hidden{display:none!important}
@@ -735,7 +757,7 @@
   #mapOv.peeling #mapWrap{border-radius:22px!important;overflow:hidden!important} html.phone #mapOv.peeling #mapWrap{border-radius:18px!important}
   #mapOv.peeling{overflow:visible;background:transparent!important;border-color:transparent!important;box-shadow:none!important}
   /* ===== guests: a small bar that sits back until you touch it ===== */
-  body.mp-guest #top{right:auto;gap:6px;opacity:.55;transition:opacity .3s}
+  body.mp-guest #top{right:auto;gap:6px;opacity:.72;transition:opacity .3s}
   body.mp-guest #top .sp{display:none}
   body.mp-guest #top:hover,body.mp-guest #top.awake,body.mp-guest #top:focus-within{opacity:1}
   /* touch play: icons only, no "move / look" words */

@@ -109,7 +109,6 @@
     </div>
   </div>
 
-  <div id="followBar" class="hidden"><span id="followTxt">Following</span><button id="followStop">Stop</button></div>
   <div class="sec" id="sitesSec">
     <h3>Sites</h3>
     <div class="row">
@@ -355,6 +354,8 @@
 </div>
 <div id="help" class="hidden"></div>
 <div id="mpQR" class="hidden"></div>
+<div id="followBar" class="hidden"><span id="followTxt">Following</span><button id="followStop">Stop</button></div>
+<div id="mpEdges"></div>
 <div id="feed"></div>
 <button id="presX" title="Leave presenter view (Esc)">✕ Presenter</button>
 <div id="mpNet" class="hidden">Reconnecting…</div>
@@ -3496,7 +3497,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true; if (e.code === 'Space' && mode !== 'orbit') e.preventDefault();
   if (!e.repeat && T) {
     if (e.code === 'KeyL') lampToggle();                         // all modes (headlamp / headlights)
-    else if (e.code === 'KeyH') { if (HEADTRACK && HEADTRACK.enabled) HEADTRACK.recenter(true); }
+    else if (e.code === 'KeyH') { if (HEADTRACK && HEADTRACK.enabled) HEADTRACK.recenter(true); else if (mode === 'drive' && typeof HONK !== 'undefined') HONK.trigger(); }
     else if (e.code === 'KeyB' && ((mode === 'drive' && driveKind === 'truck') || mode === 'heli')) { if (MIRRORS) MIRRORS.toggle(); }
     else if (e.code === 'KeyU' && mode === 'heli') { if (SLING) SLING.toggleHook(e.shiftKey); }
     else if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && ((mode === 'drive' && driveKind === 'truck') || (RADIO && RADIO.anywhere))) { if (RADIO) RADIO.step(e.code === 'BracketRight' ? 1 : -1); }
@@ -4777,12 +4778,12 @@ function padOrbit(p, dt) {
 //   Left half: floating joystick (move · steer · heli collective+yaw). Right half: drag to look (heli: second joystick = cyclic).
 //   Orbit: the layer is off so OrbitControls gets one-finger rotate / two-finger zoom+pan; double-tap terrain = walk there.
 const TP = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, hold: new Set(), queued: new Set(), active: false };
-const SVGI = {boost: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2.5 5.5 13.5h6l-1 8 8-11h-6z"/></svg>', argo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M6 7v4M18 7v4M3 11h18l-1 3H4z"/><rect x="3" y="15" width="18" height="5" rx="2.5"/><circle cx="7" cy="17.5" r=".6"/><circle cx="12" cy="17.5" r=".6"/><circle cx="17" cy="17.5" r=".6"/></svg>',orbit: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9.5" ry="4.5" transform="rotate(-25 12 12)"/></svg>',truck: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15V8h10v7M12 10h5l3 3v2H12"/><circle cx="6.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/></svg>',heli: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M12 5v3M6 11c0-1.7 2.7-3 6-3s5 1.5 5 4-2 4-5 4H8M17 12h4l1-2M9 16l-1 3M15 16l1 3M6 19h12"/></svg>',walk: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.5" r="2"/><path d="M11 8.5l-3 3 2 2M11 8.5l3 2 3 1M11 8.5l-1 6-3 6M10 14.5l4 2 1 4.5"/></svg>',jump: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 20.5c2.2-1.4 4.7-2 7.5-2s5.3.6 7.5 2"/></svg>',sprint: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg>',out: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>',gas: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg>',brake: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>',down: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',up: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M5 4h14"/></svg>',pin: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg>',chat: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',eye: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',gather: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/><circle cx="12" cy="12" r="2.6"/></svg>',qr: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>',lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',unlock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>',screen: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',leave: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',full: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',unfull: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',cam: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-2h6l2 2h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',patrol: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c3-8 13-4 16-12"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/></svg>',reset: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></svg>',read: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-10 4 6 2-3 6 7z"/></svg>',fly: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2.5 10.5 13.5"/><path d="M21.5 2.5 14.5 21.5l-4-8-8-4z"/></svg>'};
+const SVGI = {boost: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2.5 5.5 13.5h6l-1 8 8-11h-6z"/></svg>', argo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M6 7v4M18 7v4M3 11h18l-1 3H4z"/><rect x="3" y="15" width="18" height="5" rx="2.5"/><circle cx="7" cy="17.5" r=".6"/><circle cx="12" cy="17.5" r=".6"/><circle cx="17" cy="17.5" r=".6"/></svg>',orbit: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9.5" ry="4.5" transform="rotate(-25 12 12)"/></svg>',truck: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15V8h10v7M12 10h5l3 3v2H12"/><circle cx="6.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/></svg>',heli: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M12 5v3M6 11c0-1.7 2.7-3 6-3s5 1.5 5 4-2 4-5 4H8M17 12h4l1-2M9 16l-1 3M15 16l1 3M6 19h12"/></svg>',walk: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.5" r="2"/><path d="M11 8.5l-3 3 2 2M11 8.5l3 2 3 1M11 8.5l-1 6-3 6M10 14.5l4 2 1 4.5"/></svg>',jump: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 20.5c2.2-1.4 4.7-2 7.5-2s5.3.6 7.5 2"/></svg>',sprint: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg>',out: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>',gas: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg>',brake: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>',down: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',up: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M5 4h14"/></svg>',pin: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg>',chat: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',eye: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',gather: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/><circle cx="12" cy="12" r="2.6"/></svg>',qr: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>',lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',unlock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>',screen: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',leave: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>',full: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',unfull: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',cam: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-2h6l2 2h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',patrol: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c3-8 13-4 16-12"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/></svg>',reset: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></svg>',read: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-10 4 6 2-3 6 7z"/></svg>',fly: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2.5 10.5 13.5"/><path d="M21.5 2.5 14.5 21.5l-4-8-8-4z"/></svg>',horn: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11v2a2 2 0 0 0 2 2h2l5 3V6l-5 3H6a2 2 0 0 0-2 2z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>'};
 const TBTN = {   // [icon, label, action, extra class]   action: {press: button} one-shot · {hold: button | 'lt' | 'rt'}
   orbit: [[SVGI.walk, 'Walk', { press: 0 }]],
   walk:  [[SVGI.eye, 'View', { fn: () => window.TPCAM?.toggle() }, 'sm'], [SVGI.boost, 'Sprint', { hold: 'lt' }, 'sp'], [SVGI.jump, 'Jump', { press: 0 }, 'big']],
   fly:   [[SVGI.sprint, 'Fast', { hold: 'lt' }], [SVGI.walk, 'Walk', { press: 10 }], [SVGI.up, 'Up', { hold: 12 }], ['', '', null], ['', '', null], [SVGI.down, 'Down', { hold: 13 }]],
-  drive: [[SVGI.eye, 'View', { fn: () => cycleDriveCam() }, 'sm'], [SVGI.reset, 'Reset', { fn: () => resetTruck() }, 'sm']],   // left stick: gas/reverse + steer; compact View & Reset on right
+  drive: [[SVGI.horn, 'Horn', { fn: () => typeof HONK !== 'undefined' && HONK.trigger() }, 'sm'], [SVGI.eye, 'View', { fn: () => cycleDriveCam() }, 'sm'], [SVGI.reset, 'Reset', { fn: () => resetTruck() }, 'sm']],   // left stick: gas/reverse + steer; Horn, View & Reset on right
   heli:  [[SVGI.eye, 'View', { fn: () => cycleDriveCam() }, 'sm'], [SVGI.reset, 'Reset', { fn: () => resetHeli() }, 'sm']],
 };
 const HINTS = { walk: ['move', 'look'], fly: ['move', 'look'], drive: ['drive · steer', 'look'], heli: ['climb · turn', 'fly'] };
@@ -5078,6 +5079,68 @@ const AREA = (() => {
 
 
 // ======================================================================
+//  HONK: lightweight Web Audio vehicle horn + expanding ring (works solo & synced via MYCREW profile)
+// ======================================================================
+const HONK = (() => {
+  let ctx = null, seq = 0, lastAt = 0;
+  const ringGeo = new THREE.RingGeometry(0.9, 1.15, 32);
+  const rings = [];
+  function play(pos, kind = 'truck', gain = 1) {
+    if (gain > 0.04) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          if (!ctx) ctx = new AC();
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          const t0 = ctx.currentTime, dur = kind === 'argo' ? 0.22 : 0.30;
+          const freqs = kind === 'argo' ? [440, 554.37] : [370, 466.16];
+          const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'argo' ? 1800 : 1400;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(0.14 * Math.min(1, gain), t0 + 0.02);
+          g.gain.setValueAtTime(0.12 * Math.min(1, gain), t0 + dur - 0.05);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          lp.connect(g); g.connect(ctx.destination);
+          for (const f of freqs) {
+            const osc = ctx.createOscillator();
+            osc.type = kind === 'argo' ? 'triangle' : 'sawtooth';
+            osc.frequency.setValueAtTime(f, t0);
+            osc.connect(lp); osc.start(t0); osc.stop(t0 + dur + 0.02);
+          }
+        }
+      } catch (e) {}
+    }
+    if (pos && T) {
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: kind === 'argo' ? 0xf2c300 : 0x4fd1c5, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(pos.x, pos.y + 0.6, pos.z);
+      scene.add(m);
+      rings.push({ m, t0: performance.now() });
+      kick();
+    }
+  }
+  function trigger() {
+    if (mode !== 'drive' || !truck || !T) return;
+    const now = performance.now();
+    if (now - lastAt < 450) return;
+    lastAt = now; seq++;
+    play(truck.pos, driveKind, 1);
+    navigator.vibrate?.(12);
+    if (typeof MP !== 'undefined' && MP.active) MP.force();
+  }
+  function frame(now) {
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i], u = (now - r.t0) / 850;
+      if (u >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; }
+      r.m.scale.setScalar(1 + u * 7);
+      r.m.material.opacity = 0.85 * (1 - u);
+      kick();
+    }
+  }
+  return { play, trigger, frame, get seq() { return seq; } };
+})();
+
+// ======================================================================
 //  MULTIPLAYER (MP1): rooms on the Cloudflare relay — host / join by code or QR, the host's area is shared,
 //  everyone appears as a hard-hat walker with a name tag (3D + map), 📍 ping, Bring everyone here.
 // ======================================================================
@@ -5147,6 +5210,9 @@ const MP = (() => {
       p.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     }
     pings.length = 0;
+    const edgeBox = $('mpEdges'); if (edgeBox) edgeBox.innerHTML = '';
+    const badge = $('mpBadge'); if (badge) badge.classList.add('hidden');
+    $('sayBtn')?.classList.remove('unread');
     st.players.clear(); st.role = null; st.code = '';
     document.body.classList.remove('mp', 'mp-host', 'mp-guest');
     $('mpStart').classList.remove('hidden'); $('mpLive').classList.add('hidden'); $('mpQR').classList.add('hidden');
@@ -5206,11 +5272,14 @@ const MP = (() => {
   }
   function renderPlayers() {
     const n = st.players.size, me = st.players.get(myId);
+    const badge = $('mpBadge');
+    if (badge) { badge.textContent = String(n); badge.classList.toggle('hidden', !active() || n < 1); }
     const roomTxt = `<span class="code">${esc(st.code)}</span> ${n} ${n === 1 ? 'person' : 'people'}`;
     status((st.role === 'host' ? `${roomTxt} · you're hosting` : `${roomTxt}${st.hostOnline ? '' : ' · host offline'}`) + (st.locked ? ' · locked' : ''));
     $('mpPlayers').innerHTML = [...st.players.values()].map(p => {
       const s = avatars.get(p.id)?.snaps.at(-1);
-      return `<div class="mpP" data-id="${esc(p.id)}"><i style="background:${esc(p.color)}"></i><span class="nm">${esc(p.name)}${p.id === myId ? ' <em>you</em>' : ''}</span>${p.host ? '<span class="tag">host</span>' : ''}<span class="k">${s ? (s.m === 'watch' ? 'watching' : ({ orbit: 'map', walk: 'walking', fly: 'flying', drive: 'driving', heli: 'flying heli' })[s.m] || '') : ''}</span>${st.role === 'host' && p.id !== myId ? `<button class="kick${st.kickArm === p.id ? ' sure' : ''}" data-kick="${esc(p.id)}" title="Remove from the room">${st.kickArm === p.id ? 'Remove?' : '✕'}</button>` : ''}</div>`;
+      const isMe = p.id === myId;
+      return `<div class="mpP" data-id="${esc(p.id)}"${isMe ? '' : ' title="Go to ' + esc(p.name) + '"'}><i style="background:${esc(p.color)}"></i><span class="nm">${esc(p.name)}${isMe ? ' <em>you</em>' : ''}</span>${p.host ? '<span class="tag">host</span>' : ''}<span class="k">${s ? (s.m === 'watch' ? 'watching' : ({ orbit: 'map', walk: 'walking', fly: 'flying', drive: 'driving', heli: 'flying heli' })[s.m] || '') : ''}</span>${!isMe ? '<span class="goIco" aria-hidden="true">↗</span>' : ''}${st.role === 'host' && !isMe ? `<button class="kick${st.kickArm === p.id ? ' sure' : ''}" data-kick="${esc(p.id)}" title="Remove from the room">${st.kickArm === p.id ? 'Remove?' : '✕'}</button>` : ''}</div>`;
     }).join('');
     for (const el of $('mpPlayers').querySelectorAll('.mpP')) el.onclick = () => goTo(el.dataset.id);
     for (const b of $('mpPlayers').querySelectorAll('.kick')) b.onclick = e => {   // two taps: ✕ then Remove?
@@ -5332,11 +5401,11 @@ const MP = (() => {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
     const ring = new THREE.Mesh(RING_GEO, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
-    const el = document.createElement('div'); el.className = 'avLbl'; el.style.background = color + 'cc';
+    const el = document.createElement('div'); el.className = 'avLbl'; el.style.borderColor = color + '99';
     const lbl = new CSS2DObject(el); lbl.position.y = 2.05; g.add(lbl);
     g.visible = false; scene.add(g);
     const mk = L.circleMarker([0, 0], { radius: 6, color: '#0f1418', weight: 1.5, fillColor: color, fillOpacity: 1, interactive: false });
-    const a = { id, g, body, lbl, el, snaps: [], mk, ring, color, veh: null, ch: null, sig: '', prof: {}, spd: 0, lp: null, mud: 0, board: null, exit: null, wasVeh: undefined, pinSeen: new Set(), greeted: false };
+    const a = { id, g, body, lbl, el, lblKey: '', snaps: [], mk, ring, color, veh: null, ch: null, sig: '', prof: {}, spd: 0, lp: null, mud: 0, board: null, exit: null, wasVeh: undefined, pinSeen: new Set(), hornSeen: null, greeted: false, chatObj: null, chatEl: null, chatT: 0, edgeEl: null };
     avatars.set(id, a); return a;
   }
   function crewOf(a) {                                   // their crew member: rebuilt only when body or colour changes
@@ -5377,6 +5446,8 @@ const MP = (() => {
   }
   function dropAvatar(id) {
     const a = avatars.get(id); if (!a) return;
+    if (a.chatObj) { a.g.remove(a.chatObj); a.chatEl?.remove(); clearTimeout(a.chatT); a.chatObj = null; }
+    if (a.edgeEl) { a.edgeEl.remove(); a.edgeEl = null; }
     dropVeh(a); scene.remove(a.g); a.el.remove(); a.ring.material.dispose(); if (a.ch) a.ch.dispose();
     map.removeLayer(a.mk); avatars.delete(id);
   }
@@ -5395,6 +5466,20 @@ const MP = (() => {
       }
       const pi = s.v.pi;                                   // [seq, type, 0, note]: what they set on their latest pin
       if (Array.isArray(pi) && pi.length === 4 && Number.isFinite(pi[0])) PINS.updRemote(id + ':' + pi[0], pi[1] | 0, pi[2] | 0, pi[3]);
+      const hn = Number.isFinite(s.v.hn) ? s.v.hn : 0;     // vehicle horn trigger
+      if (a.hornSeen === null) a.hornSeen = hn;            // ignore stale horn counts on join
+      else if (hn > a.hornSeen) {
+        a.hornSeen = hn;
+        if (a.g.visible && T) {
+          const d = camera.position.distanceTo(a.g.position);
+          if (d < 220) {
+            HONK.play(a.g.position, s.v.k === 'argo' ? 'argo' : 'truck', Math.pow(Math.max(0.06, 1 - d / 220), 1.5));
+            const el = document.createElement('div'); el.className = 'emoFloat'; el.textContent = '📢';
+            const o = new CSS2DObject(el); o.position.y = a.lbl.position.y + 0.85; a.g.add(o);
+            setTimeout(() => { a.g.remove(o); el.remove(); }, 1800);
+          }
+        }
+      }
     }
   }
   function gestureOf(id, g) { const a = avatars.get(id); if (a && a.ch && g) a.ch.gesture(g); }
@@ -5416,7 +5501,7 @@ const MP = (() => {
       if (a.lp && dt > 0) { const sp = Math.hypot(E - a.lp[0], N - a.lp[1]) / dt; a.spd += (Math.min(8, sp) - a.spd) * Math.min(1, dt * 5); }
       a.lp = [E, N];
       const p = st.players.get(id), m = s1.m, inVeh = m === 'drive' || m === 'heli';
-      if (p && p.color && p.color !== a.color) { a.color = p.color; a.ring.material.color.set(p.color); a.el.style.background = p.color + 'cc'; }
+      if (p && p.color && p.color !== a.color) { a.color = p.color; a.ring.material.color.set(p.color); a.el.style.borderColor = p.color + '99'; a.lblKey = ''; }
       const d = camera.position.distanceTo(a.g.position), far = d > (PHONE ? 45 : 90);
       const ch = crewOf(a);
       if (ch.outfit !== CREWENV.outfit) ch.setOutfit(CREWENV.outfit);
@@ -5452,13 +5537,84 @@ const MP = (() => {
       }
       a.wasVeh = inVeh;
       a.ring.visible = m !== 'heli';
-      const txt = `${ICON[m] && m !== 'walk' ? ICON[m] + ' ' : ''}${p ? p.name : '…'}`;
-      if (a.el.textContent !== txt) a.el.textContent = txt;
+      const distTxt = d >= 25 ? (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : (d >= 50 ? Math.round(d / 5) * 5 : Math.round(d)) + 'm') : '';
+      const nm = `${ICON[m] && m !== 'walk' ? ICON[m] + ' ' : ''}${p ? p.name : '…'}`;
+      const lk = nm + '|' + distTxt + '|' + a.color;
+      if (a.lblKey !== lk) {
+        a.lblKey = lk;
+        a.el.innerHTML = `<i style="background:${esc(a.color)}"></i><span>${esc(nm)}</span>${distTxt ? `<span class="dist">· ${distTxt}</span>` : ''}`;
+      }
       a.body.visible = (m === 'walk' || m === 'fly' || m === 'orbit') && !a.exit;
       if (now - lastMap > 300) { a.mk.setLatLng(ll(E, N)); if (!map.hasLayer(a.mk)) a.mk.addTo(map); }
     }
     if (now - lastMap > 300) lastMap = now;
     if (now - lastList > 2000 && avatars.size) { lastList = now; renderPlayers(); }
+  }
+
+  // ---------- off-screen teammate edge indicators (~15 Hz) ----------
+  let lastEdge = 0;
+  const _ev = new THREE.Vector3(), _ec = new THREE.Vector3();
+  function focusAvatar(a) {
+    if (!a || !a.g.visible || !T) return;
+    if (mode === 'walk' || mode === 'fly') camera.lookAt(a.g.position.x, a.g.position.y + 1.4, a.g.position.z);
+    else if (mode === 'orbit') { orbit.target.copy(a.g.position); orbit.update(); }
+    else if (mode === 'drive' && truck) DCAM.yawOff = wrapPI(Math.atan2(a.g.position.x - truck.pos.x, -(a.g.position.z - truck.pos.z)) - truck.yaw);
+    kick();
+  }
+  function frameEdges(now) {
+    if (now - lastEdge < 65) return;
+    lastEdge = now;
+    const box = $('mpEdges');
+    if (!box || !T || !avatars.size || document.body.classList.contains('map2d') || document.body.classList.contains('bigmap') || st.presenter) {
+      for (const a of avatars.values()) if (a.edgeEl) a.edgeEl.style.display = 'none';
+      return;
+    }
+    const W = innerWidth, H = innerHeight, cx = W * 0.5, cy = H * 0.5;
+    const mx = PHONE ? 42 : 52, mt = PHONE ? 68 : 66, mb = PHONE ? 74 : 40;
+    for (const [id, a] of avatars) {
+      if (!a.g.visible) { if (a.edgeEl) a.edgeEl.style.display = 'none'; continue; }
+      _ev.set(a.g.position.x, a.g.position.y + 1.5, a.g.position.z);
+      _ec.copy(_ev).applyMatrix4(camera.matrixWorldInverse);
+      const behind = _ec.z > 0;
+      _ev.project(camera);
+      if (!behind && Math.abs(_ev.x) <= 0.96 && Math.abs(_ev.y) <= 0.94 && _ev.z <= 1) {
+        if (a.edgeEl) a.edgeEl.style.display = 'none';
+        continue;
+      }
+      let vx, vy;
+      if (behind) {
+        vx = _ec.x; vy = -_ec.y;
+        if (Math.hypot(vx, vy) < 1e-4) { vx = 0; vy = 1; }
+      } else {
+        vx = (0.5 + 0.5 * _ev.x) * W - cx;
+        vy = (0.5 - 0.5 * _ev.y) * H - cy;
+      }
+      const tx = vx > 1e-4 ? (W - mx - cx) / vx : vx < -1e-4 ? (mx - cx) / vx : Infinity;
+      const ty = vy > 1e-4 ? (H - mb - cy) / vy : vy < -1e-4 ? (mt - cy) / vy : Infinity;
+      const t = Math.min(tx, ty);
+      const px = Math.max(mx, Math.min(W - mx, cx + vx * t));
+      const py = Math.max(mt, Math.min(H - mb, cy + vy * t));
+      const ang = Math.atan2(vy, vx) * 180 / Math.PI;
+      const d = camera.position.distanceTo(a.g.position);
+      const distTxt = d >= 1000 ? (d / 1000).toFixed(1) + 'km' : (d >= 50 ? Math.round(d / 5) * 5 : Math.round(d)) + 'm';
+      const p = st.players.get(id), shortName = (p ? p.name : '?').slice(0, 10);
+      if (!a.edgeEl) {
+        const el = document.createElement('button');
+        el.type = 'button'; el.className = 'mpEdge';
+        el.innerHTML = '<span class="arr">➤</span><i class="dot"></i><span class="nm"></span><span class="dist"></span>';
+        el.onclick = e => { e.stopPropagation(); e.currentTarget.blur(); focusAvatar(a); };
+        box.appendChild(el); a.edgeEl = el;
+      }
+      const el = a.edgeEl;
+      el.style.display = 'inline-flex';
+      el.style.left = px.toFixed(0) + 'px';
+      el.style.top = py.toFixed(0) + 'px';
+      el.style.borderColor = a.color + '88';
+      el.children[0].style.transform = `rotate(${ang.toFixed(0)}deg)`;
+      el.children[1].style.background = a.color;
+      if (el.children[2].textContent !== shortName) el.children[2].textContent = shortName;
+      if (el.children[3].textContent !== distTxt) el.children[3].textContent = distTxt;
+    }
   }
 
   // ---------- shared sky & rain (host decides) ----------
@@ -5536,19 +5692,30 @@ const MP = (() => {
   function say(m, html, isEmo) {
     const who = `<b style="color:${esc(m.color || '#fff')}">${esc(m.name || '?')}</b>`;
     feedLine(isEmo ? `${who} ${html}` : `${who}: ${html}`);
+    const a = m.from === myId ? null : avatars.get(m.from);
     if (isEmo) {                                                       // float it over their walker / vehicle
-      const a = m.from === myId ? null : avatars.get(m.from);
       if (a && a.g.visible) {
         const el = document.createElement('div'); el.className = 'emoFloat'; el.textContent = m.e;
         const o = new CSS2DObject(el); o.position.y = a.lbl.position.y + 0.9; a.g.add(o);
         setTimeout(() => { a.g.remove(o); el.remove(); }, 3000);
       }
-    } else if (m.from !== myId) navigator.vibrate?.(10);
+    } else if (m.from !== myId) {
+      navigator.vibrate?.(10);
+      if ($('sayPop').classList.contains('hidden')) $('sayBtn')?.classList.add('unread');
+      if (a && a.g.visible && m.text) {                                // floating 3D speech bubble above speaker
+        if (a.chatObj) { a.g.remove(a.chatObj); a.chatEl?.remove(); clearTimeout(a.chatT); }
+        const el = document.createElement('div'); el.className = 'chatBubble'; el.style.borderColor = a.color + 'aa'; el.textContent = m.text;
+        const o = new CSS2DObject(el); o.position.y = a.lbl.position.y + 0.72; a.g.add(o);
+        a.chatObj = o; a.chatEl = el;
+        a.chatT = setTimeout(() => { if (a.chatObj === o) { a.g.remove(o); el.remove(); a.chatObj = null; a.chatEl = null; } }, 4800);
+      }
+    }
     kick();
   }
   function openSay(v = $('sayPop').classList.contains('hidden')) {
     $('sayPop').classList.toggle('hidden', !v);
     $('sayBtn').classList.toggle('on', v);
+    if (v) $('sayBtn')?.classList.remove('unread');
     if (v && !TOUCH) setTimeout(() => $('sayIn').focus(), 30);
     if (!v) $('sayIn').blur();
   }
@@ -5807,8 +5974,14 @@ const MP = (() => {
     const dlg = document.createElement('div'); dlg.id = 'mpDlg';
     dlg.innerHTML = `<div class="card"><h2>Join room <span class="code">${esc(code)}</span></h2>
       <input type="text" id="mpDlgName" maxlength="24" placeholder="Your name" autocomplete="nickname" value="${esc(nameIn.value)}">
+      <div class="mpSex" role="group" aria-label="Character"><button type="button" data-b="m" class="${ME.b === 'm' ? 'on' : ''}">Male</button><button type="button" data-b="f" class="${ME.b === 'f' ? 'on' : ''}">Female</button></div>
       <button class="primary" id="mpDlgGo">Join</button></div>`;
     document.body.appendChild(dlg);
+    dlg.querySelectorAll('.mpSex button').forEach(b => b.onclick = () => {
+      ME.b = b.dataset.b; saveMe();
+      dlg.querySelectorAll('.mpSex button').forEach(x => x.classList.toggle('on', x === b));
+      document.querySelectorAll('#meBody button').forEach(x => x.classList.toggle('on', x.dataset.v === ME.b));
+    });
     const inp = $('mpDlgName'); setTimeout(() => inp.focus(), 50);
     const go = () => {
       const n = inp.value.trim(); if (!n) { inp.focus(); return; }
@@ -5836,7 +6009,7 @@ const MP = (() => {
     _drop() { const w = st.ws; if (!w) return; st.ws = null; try { w.close(4999); } catch (e) {} status('Connection lost — reconnecting…'); retry(); }, get _code() { return st.code; }, get _players() { return [...st.players.values()].map(p => p.name); }, get _avatars() { return [...avatars.entries()].map(([id, a]) => ({ id, vis: a.g.visible, x: a.g.position.x, z: a.g.position.z, n: a.snaps.length })); }, get _pings() { return pings.length; }, get _follow() { return st.following; }, _env: () => envNow(), get _veh() { return [...avatars.values()].map(a => a.veh ? a.veh.m + ':' + a.veh.g.visible + ':' + (a.veh.g.position.y).toFixed(2) : 'none'); }, get _crew() { return [...avatars.values()].map(a => a.ch ? { kind: a.ch.kind, gear: a.ch.gear, outfit: a.ch.outfit, k: a.veh ? a.veh.k : null, seated: !!(a.veh && a.ch.root.parent === a.veh.g), busy: a.ch.busy, mud: +a.mud.toFixed(2), trl: !!(a.trl && a.trl.tr.root.visible) } : null); },
     onTerrain, pingHere, _pingAt: (E, N) => pingAt(E, N),
     frame(now) { if (st.queue && !loading) { const q = st.queue; st.queue = null; receiveArea(q); }   // an area that arrived while something else was loading
-      if (!active() && !avatars.size) return; sendState(now); frameEnv(now); frameFollow(); frameAvatars(now); framePings(now); },
+      if (!active() && !avatars.size) return; sendState(now); frameEnv(now); frameFollow(); frameAvatars(now); frameEdges(now); framePings(now); },
     hostCanShare() { $('mpHost').disabled = !T; },
   };
 })();
@@ -6649,7 +6822,7 @@ const LAYOUT = (() => {
   const vb = h('button', { type: 'button', class: 'vbtn', title: 'Truck, Argo or helicopter' }, 'Vehicle ▾'), vm = h('div', { id: 'vmenu', class: 'hidden' });
   const vehs = [...seg.querySelectorAll('[data-mode=drive],[data-mode=heli]')]; vehs.forEach(b => vm.appendChild(b)); seg.appendChild(vb); document.body.appendChild(vm);
   const vClose = () => vm.classList.add('hidden');
-  vb.onclick = e => { e.currentTarget.blur(); if (!vm.classList.contains('hidden')) return vClose(); const r = vb.getBoundingClientRect(); vm.style.left = r.left + 'px'; vm.style.top = (r.bottom + 6) + 'px'; vm.classList.remove('hidden'); };
+  vb.onclick = e => { e.currentTarget.blur(); if (!vm.classList.contains('hidden')) return vClose(); const r = vb.getBoundingClientRect(); vm.classList.remove('hidden'); vm.style.left = Math.max(8, Math.min(r.left, innerWidth - vm.offsetWidth - 8)) + 'px'; vm.style.top = (r.bottom + 6) + 'px'; };
   vehs.forEach(b => b.addEventListener('click', () => setTimeout(vClose, 0)));
   addEventListener('pointerdown', e => { if (!vm.classList.contains('hidden') && !e.target.closest('#vmenu,.vbtn')) vClose(); });
   const vUpd = () => { const on = mode === 'drive' || mode === 'heli'; vb.classList.toggle('on', on); vb.style.background = ''; vb.style.color = ''; vb.textContent = (on ? (mode === 'heli' ? 'Heli' : driveKind === 'argo' ? 'Argo' : 'Truck') : 'Vehicle') + ' ▾'; vehs.forEach(b => b.classList.toggle('on', b.dataset.mode === mode && (!b.dataset.veh || b.dataset.veh === driveKind))); };
@@ -6660,6 +6833,7 @@ const LAYOUT = (() => {
   const bPh = btn('tPhotos', 'cam', 'Photos', 'Photos from a folder, placed on the terrain by their GPS');
   const bC = btn('tCrew', 'crew', 'Crew', 'Your character, gear, camera and vehicles');
   const bP = btn('tMp', 'people', 'Multiplayer');
+  bP.appendChild(h('span', { id: 'mpBadge', class: 'mpBadge hidden' }));
   top.appendChild(h('div', { class: 'sp' }));
   const fold = h('button', { type: 'button', id: 'barFold', class: 'gb', title: 'Fold the bar away' }, '‹');
   const setFold = v => { body.classList.toggle('barMin', v); try { localStorage.setItem('sw.barMin', v ? '1' : '0'); } catch (e) { } };
@@ -7278,7 +7452,7 @@ const MYCREW = (() => {
   const tgt3 = new THREE.Vector3(), look3 = new THREE.Vector3();
   const hat = () => (MP.active && MP.color) || CREW.HATS[0];
   function profile() {
-    return { b: ME.b, g: 'none', k: driveKind, pk: String(mode === 'heli' ? ME.paint.heli : ME.paint[driveKind]).toLowerCase(), ph: PHOTOS.viewing ? 1 : 0, pin: PINS.lastMine, pi: PINS.lastEdit, tw: ME.tow && driveKind === 'truck' ? 1 : 0 };
+    return { b: ME.b, g: 'none', k: driveKind, pk: String(mode === 'heli' ? ME.paint.heli : ME.paint[driveKind]).toLowerCase(), ph: PHOTOS.viewing ? 1 : 0, pin: PINS.lastMine, pi: PINS.lastEdit, tw: ME.tow && driveKind === 'truck' ? 1 : 0, hn: HONK.seq || undefined };
   }
   function env() {                                       // rain jackets while it rains; parkas and toques when Day & night is set to a winter date
     const w = WEATHER.env(), t = TOD.env(), mo = +String(t.date || '').split('-')[1];
@@ -7287,7 +7461,7 @@ const MYCREW = (() => {
   }
   function frame(dt) {
     if ((envT -= dt) <= 0) { envT = 1; env(); }
-    heliPanel(dt); TOW.frame(dt); if (SLING) SLING.frame(dt); if (RADIO) RADIO.frame(dt); BEACON.frame();
+    heliPanel(dt); TOW.frame(dt); if (SLING) SLING.frame(dt); if (RADIO) RADIO.frame(dt); BEACON.frame(); HONK.frame(performance.now());
     if (truckModel && truckGroup.visible) truckModel.update(dt, {
       speed: truck ? truck.v : 0, steer: truck ? truck.steer / TRK.steerMax : 0,
       pitch: truck ? truck.pitch : 0, roll: truck ? truck.roll : 0, hdg: truck ? truck.yaw * 180 / Math.PI : 0,
