@@ -13,7 +13,8 @@
 //                     chat  {text}  emo {e}                             short message / emoji reaction
 //                     hb    {}                                          keep-alive when idle
 //   server → client   welcome {you, host, players, hasArea}  · roster {players}  · area {name, size, from} + binary
-//                     S {p: {id: state}}  (batched ≤ 10 Hz)  · ping {from, E, N, z}  · summon {...}  · err {msg}
+//                     S {p: {id: state}}  (batched ≤ 10 Hz; only players who sent something since the last batch,
+//                                          and their crew profile v only when they sent one)  · ping {from, E, N, z}  · summon {...}  · err {msg}
 const MAX_PLAYERS = 40;
 const MAX_TEXT = 4096;
 const MAX_AREA = 8 * 1024 * 1024;
@@ -43,7 +44,8 @@ export class Room {
     this.peers = new Set();          // info objects
     this.hostId = null;
     this.area = null;                // { name, size, buf, from }
-    this.pending = {};               // id → latest state, flushed in batches
+    this.pending = {};               // id → latest full state (crew profile kept), handed to late joiners
+    this.out = {};                   // id → what they sent since the last batch
     this.timer = null;
     this.colorNext = 0;
     this.locked = false;
@@ -134,7 +136,9 @@ export class Room {
         const st = { m: String(m.m || 'walk').slice(0, 8) };
         for (const k of ['E', 'N', 'z', 'y', 'p', 'r']) if (Number.isFinite(m[k])) st[k] = m[k];
         if (m.v && typeof m.v === 'object') st.v = m.v;
-        this.pending[info.id] = st;
+        this.out[info.id] = st;
+        const prev = this.pending[info.id];
+        this.pending[info.id] = st.v || !prev || !prev.v ? st : { ...st, v: prev.v };   // late joiners still get their crew and vehicle
         this.schedule();
         return;
       }
@@ -194,10 +198,9 @@ export class Room {
     this.timer = setTimeout(() => { this.timer = null; this.flush(); }, FLUSH_MS);
   }
   flush() {
-    const ids = Object.keys(this.pending);
-    if (!ids.length) return;
-    const out = {}; for (const id of ids) if (this.pending[id].dirty !== false) out[id] = this.pending[id];
-    this.broadcast({ t: 'S', p: out });
+    const out = this.out; this.out = {};
+    if (!Object.keys(out).length) return;
+    this.broadcast({ t: 'S', p: out });       // players who stood still keep their last state on everyone's screen
   }
   sweep() {
     const now = Date.now();
@@ -206,9 +209,9 @@ export class Room {
   leave(info) {
     if (!this.peers.delete(info)) return;
     if (info.id) {
-      delete this.pending[info.id];
+      delete this.pending[info.id]; delete this.out[info.id];
       this.broadcast({ t: 'roster', players: this.roster(), host: this.hostId, hostOnline: this.hostOnline(), left: info.id });
     }
-    if (!this.roster().length) { this.area = null; this.env = null; this.follow = null; this.locked = false; this.known.clear(); this.banned.clear(); this.colorOf?.clear(); this.pending = {}; this.hostId = null; this.colorNext = 0; }   // empty room: forget everything
+    if (!this.roster().length) { this.area = null; this.env = null; this.follow = null; this.locked = false; this.known.clear(); this.banned.clear(); this.colorOf?.clear(); this.pending = {}; this.out = {}; this.hostId = null; this.colorNext = 0; }   // empty room: forget everything
   }
 }
