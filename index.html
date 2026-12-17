@@ -5184,7 +5184,9 @@ const MP = (() => {
     st.ws = ws;
     ws.onopen = () => { st.tries = 0; send({ t: 'hello', id: myId, name: myName(), role: st.role, ver: 1, have: T && T === st.areaT ? st.areaSig : '' }); net(true); };
     ws.onmessage = e => { try { onMsg(e.data); } catch (err) { console.error('mp', err); } };
-    ws.onclose = e => { if (st.ws === ws) { st.ws = null; if (st.want) { status(st.tries >= 2 ? 'Cannot reach relay — try <b>Test relay</b> below' : 'Connection lost — reconnecting…'); net(false); retry(); } } };
+    ws.onclose = e => { if (st.ws === ws) { st.ws = null;
+      if (st.want && e.code === 4000) { leave(true); toast('You joined this room from another tab or device, so this one left', 5000); return; }   // the relay handed my seat to a newer connection with my id
+      if (st.want) { status(st.tries >= 2 ? 'Cannot reach relay — try <b>Test relay</b> below' : 'Connection lost — reconnecting…'); net(false); retry(); } } };
     ws.onerror = () => {};
   }
   function retry() {
@@ -5198,7 +5200,7 @@ const MP = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nudge(); });
   addEventListener('online', nudge);
   addEventListener('pageshow', e => { if (e.persisted) nudge(); });
-  const send = o => { if (st.ws && st.ws.readyState === 1) st.ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); };
+  const send = o => { if (st.ws && st.ws.readyState === 1) { st.ws.send(typeof o === 'string' || o instanceof Uint8Array ? o : JSON.stringify(o)); st.lastTx = performance.now(); } };
   function leave(quiet) {
     st.want = false; clearTimeout(st.retryT); net(true);
     try { sessionStorage.removeItem('sw.mproom'); } catch (e) {}
@@ -5236,7 +5238,7 @@ const MP = (() => {
         for (const [id, s] of Object.entries(m.states || {})) if (id !== myId) snap(id, s);
         if (st.role === 'host') st.envSent = '';                          // re-send my sky/rain to the room
         else { if (m.env) gotEnv(m.env); if (m.follow?.on) st.followAt = true; }
-        if (st.role === 'host') { if (!m.hasArea || st.sentFor !== T) shareArea(); }
+        if (st.role === 'host') { if (!m.hasArea || st.sentFor !== T) shareArea(!m.hasArea); }
         else if (!m.hasArea) status(st.hostOnline ? 'Waiting for the host to share an area…' : 'Waiting for the host…');
         break;
       case 'roster':
@@ -5295,8 +5297,9 @@ const MP = (() => {
   // ---------- area sharing ----------
   let shareT = 0;
   function onTerrain() { if (st.role === 'host' && active()) { clearTimeout(shareT); shareT = setTimeout(shareArea, 300); } }
-  async function shareArea() {
+  async function shareArea(force) {
     if (st.role !== 'host' || !T || !st.ws || st.ws.readyState !== 1) return;
+    if (!force && st.sentFor === T) return;                     // the room already has this exact area
     const forT = T;
     try {
       const p = await AREA.pack('phone');
@@ -5306,16 +5309,16 @@ const MP = (() => {
       st.sentFor = forT; st.areaT = forT; st.areaSig = `${p.name.slice(0, 80)}:${p.bytes.byteLength}`;
     } catch (err) { console.error(err); toast('Could not share the area: ' + err.message, 4000); }
   }
-  async function receiveArea(buf) {
-    const sig = st.expect ? `${st.expect.name}:${st.expect.size}` : '';
-    st.expect = null;
+  async function receiveArea(buf, qsig) {
+    let sig = qsig;
+    if (sig === undefined) { sig = st.expect ? `${st.expect.name}:${st.expect.size}` : ''; st.expect = null; }
     if (st.role === 'host') {                                  // I reloaded the page: take my area back from the room
       if (T) return;
       const ok = await AREA.openBuffer(buf, 'Shared area', false);
       if (ok) { st.sentFor = T; st.areaT = T; st.areaSig = sig; st.placed = true; }
       return;
     }
-    if (loading) { st.queue = buf; return; }                                  // newest one wins
+    if (loading) { st.queue = { buf, sig }; return; }                                  // newest one wins
     const prev = selfAbs();
     busy(null);
     const ok = await AREA.openBuffer(buf, 'Shared area', false);   // not kept on guests' devices after they leave
@@ -5332,7 +5335,7 @@ const MP = (() => {
     renderPlayers();
     if (st.env) applyEnv();
     if (st.followAt === true) startFollow(false);
-    if (st.queue) { const q = st.queue; st.queue = null; receiveArea(q); }
+    if (st.queue) { const q = st.queue; st.queue = null; receiveArea(q.buf, q.sig); }
   }
   function placeAt(E, N, faceE, m = 'walk', faceN) {
     if (!T) return;
@@ -5387,7 +5390,9 @@ const MP = (() => {
     const moved = !l || st.force || l.m !== s.m || profSig !== st.lastProf || Math.hypot(s.E - l.E, s.N - l.N) > 0.05 || Math.abs(s.z - l.z) > 0.05 || Math.abs(wrapPI(s.y - l.y)) > 0.03 || Math.abs((s.p || 0) - (l.p || 0)) > 0.03 || Math.abs((s.r || 0) - (l.r || 0)) > 0.03;
     if (moved) {
       const r = v => Math.round(v * 100) / 100;
-      send({ t: 's', m: s.m, E: r(s.E), N: r(s.N), z: r(s.z), y: Math.round(s.y * 1000) / 1000, p: s.p != null ? Math.round(s.p * 1000) / 1000 : undefined, r: s.r != null ? Math.round(s.r * 1000) / 1000 : undefined, v: s.v });
+      const withV = st.force || profSig !== st.lastProf || now - (st.lastV || 0) > 3000;   // profile rides along only when it changed (or every 3 s for late joiners)
+      send({ t: 's', m: s.m, E: r(s.E), N: r(s.N), z: r(s.z), y: Math.round(s.y * 1000) / 1000, p: s.p != null ? Math.round(s.p * 1000) / 1000 : undefined, r: s.r != null ? Math.round(s.r * 1000) / 1000 : undefined, v: withV ? s.v : undefined });
+      if (withV) st.lastV = now;
       st.last = s; st.lastProf = profSig; st.lastSend = now; st.lastHb = now; st.force = false;
     }
   }
@@ -5805,13 +5810,16 @@ const MP = (() => {
   }
 
   // ---------- QR / presenter card ----------
+  let qrFor = '';
   function drawQR() {
     if (st.role !== 'host' || $('mpQR').classList.contains('hidden')) return;
-    const url = joinUrl(st.code);
+    const url = joinUrl(st.code), cnt = $('mpQR').querySelector('.qrN');
+    if (qrFor === url && cnt) { const t = `${st.players.size} in room`; if (cnt.textContent !== t) cnt.textContent = t; return; }   // same link: keep the card (and a tap on Copy link) as is
+    qrFor = url;
     let svg = '';
     try { const q = qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { svg = ''; }
     $('mpQR').innerHTML = `<button class="x" id="mpQRx" title="Hide">✕</button><div class="k">Scan to join</div>${svg}
-      <div class="code">${esc(st.code)}</div><button type="button" id="mpCopyLink" class="mpCopyBtn">Copy link</button><div class="k" style="margin-top:6px">${st.players.size} in room</div>`;
+      <div class="code">${esc(st.code)}</div><button type="button" id="mpCopyLink" class="mpCopyBtn">Copy link</button><div class="k qrN" style="margin-top:6px">${st.players.size} in room</div>`;
     $('mpQRx').onclick = () => $('mpQR').classList.add('hidden');
     $('mpCopyLink').onclick = async e => {
       e.currentTarget.blur();
@@ -6008,8 +6016,10 @@ const MP = (() => {
     _say: (t) => send({ t: 'chat', text: t }), _emo: (e) => send({ t: 'emo', e }), get _locked() { return st.locked; }, get _feed() { return [...$('feed').children].map(x => x.textContent); },
     _drop() { const w = st.ws; if (!w) return; st.ws = null; try { w.close(4999); } catch (e) {} status('Connection lost — reconnecting…'); retry(); }, get _code() { return st.code; }, get _players() { return [...st.players.values()].map(p => p.name); }, get _avatars() { return [...avatars.entries()].map(([id, a]) => ({ id, vis: a.g.visible, x: a.g.position.x, z: a.g.position.z, n: a.snaps.length })); }, get _pings() { return pings.length; }, get _follow() { return st.following; }, _env: () => envNow(), get _veh() { return [...avatars.values()].map(a => a.veh ? a.veh.m + ':' + a.veh.g.visible + ':' + (a.veh.g.position.y).toFixed(2) : 'none'); }, get _crew() { return [...avatars.values()].map(a => a.ch ? { kind: a.ch.kind, gear: a.ch.gear, outfit: a.ch.outfit, k: a.veh ? a.veh.k : null, seated: !!(a.veh && a.ch.root.parent === a.veh.g), busy: a.ch.busy, mud: +a.mud.toFixed(2), trl: !!(a.trl && a.trl.tr.root.visible) } : null); },
     onTerrain, pingHere, _pingAt: (E, N) => pingAt(E, N),
-    frame(now) { if (st.queue && !loading) { const q = st.queue; st.queue = null; receiveArea(q); }   // an area that arrived while something else was loading
-      if (!active() && !avatars.size) return; sendState(now); frameEnv(now); frameFollow(); frameAvatars(now); frameEdges(now); framePings(now); },
+    frame(now) { if (st.queue && !loading) { const q = st.queue; st.queue = null; receiveArea(q.buf, q.sig); }   // an area that arrived while something else was loading
+      if (!active() && !avatars.size) return;
+      if (active() && now - (st.lastTx || 0) > 20000) send({ t: 'hb' });   // quiet (no area yet, area failed): the relay drops sockets idle for 60 s
+      sendState(now); frameEnv(now); frameFollow(); frameAvatars(now); frameEdges(now); framePings(now); },
     hostCanShare() { $('mpHost').disabled = !T; },
   };
 })();
