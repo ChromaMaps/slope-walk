@@ -37,7 +37,7 @@
       <button id="reopen" class="hidden"></button>
       <button id="openFiles" title="Open individual GeoTIFF files">Files</button>
     </div>
-    <div class="stat" id="idxStat">No folder indexed</div>
+    <div class="stat" id="idxStat">No local folder · Public HRDEM ready (click map)</div>
   </div>
 
   <div class="sec">
@@ -136,9 +136,8 @@
 <div id="empty">
   <div class="card">
     <h1>Slope <span style="color:var(--acc)">Walk</span></h1>
-    <p><b>1.</b> Open your LiDAR DEM folder. Tiles are indexed by name and loaded only where you look.</p>
-    <p><b>2.</b> Load a KMZ of sites, then click a site to fly there.</p>
-    <p style="font-size:12px">No KMZ? Use the map or the Go-to box (lat, long · UTM · place name).</p>
+    <p><b>1.</b> Open your local LiDAR folder, or click anywhere on the map to stream <b>public Canadian HRDEM LiDAR</b> (1–2 m).</p>
+    <p><b>2.</b> Load a CSV/KMZ of sites, or search any place / coordinate in the Go-to box.</p>
   </div>
 </div>
 
@@ -507,6 +506,7 @@ import { createChg2D } from './src/chg2d.js';
 import { createSitesTool } from './src/sites.js';
 import { createPOV } from './src/pov.js';
 import { createStream } from './src/stream.js';
+import { loadPublicDem } from './src/hrdem.js';
 var STREAM, PROF2D, BOX2D, MEAS2D, ZBOX, HI2D, CHG2D, SITES_UI, HEADTRACK, MIRRORS, SLING, RADIO;   // hoisted module bindings (no TDZ when referenced by earlier callbacks or startup hooks)
 // ======================================================================
 //  CONTROLS: your own keys, mouse and controller settings (Settings → Controls). Saved in this browser.
@@ -1017,16 +1017,74 @@ async function ensure3DMesh() {
   }
 }
 
+// Public HRDEM / MRDEM / global terrain fallback (bridged from Terraform cog-lite)
+async function loadPublicArea(lat, lon, R, focus, keep) {
+  if (loading) { toast('Still loading — one moment.', 1500); return false; }
+  const t0 = performance.now();
+  loading = true;
+  try {
+    busy('Checking public HRDEM…'); await tick();
+    const res = await loadPublicDem({
+      lat, lon, radius: R,
+      targetEpsg: INDEX ? WORK_EPSG : null,
+      maxGrid: Math.min(1024, MAX_GRID),
+      onStatus: m => busy(m),
+    });
+    if (!INDEX) {
+      defineEPSG(res.epsg);
+      setWorkCRS(res.epsg, true);
+    }
+    busy('Building terrain…'); await tick();
+    finishGrid(res.H, res.nx, res.ny, res.cell, res.box, {
+      tiles: res.tiles, epsg: res.epsg, native: res.native, srcRes: res.srcRes,
+    });
+    T.isPublic = true;
+    T.publicSource = res.source;
+    T.auto = false;
+    await buildMeshAsync();
+    T.loadMs = performance.now() - t0;
+    T.center = [(res.box[0] + res.box[2]) / 2, (res.box[1] + res.box[3]) / 2];
+    T.radius = Math.max(res.box[2] - res.box[0], res.box[3] - res.box[1]) / 2;
+    T.meshDeferred = false; T.focusPending = false;
+    renderInfo();
+    if (keep) keep();
+    else { showTerrainUI(); frameOn(T.center[0], T.center[1], T.radius, focus); }
+    buildOverlay();
+    buildContours();
+    drawMini();
+    showLoadedOnMap();
+    TOD.refresh(); WATER.refresh(); MP.onTerrain();
+    if (typeof STREAM !== 'undefined') STREAM.onTerrainLoaded();
+    if (typeof RADIO !== 'undefined') RADIO.onTerrainLoaded();
+    toast(res.source, 2400);
+    return true;
+  } catch (err) {
+    console.error('Public HRDEM load failed:', err);
+    toast('Could not load public terrain: ' + err.message, 6000);
+    return false;
+  } finally {
+    busy(null); loading = false;
+  }
+}
+
 // Load LiDAR around a point (from a site click, the minimap, or "Load around view")
 let loading = false, T_cacheLast = null;
 async function loadArea(E, N, R, focus, keep, customWin, opts) {
   const fast2D = !!(opts && opts.fast2D);
-  if (!INDEX) return toast('Open your LiDAR folder first.');
-  if (loading) { toast('Still loading — one moment.', 1500); return false; }
   const win = customWin ? [Math.min(customWin[0], customWin[2]), Math.min(customWin[1], customWin[3]), Math.max(customWin[0], customWin[2]), Math.max(customWin[1], customWin[3])] : [E - R, N - R, E + R, N + R];
   if (customWin) { E = (win[0] + win[2]) / 2; N = (win[1] + win[3]) / 2; R = Math.max(win[2] - win[0], win[3] - win[1]) / 2; }
+  if (!INDEX) {
+    if (fast2D) return toast('Open your local LiDAR folder for 2D raster view.');
+    const [lat, lon] = ll(E, N);
+    return loadPublicArea(lat, lon, R, focus, keep);
+  }
+  if (loading) { toast('Still loading — one moment.', 1500); return false; }
   let tiles = tilesIn(...win);
-  if (!tiles.length) return toast('No LiDAR tiles cover this location.');
+  if (!tiles.length) {
+    if (fast2D) return toast('No local LiDAR tiles cover this location.');
+    const [lat, lon] = ll(E, N);
+    return loadPublicArea(lat, lon, R, focus, keep);
+  }
   if (tiles.length > MAX_AREA_TILES) {
     toast(`Area needs ${tiles.length} tiles; loading the nearest ${MAX_AREA_TILES}. Use a smaller area.`);
     tiles.sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - E, (a.y0 + a.y1) / 2 - N) - Math.hypot((b.x0 + b.x1) / 2 - E, (b.y0 + b.y1) / 2 - N));
@@ -2841,11 +2899,18 @@ function renderSites() {
 
 async function goSite(s) {
   selected = s; renderSites(); updateLabelSel();
-  if (!INDEX) { drawMini(); return toast('Open your LiDAR folder to load terrain for this site.'); }
-  if (s.covered === false) { drawMini(); return toast(`No LiDAR tiles cover ${s.name}.`); }
   // radius: chosen area, grown to fit a line/polygon (capped at 3 km)
   let R = +$('radius').value;
   if (s.kind !== 'point') R = Math.min(1500, Math.max(R, (s.box[2] - s.box[0]) / 2 + 60, (s.box[3] - s.box[1]) / 2 + 60));
+  if (!INDEX || s.covered === false) {
+    if (document.body.classList.contains('bigmap')) toggleBig(false);
+    const ok = await loadPublicArea(s.lat, s.lon, R, true);
+    if (ok && s.kind === 'point') {
+      const [e2, n2] = utm(s.lat, s.lon);
+      frameOn(e2, n2, R, true);
+    }
+    return;
+  }
   const E = s.kind === 'point' ? s.E : (s.box[0] + s.box[2]) / 2, N = s.kind === 'point' ? s.N : (s.box[1] + s.box[3]) / 2;
   // already loaded and inside? just fly there
   if (T && T.center && E - R * 0.6 > T.x0 && E + R * 0.6 < T.x1 && N - R * 0.6 > T.y0 && N + R * 0.6 < T.y1) {
@@ -3054,16 +3119,20 @@ const PIN = (() => {
   bar.id = 'mapAct'; bar.className = 'hidden';
   document.body.appendChild(bar);
   let mk = null, dragging = false, hovering = false, dragged = 0, szTimer = 0, boxHooks = null;
-  const covered = (E, N) => { const R = +$('radius').value; return tilesIn(E - R, N - R, E + R, N + R).length > 0; };
+  const covered = (E, N) => { if (!INDEX) return false; const R = +$('radius').value; return tilesIn(E - R, N - R, E + R, N + R).length > 0; };
   const pos = () => { const { lat, lng } = mk.getLatLng(); return utm(lat, lng); };
+  const llBox = (lat, lng, R) => {
+    const dLat = R / 111320, dLon = R / (111320 * Math.max(0.15, Math.cos(lat * Math.PI / 180)));
+    return [[lat - dLat, lng - dLon], [lat - dLat, lng + dLon], [lat + dLat, lng + dLon], [lat + dLat, lng - dLon]];
+  };
 
   function syncFootprint() {
     if (!mk) { if (map.hasLayer(sq)) map.removeLayer(sq); return; }
     const want = dragging || hovering || !!szTimer;
     if (!want) { if (map.hasLayer(sq)) map.removeLayer(sq); return; }
-    const [E, N] = pos(), R = +$('radius').value, ok = covered(E, N);
-    const col = !ok ? '#ff8a7a' : '#4fd1c5';
-    sq.setLatLngs(sqLatLngs(E, N, R)).setStyle({ color: col, fillColor: col, weight: 1.5, dashArray: '5 5', fillOpacity: ok ? 0.045 : 0.08 });
+    const { lat, lng } = mk.getLatLng(), [E, N] = utm(lat, lng), R = +$('radius').value, localOk = covered(E, N);
+    const col = '#4fd1c5';
+    sq.setLatLngs(localOk ? sqLatLngs(E, N, R) : llBox(lat, lng, R)).setStyle({ color: col, fillColor: col, weight: 1.5, dashArray: '5 5', fillOpacity: 0.045 });
     if (!map.hasLayer(sq)) sq.addTo(map);
   }
   function szOptions() {
@@ -3078,8 +3147,9 @@ const PIN = (() => {
       return;
     }
     if (!mk) { bar.classList.add('hidden'); return; }
+    const [E, N] = pos(), localOk = covered(E, N);
     const sz = `<select class="maSz" title="3D area size">${szOptions()}</select>`;
-    bar.innerHTML = `<button type="button" class="maPri" data-a="3d">Open in 3D</button>${sz}<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
+    bar.innerHTML = `<button type="button" class="maPri" data-a="3d">${localOk ? 'Open in 3D' : 'Open in 3D (Public)'}</button>${sz}<button type="button" class="maX" data-a="x" title="Dismiss (Esc)">✕</button>`;
     bar.classList.remove('hidden');
   }
   bar.addEventListener('pointerdown', e => e.stopPropagation());
@@ -3120,11 +3190,13 @@ const PIN = (() => {
   async function go(opts = {}) {
     if (!mk || loading) return;
     const stay2d = !!opts.stay2d, change = !!opts.change;
-    const [E, N] = pos(); if (!covered(E, N)) return toast('No LiDAR here', 1200);
+    const { lat, lng } = mk.getLatLng(), [E, N] = utm(lat, lng), localOk = covered(E, N);
     const wasChg = $('colour').value === 'chg';
     hide(); if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
     if (!stay2d && document.body.classList.contains('bigmap')) toggleBig(false);
-    const loadedOk = await loadArea(E, N, +$('radius').value, false, null, null, stay2d ? { fast2D: true } : undefined);
+    const loadedOk = localOk
+      ? await loadArea(E, N, +$('radius').value, false, null, null, stay2d ? { fast2D: true } : undefined)
+      : await loadPublicArea(lat, lng, +$('radius').value, false);
     if (!loadedOk) return;
     if (change) {
       $('colour').value = 'chg';
@@ -3137,8 +3209,6 @@ const PIN = (() => {
   function place(latlng, isHere) {
     if (goMarker) { map.removeLayer(goMarker); goMarker = null; }
     if (isHere) { hide(); return; }
-    const [E, N] = utm(latlng.lat, latlng.lng);
-    if (!covered(E, N)) { hide(); toast('No LiDAR covers this spot', 1500); return; }
     if (typeof BOX2D !== 'undefined' && BOX2D.hasBox) BOX2D.cancel();
     if (typeof MEAS2D !== 'undefined' && MEAS2D.open) MEAS2D.cancel();
     boxHooks = null;
@@ -3146,7 +3216,7 @@ const PIN = (() => {
       mk = L.marker(latlng, { icon: mkIcon(false), draggable: true, autoPan: true, keyboard: false }).addTo(map);
       mk.on('dragstart', () => { dragging = true; dragged = performance.now(); syncFootprint(); });
       mk.on('drag', () => { syncFootprint(); });
-      mk.on('dragend', () => { dragging = false; dragged = performance.now(); const [e2, n2] = pos(); if (!covered(e2, n2)) { hide(); toast('No LiDAR covers this spot', 1500); return; } syncFootprint(); });
+      mk.on('dragend', () => { dragging = false; dragged = performance.now(); renderBar(); syncFootprint(); });
       mk.on('click', e => { L.DomEvent.stopPropagation(e); if (performance.now() - dragged > 250) defaultGo(); });
     } else {
       mk.setLatLng(latlng); mk.setIcon(mkIcon(false));
@@ -3174,7 +3244,7 @@ const PIN = (() => {
   map.doubleClickZoom.disable();
   map.on('dblclick', e => {
     if (typeof MEAS2D !== 'undefined' && MEAS2D.armed) { MEAS2D.finish(); return; }
-    if (!INDEX || (typeof CHG !== 'undefined' && CHG.armed) || (typeof PROF2D !== 'undefined' && PROF2D.armed) || (typeof BOX2D !== 'undefined' && BOX2D.busy) || (typeof ZBOX !== 'undefined' && ZBOX.busy)) return;
+    if ((typeof CHG !== 'undefined' && CHG.armed) || (typeof PROF2D !== 'undefined' && PROF2D.armed) || (typeof BOX2D !== 'undefined' && BOX2D.busy) || (typeof ZBOX !== 'undefined' && ZBOX.busy)) return;
     place(e.latlng); if (mk) defaultGo();
   });
   return { place, hide, refresh, showBox, clearBox, here: () => { hide(); }, get active() { return !!(mk || boxHooks); } };
@@ -3182,14 +3252,13 @@ const PIN = (() => {
 map.on('click', e => {
   if (typeof ZBOX !== 'undefined' && (ZBOX.consumeClick() || ZBOX.busy)) return;
   if (typeof SITES_UI !== 'undefined' && (SITES_UI.onMapClick(e.latlng) || SITES_UI.consumeClick())) return;
-  if (!INDEX) return toast('Open your LiDAR folder first.');
   if (typeof BOX2D !== 'undefined' && BOX2D.consumeClick()) return;
-  if (typeof CHG !== 'undefined' && CHG.armed) {
+  if (INDEX && typeof CHG !== 'undefined' && CHG.armed) {
     const [E, N] = utm(e.latlng.lat, e.latlng.lng);
     CHG.probeAt(E, N);
     return;
   }
-  if (typeof PROF2D !== 'undefined' && PROF2D.armed) {
+  if (INDEX && typeof PROF2D !== 'undefined' && PROF2D.armed) {
     PROF2D.onMapClick(e.latlng);
     return;
   }
@@ -3306,7 +3375,10 @@ async function flyToLL(lat, lon, label) {
   if (INDEX && tilesIn(E - R, N - R, E + R, N + R).length) {
     if (document.body.classList.contains('bigmap')) toggleBig(false);
     await loadArea(E, N, R, true);
-  } else if (INDEX) toast('No LiDAR here — shown on the map only.');
+  } else {
+    if (document.body.classList.contains('bigmap')) toggleBig(false);
+    await loadPublicArea(lat, lon, R, true);
+  }
 }
 $('goBtn').onclick = goTo;
 $('go').addEventListener('keydown', e => { if (e.key === 'Enter') goTo(); });
