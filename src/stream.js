@@ -123,6 +123,7 @@ export function createStream(ctx) {
     }
     if (ch.tex) ch.tex.dispose();
     if (ch.imgTex) ch.imgTex.dispose();
+    if (ch.miniCv) { ch.miniCv.width = 0; ch.miniCv.height = 0; ch.miniCv = null; }
     if (ch.state === 'ready') readyCount = Math.max(0, readyCount - 1);
     ch.H = ch.GX = ch.GY = ch.C = ch.rgba = ch.mesh = ch.tex = ch.imgTex = ch.imgMeta = null;
   }
@@ -570,6 +571,38 @@ export function createStream(ctx) {
   addEventListener('pagehide', killWorker);
   updateNote();
 
+  function bakeChunkMini(ch) {
+    const M = 64, c = document.createElement('canvas'); c.width = c.height = M;
+    const g = c.getContext('2d'), d = g.createImageData(M, M);
+    const { H, nx, N, cell } = ch;
+    for (let j = 0; j < M; j++) {
+      const r = Math.min(N + 1, 1 + Math.floor((j + 0.5) / M * N));
+      for (let i = 0; i < M; i++) {
+        const col = Math.min(N + 1, 1 + Math.floor((i + 0.5) / M * N));
+        const k = r * nx + col, a = H[k], b = H[k + 1], e = H[k + nx], o = (j * M + i) * 4;
+        if (!(a === a && b === b && e === e)) { d.data[o + 3] = 0; continue; }
+        const gx = (b - a) / cell, gy = (e - a) / cell;
+        const l = Math.max(0, Math.min(1, 0.62 + (-gx * 0.6 + gy * 0.6) * 0.9 - Math.hypot(gx, gy) * 0.15));
+        const v = 40 + 170 * l;
+        d.data[o] = v; d.data[o + 1] = v + 3; d.data[o + 2] = v + 6; d.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(d, 0, 0);
+    return c;
+  }
+  function drawMiniChunks(ctx, E, N, R, pxPerM) {
+    const pad = R * 1.6, bleed = pxPerM ? 0.6 / pxPerM : 0;
+    let drew = 0;
+    for (const ch of chunks.values()) {
+      if (ch.state !== 'ready' || !ch.H) continue;
+      if (ch.x0 + ch.size < E - pad || ch.x0 > E + pad || ch.y0 + ch.size < N - pad || ch.y0 > N + pad) continue;
+      if (!ch.miniCv) ch.miniCv = bakeChunkMini(ch);
+      ctx.drawImage(ch.miniCv, ch.x0 - E, -((ch.y0 + ch.size) - N), ch.size + bleed, ch.size + bleed);
+      drew++;
+    }
+    return drew;
+  }
+
   return {
     group,
     get enabled() { return enabled; },
@@ -579,6 +612,7 @@ export function createStream(ctx) {
     get active() { return streaming() && readyCount > 0; },
     get fading() { return fading; },
     get rev() { return rev; },
+    drawMiniChunks,
     get stats() {
       let hi = 0, lo = 0, tot = 0;
       for (const c of chunks.values()) { if (c.state === 'empty') continue; tot++; if (c.state === 'ready') { if (c.lod > 0) lo++; else hi++; } }

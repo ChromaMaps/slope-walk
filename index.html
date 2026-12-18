@@ -7299,8 +7299,17 @@ const LAYOUT = (() => {
     if (was && !o) ensure3DMesh();
     if (o && !was) {
       map.invalidateSize(false);
-      if (T) {   // open on the loaded area without a fly-in: keep your last view if the area is in it at a useful size
-        const lb = L.latLngBounds([ll(T.x0, T.y0), ll(T.x1, T.y1)]), vb = map.getBounds();
+      if (T) {   // open on the current area (or live streamed position in Explore mode) without a fly-in
+        let lb;
+        if (STREAM && STREAM.active) {
+          const veh = mode === 'drive' && truck ? truck : mode === 'heli' && heli ? heli : null;
+          const pp = veh ? veh.pos : mode === 'orbit' ? orbit.target : camera.position;
+          const E = pp.x + T.cx, N = T.cy - pp.z, r = Math.max(300, +$('radius').value || 500);
+          lb = L.latLngBounds([ll(E - r, N - r), ll(E + r, N + r)]);
+        } else {
+          lb = L.latLngBounds([ll(T.x0, T.y0), ll(T.x1, T.y1)]);
+        }
+        const vb = map.getBounds();
         const frac = ((lb.getEast() - lb.getWest()) * (lb.getNorth() - lb.getSouth())) / Math.max(1e-12, (vb.getEast() - vb.getWest()) * (vb.getNorth() - vb.getSouth()));
         if (!vb.pad(-0.1).contains(lb.getCenter()) || frac < 0.04) map.fitBounds(lb.pad(0.9), { animate: false });
       }
@@ -7509,12 +7518,15 @@ const LAYOUT = (() => {
     camera.getWorldDirection(fwd);
     const hd = veh ? veh.yaw : mode === 'orbit' ? Math.atan2(fwd.x, -fwd.z) : Math.atan2(fwd.x, -fwd.z);
     const E = pp.x + T.cx, N = T.cy - pp.z;
-    const sig = `${E.toFixed(1)},${N.toFixed(1)},${hd.toFixed(3)},${MP.active ? Math.round(now / 250) : 0}`;
+    const sActive = !!(STREAM && STREAM.active);
+    const sig = `${E.toFixed(1)},${N.toFixed(1)},${hd.toFixed(3)},${sActive ? STREAM.rev : 0},${MP.active ? Math.round(now / 250) : 0}`;
     if (!fresh && sig === lastSig && now - last < 1000) return; lastSig = sig; last = now;
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#0c1114'; cx.fillRect(0, 0, W, W);
     cx.translate(W / 2, W / 2); cx.rotate(-hd); cx.scale(k, k);
     cx.drawImage(img, T.x0 - E, -(T.y1 - N), T.x1 - T.x0, T.y1 - T.y0);       // map metres: +x east, +y south
-    if (!(STREAM && STREAM.active)) {
+    if (sActive) {
+      STREAM.drawMiniChunks(cx, E, N, R_M(), k);
+    } else {
       cx.strokeStyle = 'rgba(224,164,58,.85)'; cx.lineWidth = 2 / k; cx.strokeRect(T.x0 - E, -(T.y1 - N), T.x1 - T.x0, T.y1 - T.y0);
     }
     const dot = (e, n, r, fill, ring) => { cx.beginPath(); cx.arc(e - E, -(n - N), r / k, 0, 7); cx.fillStyle = fill; cx.fill(); if (ring) { cx.lineWidth = 1.5 / k; cx.strokeStyle = ring; cx.stroke(); } };
