@@ -21,13 +21,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:2px solid rgba(120,135,143,.6);outline-offset:3px}
 .pill:focus-visible,.modes button:focus-visible{outline:2px solid rgba(255,255,255,.55);outline-offset:2px}
 /* bar */
-.bar{position:absolute;inset:14px 14px auto;z-index:20;height:56px;display:flex;align-items:center;gap:10px;padding:0 10px 0 16px;border-radius:999px;background:rgba(10,14,20,.28);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);border:1px solid rgba(255,255,255,.18)}
-.bar .brand{color:#fff;font-weight:500;letter-spacing:-.02em}.bar .brand b{color:inherit;font-weight:500}.bar .brand svg path{stroke:#fff}
+.bar{position:absolute;inset:14px 14px auto;z-index:20;height:54px;display:flex;align-items:center;gap:10px;padding:0 10px 0 18px;border-radius:999px;background:rgba(10,15,20,.46);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);border:1px solid rgba(255,255,255,.16)}
+.bar .brand{color:#fff;font-weight:500;letter-spacing:-.02em}.bar .brand b{color:#4fd1c5;font-weight:600}.bar .brand svg path{stroke:#e0a43a}
+.bar .nav{display:flex;align-items:center;gap:4px;margin-right:8px}
+.bar .nav a{padding:6px 12px;border-radius:999px;color:rgba(232,240,244,.82);font:500 13px/1 var(--sans);text-decoration:none;transition:background .15s,color .15s}
+.bar .nav a:hover{background:rgba(255,255,255,.1);color:#fff}
 .brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em;margin-right:auto;text-decoration:none;color:var(--ink)}
 .brand b{color:var(--accd);font-weight:600}
-.pill,.glass{--gl:#4f5a62;position:relative;isolation:isolate;overflow:hidden;height:42px;padding:0 18px;border-radius:999px;border:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:500 14px/1 var(--sans);color:#f3f6f8;text-shadow:0 1px 1px rgba(20,25,30,.45);text-decoration:none;white-space:nowrap;
+.pill,.glass{--gl:#4f5a62;position:relative;isolation:isolate;overflow:hidden;height:40px;padding:0 18px;border-radius:999px;border:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:500 13.5px/1 var(--sans);color:#f3f6f8;text-shadow:0 1px 1px rgba(20,25,30,.45);text-decoration:none;white-space:nowrap;
   background:radial-gradient(90% 60% at 50% 118%,rgba(211,221,227,.32),transparent 70%),linear-gradient(180deg,color-mix(in oklab,var(--gl) 78%,#14191e) 0%,var(--gl) 46%,color-mix(in oklab,var(--gl) 86%,#d3dde3) 100%);
   box-shadow:0 0 0 1px rgba(20,25,30,.3),inset 0 10px 14px -12px rgba(20,25,30,.75),0 14px 24px -18px rgba(20,25,30,.6)}
+.pill.acc{--gl:#2b8f87;color:#fff;text-shadow:none;box-shadow:0 0 0 1px rgba(79,209,197,.45),0 10px 24px -14px rgba(79,209,197,.7)}
 .pill::before,.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.55),inset 0 -1.5px 0 rgba(255,255,255,.32),inset 0 0 0 1px rgba(20,25,30,.16)}
 .pill::after,.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(100deg,transparent 32%,rgba(255,255,255,.3) 50%,transparent 68%) no-repeat;background-size:260% 100%;background-position:130% 0;transition:background-position 1s cubic-bezier(.22,1,.36,1)}
 @media(hover:hover){.pill:hover::after,.glass:hover::after{background-position:-30% 0}.pill:hover::before{filter:brightness(1.25)}}
@@ -58,17 +62,34 @@ button{font:inherit;color:inherit;cursor:pointer}
 .card canvas{position:absolute;inset:0;width:100%;height:100%}
 .hero .card{background:#070b14;border-color:rgba(255,255,255,.4)}
 #heroDip{position:absolute;inset:0;background:#000;pointer-events:none}
-.scrim{position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(0deg,rgba(8,12,16,.62),rgba(8,12,16,0));pointer-events:none}
-.hero h1,.hero p{color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.35)}
-.hero .card p{color:#e8eff1}
+.scrim{position:absolute;inset:auto 0 0 0;height:58%;background:linear-gradient(0deg,rgba(7,11,16,.78) 0%,rgba(7,11,16,.34) 48%,rgba(7,11,16,0) 100%);pointer-events:none}
+.hero h1,.hero p{color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.42)}
+.hero .card p{color:#dce7ec}
 .hero .card p b{font-weight:500;color:#fff}
-.hero .card .tag,.hero .card .hud{color:rgba(255,255,255,.85);text-shadow:0 1px 6px rgba(0,0,0,.4)}
-.hero h1{position:absolute;left:28px;bottom:160px;margin:0;max-width:min(760px,86%);font:300 clamp(34px,5.4vw,78px)/1.0 var(--sans);letter-spacing:-.045em;text-wrap:balance}
-.hero p{position:absolute;left:30px;bottom:52px;margin:0;max-width:600px;color:var(--ink2);font-size:17px}
-.hero .go{position:absolute;right:28px;bottom:40px}
-.hero .tag{position:absolute;left:30px;top:88px}
-.hud{position:absolute;right:30px;top:88px;display:grid;gap:4px;text-align:right}
-.hud b{font-weight:500;color:var(--ink)}
+.hero .card .tag,.hero .card .hud{color:rgba(255,255,255,.9);text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.hero h1{position:absolute;left:28px;bottom:164px;margin:0;max-width:min(760px,84%);font:300 clamp(32px,5.2vw,74px)/1.0 var(--sans);letter-spacing:-.045em;text-wrap:balance;pointer-events:none}
+.hero p{position:absolute;left:30px;bottom:92px;margin:0;max-width:560px;font-size:16px;line-height:1.48;pointer-events:none}
+.hero .go{position:absolute;right:28px;bottom:42px;z-index:12}
+.hero .tag{position:absolute;left:26px;top:82px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:rgba(10,16,22,.52);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);pointer-events:none}
+.hero .tag i{width:7px;height:7px;border-radius:50%;background:#4fd1c5;box-shadow:0 0 8px #4fd1c5}
+.hud{position:absolute;right:26px;top:82px;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(10,16,22,.56);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);font-variant-numeric:tabular-nums;pointer-events:none;z-index:10}
+.hud .dot{width:6px;height:6px;border-radius:50%;background:#e0a43a}
+.hud b{font-weight:600;color:#4fd1c5}
+/* interactive 6-shot reel chapters */
+.reelNav{position:absolute;left:28px;bottom:26px;z-index:12;display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100% - 220px)}
+.reelNav button{position:relative;overflow:hidden;height:32px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(10,16,22,.52);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:rgba(226,236,241,.78);font:500 11.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s,color .15s}
+.reelNav button:hover{background:rgba(24,36,44,.75);color:#fff;border-color:rgba(255,255,255,.32)}
+.reelNav button.on{background:rgba(18,30,36,.84);color:#fff;border-color:rgba(79,209,197,.65)}
+.reelNav button .barP{position:absolute;left:0;bottom:0;height:2px;width:0;background:linear-gradient(90deg,#4fd1c5,#e0a43a);pointer-events:none}
+.reelNav .playBtn{width:32px;padding:0;justify-content:center;font-size:12px}
+/* floating 3D callouts & multiplayer nametags on hero */
+#heroTags{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+.hTag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);opacity:0;transition:opacity .28s ease;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(11,17,22,.84);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f3f7f9;font:600 11px/1.2 var(--sans);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.hTag.show{opacity:1}
+.hTag i{width:7px;height:7px;border-radius:50%;flex:none}
+.hTag.wl{border-color:rgba(79,209,197,.65);font-family:var(--mono);font-size:11px;padding:6px 10px;border-radius:10px;flex-direction:column;align-items:flex-start;gap:2px}
+.hTag.wl small{color:#9fb0ba;font-size:9.5px;letter-spacing:.05em}
+.hTag.wl b{color:#4fd1c5;font-size:13px;font-weight:600}
 /* sections */
 section.band{padding:clamp(56px,8vw,110px) max(4vw,16px)}
 .eyebrow{display:flex;align-items:center;gap:14px}.eyebrow i{display:block;width:44px;height:1px;background:var(--line)}
@@ -146,37 +167,33 @@ footer{padding:clamp(56px,8vw,110px) max(4vw,16px) 28px;border-top:1px solid var
 .big{font:300 clamp(64px,13vw,200px)/.8 var(--sans);letter-spacing:-.07em;margin:0}
 .fr{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
 @media(max-width:980px){.bench{grid-template-columns:1fr}.mp{grid-template-columns:1fr}}
-@media(max-width:600px){.pill .t{display:none}.pill{padding:0 12px}.hero h1{bottom:200px}.hero p{bottom:96px;right:24px}.hero .go{left:28px;right:auto;bottom:28px}.hud{display:none}}
+@media(max-width:760px){.bar .nav{display:none}.reelNav{left:16px;right:16px;bottom:16px;max-width:none;gap:4px}.reelNav button{height:28px;padding:0 8px;font-size:10px}.hero h1{left:18px;bottom:194px}.hero p{left:18px;right:18px;bottom:118px;font-size:14.5px}.hero .go{left:18px;right:auto;bottom:62px;font-size:16px}.hud{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<input type="file" id="dirIn" webkitdirectory hidden>
-<div class="drop" id="load" aria-live="polite">
-  <div class="hd"><span class="mono" id="lLabel">rooting</span><span class="pc" id="lPct">0%</span></div>
-  <svg class="v" viewBox="0 0 600 60" preserveAspectRatio="none" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Indexing LiDAR tiles" id="lBar"><g id="lBase"></g><clipPath id="lClip"><rect x="8" y="0" width="0" height="60" id="lRect"/></clipPath><g class="fill" clip-path="url(#lClip)" id="lFill"></g><circle class="tip" id="lTip" cx="8" cy="30" r="5"/></svg>
-  <span class="mono" id="lFoot">Reading tile headers…</span>
-</div>
-<nav class="drop" id="set" aria-label="Settings">
-  <button class="opt" type="button" data-k="q">Graphics<span>Auto</span></button>
-  <button class="opt" type="button" data-k="c">Xbox controller<span>On</span></button>
-  <button class="opt" type="button" data-k="u">Units<span>Metric</span></button>
-</nav>
-
 <main id="top">
 <section class="hero" aria-labelledby="hero-t">
   <div class="card">
     <header class="bar">
-  <a class="brand" href="#top"><svg width="22" height="22" viewBox="0 0 30 30" aria-hidden="true"><path d="M2 24 L10 12 L15 18 L21 8 L28 24 Z" fill="none" stroke="#e0a43a" stroke-width="2.4" stroke-linejoin="round"/></svg>Slope <b>Walk</b></a>
-  <button class="pill dark" id="loadBtn" type="button" aria-label="Load LiDAR folder"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h6l2 2h8v9H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="t">Load LiDAR</span></button>
-  <button class="pill" id="setBtn" type="button" aria-label="Settings" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3M3.6 3.6l2.1 2.1M14.3 14.3l2.1 2.1M3.6 16.4l2.1-2.1M14.3 5.7l2.1-2.1" stroke="currentColor" stroke-width="1.8"/></svg><span class="t">Settings</span></button>
-</header>
-    <canvas id="heroGl" aria-label="Animated intro: a pickup and a helicopter over a landslide at night, turning to day"></canvas>
+      <a class="brand" href="#top"><svg width="22" height="22" viewBox="0 0 30 30" aria-hidden="true"><path d="M2 24 L10 12 L15 18 L21 8 L28 24 Z" fill="none" stroke="#e0a43a" stroke-width="2.4" stroke-linejoin="round"/></svg>Slope <b>Walk</b></a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#swell">Failure</a>
+        <a href="#lab">Lab</a>
+        <a href="#ter">Anatomy</a>
+      </nav>
+      <a class="pill acc" href="index.html">Open App →</a>
+    </header>
+    <canvas id="heroGl" aria-label="Animated 3D showreel: pickup truck cab POV, Argo 8x8 panning, water level and SAA field readings, helicopter cockpit POV, LiDAR change detection sweep, and crew multiplayer"></canvas>
+    <div id="heroTags" aria-hidden="true"></div>
     <div id="heroDip"></div><div class="scrim"></div>
-    <span class="mono tag">Demo terrain · generated in your browser</span>
-    <div class="hud mono" aria-hidden="true"><span id="hShot">Chase · truck · dawn</span></div>
+    <span class="mono tag"><i></i>Local 0.5 m LiDAR · Public HRDEM 1–2 m</span>
+    <div class="hud mono" aria-hidden="true"><span class="dot"></span><span id="hShot">01 · Truck &amp; Cab POV</span><b id="hTele">42 km/h</b></div>
     <h1 id="hero-t">Walk the slope before you walk the slope.</h1>
-    <p>Load your LiDAR, then drive or fly the slope in 3D. <b>Your tiles are read in your browser and never leave your computer.</b></p>
+    <p>Open your private LiDAR — or click anywhere in Canada for <b>public 1–2 m HRDEM</b>. Drive, fly, measure change, read instruments, and explore together in your browser.</p>
+    <div class="reelNav" id="reelNav" role="tablist" aria-label="Showreel chapters">
+      <button type="button" class="playBtn" id="reelPlay" title="Pause / Play" aria-label="Pause showreel">❚❚</button>
+    </div>
     <a class="go key" href="index.html" aria-label="Start: open Slope Walk"><span class="sh"></span><span class="ed"></span><span class="fc">START</span></a>
   </div>
 </section>
@@ -292,31 +309,6 @@ function cam(o) { const cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.co
     const x1 = dx * cy + dz * sy, z1 = -dx * sy + dz * cy;                   // yaw 0 looks north (-z); x1 = right, z1 = back
     const y2 = dy * cp - z1 * sp, d = -dy * sp - z1 * cp;                     // pitch down: screen up, depth
     const k = o.f / Math.max(0.5, d); return [o.cx + x1 * k, o.cy - y2 * k, d, k]; }; }
-
-// ---------- loader + settings ----------
-const X0 = 8, X1 = 592, SPAN = X1 - X0;
-function skeleton() { let s = `<line class="mid" x1="${X0}" y1="30" x2="${X1}" y2="30"/>`;
-  for (let i = 0; i < 9; i++) { const f = (i + 1) / 10, x = X0 + SPAN * f, d = i % 2 ? 1 : -1, len = 12 + Math.sin(f * Math.PI) * 12;
-    s += `<path class="vein" d="M${x.toFixed(1)} 30 Q${(x + 8).toFixed(1)} ${(30 + d * len * 0.6).toFixed(1)} ${(x + 16).toFixed(1)} ${(30 + d * len).toFixed(1)}"/>`; } return s; }
-$('lBase').innerHTML = skeleton(); $('lFill').innerHTML = skeleton();
-const capE = x => x < 0.5 ? 2 * x * x * (1.6 - x * 1.2) : 1 - Math.pow(1 - x, 2.2);
-function rootTiles(files) {
-  const tifs = files.filter(f => /\.tiff?$/i.test(f.name)), n = tifs.length;
-  $('load').classList.add('on'); $('set').classList.remove('on');
-  if (!n) { $('lFoot').textContent = 'No GeoTIFF tiles in that folder'; return; }
-  const dur = Math.min(6000, 1500 + n * 250), t0 = performance.now();
-  (function step(now) { const p = Math.min(1, capE(clamp((now - t0) / dur)));
-    $('lRect').setAttribute('width', (SPAN * p).toFixed(1)); $('lTip').setAttribute('cx', (X0 + SPAN * p).toFixed(1)); $('lTip').style.opacity = p > 0.02 && p < 0.995 ? '' : '0';
-    $('lPct').textContent = Math.round(p * 100) + '%'; $('lBar').setAttribute('aria-valuenow', Math.round(p * 100));
-    $('lLabel').textContent = p >= 1 ? 'rooted' : 'rooting'; $('lFoot').textContent = p >= 1 ? `${n} tiles ready` : `${Math.round(p * n)} of ${n} tiles indexed`;
-    if (p < 1) requestAnimationFrame(step); })(t0);
-}
-$('loadBtn').onclick = () => $('dirIn').click();
-$('dirIn').onchange = e => rootTiles([...e.target.files]);
-$('setBtn').onclick = e => { const on = !$('set').classList.contains('on'); $('set').classList.toggle('on', on); $('load').classList.remove('on'); e.currentTarget.setAttribute('aria-expanded', on); };
-const OPT = { q: ['Auto', 'High', 'Phone'], c: ['On', 'Off'], u: ['Metric', 'Imperial'] };
-for (const b of document.querySelectorAll('.opt')) b.onclick = () => { const o = OPT[b.dataset.k], s = b.querySelector('span'); s.textContent = o[(o.indexOf(s.textContent) + 1) % o.length]; };
-addEventListener('click', e => { if (!e.target.closest('.drop,#loadBtn,#setBtn')) { $('set').classList.remove('on'); } });
 
 // ---------- render loop: only draw what is on screen ----------
 const R = [], vis = new WeakMap();
@@ -697,208 +689,613 @@ function loop(now) { const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
 requestAnimationFrame(loop);
 }
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
 <script type="module">
 import * as THREE from 'three';
+import { CREW } from './src/crew.js';
 {
-// ---------- hero: the animated intro (night → day, top-down truck, chase, heli, pilot's view, wide) ----------
+// ======================================================================
+//  HERO CINEMA SHOWREEL (6 shots · 36 s seamless loop, powered by src/crew.js)
+//  01 Truck & Cab POV · 02 Argo 8x8 Pan · 03 Water Level & SAA
+//  04 Heli Cockpit POV · 05 Change Detection Sweep · 06 Multiplayer Crew
+// ======================================================================
 const $ = id => document.getElementById(id);
-const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-const CUTS = [0, 8, 15, 23], LOOP = 31;
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const ss = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const SHOTS = [
+  { id: 'drive',  num: '01', short: 'Drive',    title: '01 · Truck & Cab POV',      dur: 6.5 },
+  { id: 'argo',   num: '02', short: 'Argo',     title: '02 · Argo 8×8 Pan',         dur: 5.5 },
+  { id: 'field',  num: '03', short: 'Readings', title: '03 · Water Level & SAA',    dur: 6.5 },
+  { id: 'heli',   num: '04', short: 'Heli POV', title: '04 · Helicopter Cockpit',   dur: 6.5 },
+  { id: 'change', num: '05', short: 'Change',   title: '05 · LiDAR Change Sweep',   dur: 5.5 },
+  { id: 'crew',   num: '06', short: 'Crew',     title: '06 · Multiplayer Crew',     dur: 5.5 },
+];
+const CUTS = [];
+let LOOP = 0;
+for (const s of SHOTS) { CUTS.push(LOOP); LOOP += s.dur; }
+
 const cv = $('heroGl'), dipEl = $('heroDip'), card = cv.parentElement;
+const tagWrap = $('heroTags'), hudShot = $('hShot'), hudTele = $('hTele'), navEl = $('reelNav'), playBtn = $('reelPlay');
+
+// Build clickable chapter pills
+const navBtns = SHOTS.map((s, idx) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.role = 'tab'; b.dataset.i = idx;
+  b.innerHTML = `<span>${s.num} ${s.short}</span><i class="barP"></i>`;
+  b.onclick = () => { t = CUTS[idx] + 0.05; if (!run) { run = true; syncPlayBtn(); } frame(t, 0.016); };
+  navEl.appendChild(b);
+  return b;
+});
+
 // ---------- renderer ----------
-const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x070b14, 260, 950);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 3000); scene.add(camera);
+scene.fog = new THREE.Fog(0x162230, 260, 960);
+const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 3000);
+scene.add(camera);
 
-// ---------- terrain: valley wall with an escarpment, ribbed gullies, a rotational slide and a bluff ----------
+// ---------- landslide terrain (high-res smooth hillshade + Cambio-style change detection) ----------
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const vn = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
 const fbm = (x, y, o = 4) => { let s = 0, a = 0.5; for (let i = 0; i < o; i++) { s += a * vn(x, y); x *= 2.03; y *= 2.03; a *= 0.5; } return s; };
+
+function slideDelta(x, z) {
+  const lx = (x - 30) / 78, lz = (z + 10) / 118;
+  const e = Math.hypot(lx * (1 + 0.25 * lz), lz) + 0.16 * (fbm(x * 0.018, z * 0.018, 3) - 0.5);
+  const inside = 1 - (lz < 0 ? ss(0.9, 0.99, e) : ss(0.8, 1.25, e));
+  const k = clamp((lz + 1) / 2);
+  const loss = inside * (-15 * Math.pow(1 - k, 1.6));
+  const gain = 7 * ss(0.55, 0.95, k) * (1 - ss(0.7, 1.3, e)) * ss(0.2, 0.5, lz);
+  const blocks = Math.sin((e * 10 + 1.5 * fbm(x * 0.03, z * 0.03, 2)) * 3.1) * ss(0, -0.55, lz) * ss(0.35, 0.8, e);
+  const rough = inside * (2.2 * blocks + 7 * (fbm(x * 0.045 + 3, z * 0.045, 3) - 0.5) * ss(0.25, 0.6, k) + 1.2 * Math.max(0, Math.sin(lz * 26 + 2.5 * Math.sin(lx * 3))) * ss(0.65, 0.9, k));
+  return { inside, loss, gain, total: loss + gain + rough };
+}
 function H(x, z) {
-  let h = 64 * Math.pow(ss(130, -150, z), 1.25);                                   // valley wall rising north
-  h += 20 * ss(-150, -172, z + 6 * Math.sin(x * 0.03));                            // escarpment up to the upland
+  let h = 64 * Math.pow(ss(130, -150, z), 1.25);
+  h += 20 * ss(-150, -172, z + 6 * Math.sin(x * 0.03));
   h += fbm(x * 0.006 + 7, z * 0.006, 3) * 16 - 8;
-  h -= 3.5 * Math.exp(-(((z - 175 + 9 * Math.sin(x * 0.025)) / 10) ** 2));         // creek on the valley floor
+  h -= 3.5 * Math.exp(-(((z - 175 + 9 * Math.sin(x * 0.025)) / 10) ** 2));
   const wall = ss(90, 40, z) * ss(-160, -120, z);
   const gx = x + 5 * Math.sin(z * 0.05) + 10 * (fbm(x * 0.01, z * 0.01, 2) - 0.5), gi = Math.floor(gx / 24);
-  const dg = (((gx % 24) + 24) % 24) - 12, gr = hash(gi, 3);                       // ribbed gullies, west side: each one its own depth and length
+  const dg = (((gx % 24) + 24) % 24) - 12, gr = hash(gi, 3);
   h -= (5 + 6 * gr) * Math.exp(-((dg / (3.2 + 2.5 * hash(gi, 9))) ** 2)) * wall * ss(-50, -95, x) * ss(-130 + 60 * gr, -95 + 60 * gr, -z);
-  const de = (((x * 0.7 + z * 0.3) % 40) + 40) % 40 - 20;                          // broader chutes on the east bluff
+  const de = (((x * 0.7 + z * 0.3) % 40) + 40) % 40 - 20;
   h -= 6 * Math.exp(-((de / 6) ** 2)) * wall * ss(110, 150, x);
-  // rotational slide: arcuate head scarp, dropped back-tilted blocks, hummocky body, bulging toe
-  const lx = (x - 30) / 78, lz = (z + 10) / 118, e = Math.hypot(lx * (1 + 0.25 * lz), lz) + 0.16 * (fbm(x * 0.018, z * 0.018, 3) - 0.5);
-  const inside = 1 - (lz < 0 ? ss(0.9, 0.99, e) : ss(0.8, 1.25, e)), k = Math.min(1, Math.max(0, (lz + 1) / 2));   // sharp crown and flanks, open toe
-  h += inside * (-15 * Math.pow(1 - k, 1.6)) + 7 * ss(0.55, 0.95, k) * (1 - ss(0.7, 1.3, e)) * ss(0.2, 0.5, lz);   // toe lobe spills past the outline
-  const blocks = Math.sin((e * 10 + 1.5 * fbm(x * 0.03, z * 0.03, 2)) * 3.1) * ss(0, -0.55, lz) * ss(0.35, 0.8, e);   // back-tilted blocks below the scarp
-  h += inside * (2.2 * blocks + 7 * (fbm(x * 0.045 + 3, z * 0.045, 3) - 0.5) * ss(0.25, 0.6, k) + 1.2 * Math.max(0, Math.sin(lz * 26 + 2.5 * Math.sin(lx * 3))) * ss(0.65, 0.9, k));
-  h += 0.7 * (fbm(x * 0.13, z * 0.13, 3) - 0.5);                                    // LiDAR-scale roughness
+  h += slideDelta(x, z).total;
+  h += 0.65 * (fbm(x * 0.13, z * 0.13, 3) - 0.5);
   return h;
 }
-const SIZE = 560, CELLS = 200, CELL = SIZE / CELLS, TN = CELLS + 1;
-const HG = new Float32Array(TN * TN);                                              // heights at the cell corners
+
+const SIZE = 560, CELLS = 240, CELL = SIZE / CELLS, TN = CELLS + 1;
+const HG = new Float32Array(TN * TN);
 for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) HG[j * TN + i] = H(-SIZE / 2 + i * CELL, -SIZE / 2 + j * CELL);
-const hAt = (x, z) => { const fx = Math.min(TN - 1.001, Math.max(0, (x + SIZE / 2) / CELL)), fz = Math.min(TN - 1.001, Math.max(0, (z + SIZE / 2) / CELL)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * TN + i;
-  return (HG[k] * (1 - u) + HG[k + 1] * u) * (1 - v) + (HG[k + TN] * (1 - u) + HG[k + TN + 1] * u) * v; };
+const hAt = (x, z) => {
+  const fx = clamp((x + SIZE / 2) / CELL, 0, TN - 1.001), fz = clamp((z + SIZE / 2) / CELL, 0, TN - 1.001);
+  const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * TN + i;
+  return (HG[k] * (1 - u) + HG[k + 1] * u) * (1 - v) + (HG[k + TN] * (1 - u) + HG[k + TN + 1] * u) * v;
+};
+const normalAt = (x, z, out = new THREE.Vector3()) => {
+  const e = 1.4;
+  return out.set(hAt(x - e, z) - hAt(x + e, z), 2 * e, hAt(x, z - e) - hAt(x, z + e)).normalize();
+};
+
 const tg = new THREE.PlaneGeometry(SIZE, SIZE, CELLS, CELLS); tg.rotateX(-Math.PI / 2);
 const P = tg.attributes.position;
 for (let i = 0; i < P.count; i++) P.setY(i, hAt(P.getX(i), P.getZ(i)));
 tg.computeVertexNormals();
-const shadeTex = (() => {                                                          // one hillshade grey per cell (NW sun), 8 px blocks
-  const B = 4, c = document.createElement('canvas'); c.width = c.height = CELLS * B; const g = c.getContext('2d');
-  const L = [-0.5, 0.707, -0.5], ln = Math.hypot(...L);
-  for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
-    const x = -SIZE / 2 + (i + 0.5) * CELL, z = -SIZE / 2 + (j + 0.5) * CELL, gx = (H(x + 1, z) - H(x - 1, z)) / 2, gz = (H(x, z + 1) - H(x, z - 1)) / 2;
-    const sh = Math.max(0, (-gx * L[0] + L[1] - gz * L[2]) / (ln * Math.hypot(gx, 1, gz))), v = Math.round(70 + 175 * sh);
-    g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(i * B, j * B, B, B);
+
+// Bake crisp 512x512 smooth LiDAR hillshade + Cambio-style Change Detection DataTextures
+const TEX_N = 512;
+const { hillTex, chgTex } = (() => {
+  const hPx = new Uint8Array(TEX_N * TEX_N * 4);
+  const cPx = new Uint8Array(TEX_N * TEX_N * 4);
+  const L = [-0.52, 0.72, -0.46], ln = Math.hypot(...L);
+  const lx = L[0] / ln, ly = L[1] / ln, lz = L[2] / ln;
+  const gainRGB = [[240, 213, 173], [225, 170, 139], [210, 128, 104], [194, 85, 69], [179, 43, 35], [164, 0, 0]];
+  const lossRGB = [[204, 255, 255], [170, 212, 238], [136, 170, 220], [102, 128, 203], [68, 85, 186], [34, 43, 168]];
+  for (let j = 0; j < TEX_N; j++) {
+    const z = -SIZE / 2 + (j + 0.5) / TEX_N * SIZE;
+    for (let i = 0; i < TEX_N; i++) {
+      const x = -SIZE / 2 + (i + 0.5) / TEX_N * SIZE;
+      const gx = (hAt(x + 1.2, z) - hAt(x - 1.2, z)) / 2.4;
+      const gz = (hAt(x, z + 1.2) - hAt(x, z - 1.2)) / 2.4;
+      const inv = 1 / Math.hypot(-gx, 1, -gz);
+      const sh = clamp((-gx * lx + ly - gz * lz) * inv);
+      const v = 76 + 172 * sh;
+      const o = (j * TEX_N + i) * 4;
+      // Subtle cool-warm survey hillshade
+      hPx[o] = Math.min(255, v * 0.99);
+      hPx[o + 1] = Math.min(255, v);
+      hPx[o + 2] = Math.min(255, v * 0.97);
+      hPx[o + 3] = 255;
+
+      // Change detection texture: blue scarp depletion + red toe accumulation over pale hillshade
+      const sd = slideDelta(x, z);
+      const dz = sd.loss * 0.24 + sd.gain * 0.42;
+      let r = v * 0.96, g = v * 0.96, b = v * 0.95;
+      const ad = Math.abs(dz);
+      if (ad > 0.22) {
+        const cls = Math.min(5, Math.floor((ad - 0.22) / 0.36));
+        const pal = (dz < 0 ? lossRGB : gainRGB)[cls];
+        const f = 0.80 + 0.28 * sh, op = clamp((ad - 0.22) / 0.35) * 0.92;
+        r += (pal[0] * f - r) * op; g += (pal[1] * f - g) * op; b += (pal[2] * f - b) * op;
+      }
+      cPx[o] = Math.min(255, r); cPx[o + 1] = Math.min(255, g); cPx[o + 2] = Math.min(255, b); cPx[o + 3] = 255;
+    }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.anisotropy = 8; return t; })();
-const terrain = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: shadeTex }));
+  const mk = px => {
+    const t = new THREE.DataTexture(px, TEX_N, TEX_N, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true; t.flipY = true; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.needsUpdate = true;
+    return t;
+  };
+  return { hillTex: mk(hPx), chgTex: mk(cPx) };
+})();
+
+// Terrain material with live LiDAR Change Detection scanline sweep shader
+const chgUni = { uChgTex: { value: chgTex }, uChgSweep: { value: 1.2 }, uChgFade: { value: 0.0 } };
+const terrainMat = new THREE.MeshLambertMaterial({ map: hillTex });
+terrainMat.onBeforeCompile = sh => {
+  sh.uniforms.uChgTex = chgUni.uChgTex;
+  sh.uniforms.uChgSweep = chgUni.uChgSweep;
+  sh.uniforms.uChgFade = chgUni.uChgFade;
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>\nuniform sampler2D uChgTex;\nuniform float uChgSweep;\nuniform float uChgFade;`)
+    .replace('#include <map_fragment>', `
+      #include <map_fragment>
+      if (uChgFade > 0.001) {
+        vec4 chgCol = texture2D(uChgTex, vMapUv);
+        float m = smoothstep(uChgSweep - 0.035, uChgSweep + 0.035, vMapUv.y) * uChgFade;
+        diffuseColor.rgb = mix(diffuseColor.rgb, chgCol.rgb, m);
+        float beam = exp(-pow((vMapUv.y - uChgSweep) / 0.011, 2.0)) * uChgFade * smoothstep(0.0, 0.06, uChgSweep) * smoothstep(1.02, 0.94, uChgSweep);
+        diffuseColor.rgb += vec3(0.31, 0.86, 0.80) * beam * 0.95;
+      }
+    `);
+};
+const terrain = new THREE.Mesh(tg, terrainMat);
 scene.add(terrain);
 
-// ---------- sky and lights ----------
-const stars = (() => { const g = new THREE.BufferGeometry(), a = new Float32Array(2400 * 3);
-  for (let i = 0; i < 2400; i++) { const y = 0.05 + Math.random() * 0.95, th = Math.random() * 6.283, r = Math.sqrt(1 - y * y); a.set([Math.cos(th) * r * 1500, y * 1500, Math.sin(th) * r * 1500], i * 3); }
+// Lightweight foothills conifers (2 instanced draw calls, placed outside the road & slide body)
+{
+  const pts = [];
+  for (let i = 0; i < 420 && pts.length < 135; i++) {
+    const x = (hash(i * 1.7, 3.1) - 0.5) * 460, z = (hash(i * 2.3, 8.9) - 0.5) * 440;
+    if (Math.hypot(x - 18, z - 82) < 16) continue;                     // keep monitoring bench clear
+    if (Math.hypot(x - 32, z - 45) < 42) continue;                     // keep Argo & road corridor clear
+    const sd = slideDelta(x, z); if (sd.inside > 0.15) continue;       // bare slide body
+    const n = normalAt(x, z); if (n.y < 0.84) continue;                // gentle benches & upland
+    pts.push([x, hAt(x, z), z, 0.75 + hash(i, 19) * 0.75]);
+  }
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x4b3d30 }), pts.length);
+  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 6.4, 7), new THREE.MeshLambertMaterial({ color: 0x3b5342 }), pts.length);
+  const dm = new THREE.Object3D();
+  pts.forEach(([x, y, z, s], i) => {
+    dm.position.set(x, y + 1.1 * s, z); dm.scale.setScalar(s); dm.rotation.set(0, i * 1.7, 0); dm.updateMatrix(); trunk.setMatrixAt(i, dm.matrix);
+    dm.position.set(x, y + 4.4 * s, z); dm.updateMatrix(); crown.setMatrixAt(i, dm.matrix);
+  });
+  scene.add(trunk, crown);
+}
+
+// ---------- sky & lighting ----------
+const stars = (() => {
+  const g = new THREE.BufferGeometry(), a = new Float32Array(1600 * 3);
+  for (let i = 0; i < 1600; i++) {
+    const y = 0.08 + Math.random() * 0.92, th = Math.random() * 6.283, r = Math.sqrt(1 - y * y);
+    a.set([Math.cos(th) * r * 1500, y * 1500, Math.sin(th) * r * 1500], i * 3);
+  }
   g.setAttribute('position', new THREE.BufferAttribute(a, 3));
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false })); scene.add(p); return p; })();
-const hemi = new THREE.HemisphereLight(0xdfe8ef, 0x50584f, 0.3); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 0); scene.add(sun, sun.target);
-                 // from the NW at 45°, like the tool's hillshade
-const moon = new THREE.DirectionalLight(0x9fb4e0, 0.6); moon.position.set(300, 110, -120); scene.add(moon);
-const fill = new THREE.DirectionalLight(0xc8d6ea, 0.8); fill.position.set(0, 1, 2); camera.add(fill, fill.target); fill.target.position.set(0, 0, -5);
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
+  scene.add(p); return p;
+})();
+const hemi = new THREE.HemisphereLight(0xeef5fa, 0x5c665b, 0.9); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e4, 1.3); scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0xc9dceb, 0.35); fill.position.set(0, 1, 2); camera.add(fill, fill.target); fill.target.position.set(0, 0, -5);
 
-// ---------- truck and heli (the tool's own shapes and colours) ----------
-const M = c => new THREE.MeshLambertMaterial({ color: c }), B = c => new THREE.MeshBasicMaterial({ color: c });
-const box = (g, w, h, l, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); o.position.set(x, y, z); g.add(o); return o; };
-const truck = new THREE.Group(); scene.add(truck);
-{ const white = M(0xf1f1ec), trim = M(0x2b3035), glass = M(0x1c2731), acc = M(0xe0a43a), tyre = M(0x161616), hub = M(0x9aa3a8);
-  // pickup, front toward -z: round tyres outboard, low hood, raked glasshouse, open bed
-  box(truck, 1.6, 0.2, 5.3, trim, 0, 0.46, 0);
-  box(truck, 2.0, 0.26, 0.22, trim, 0, 0.55, -2.84); box(truck, 2.0, 0.22, 0.18, trim, 0, 0.56, 2.87);
-  box(truck, 1.96, 0.6, 1.7, white, 0, 0.92, -1.9); box(truck, 1.4, 0.4, 0.03, trim, 0, 0.92, -2.76);
-  box(truck, 1.96, 0.7, 1.67, white, 0, 0.97, -0.21);
-  { const g = new THREE.BoxGeometry(1.86, 0.64, 1.65), pa = g.attributes.position;
-    for (let i = 0; i < pa.count; i++) if (pa.getY(i) > 0 && pa.getZ(i) < 0) { pa.setZ(i, pa.getZ(i) + 0.62); pa.setX(i, pa.getX(i) * 0.95); }
-    g.computeVertexNormals(); const o = new THREE.Mesh(g, glass); o.position.set(0, 1.64, -0.22); truck.add(o); }
-  box(truck, 1.76, 0.08, 1.02, white, 0, 2.0, 0.08); box(truck, 1.2, 0.08, 0.36, acc, 0, 2.08, 0.05);
-  for (const s of [-1, 1]) { box(truck, 0.1, 0.72, 2.16, white, s * 0.93, 0.98, 1.74); box(truck, 0.02, 0.07, 5.5, acc, s * 0.99, 0.9, 0);
-    box(truck, 0.14, 0.14, 0.12, trim, s * 1.05, 1.43, -0.98); box(truck, 0.36, 0.14, 0.05, B(0xfff6d8), s * 0.72, 1.04, -2.76); box(truck, 0.12, 0.2, 0.04, B(0xc0241c), s * 0.93, 1.05, 2.84); }
-  box(truck, 1.76, 0.72, 0.1, white, 0, 0.98, 2.77); box(truck, 1.76, 0.1, 2.06, trim, 0, 0.68, 1.69);
-  for (const [x, z] of [[-0.86, -1.72], [0.86, -1.72], [-0.86, 1.78], [0.86, 1.78]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.3, 20), tyre); w.rotation.z = Math.PI / 2; w.position.set(x, 0.43, z); truck.add(w);
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 16), hub); c.rotation.z = Math.PI / 2; c.position.set(x + Math.sign(x) * 0.16, 0.43, z); truck.add(c); } }
-const heads = [-0.74, 0.74].map(x => { const l = new THREE.SpotLight(0xfff2d8, 0, 150, 0.45, 0.5, 1.2); l.position.set(x, 1.04, -2.82); l.target.position.set(x, -0.8, -22); truck.add(l, l.target); return l; });
-const heli = new THREE.Group(); scene.add(heli);
-let rotor, beacon, beam;
-{ const body = M(0xe0a43a), white = M(0xf1f1ec), dark = M(0x2b3035), glass = M(0x1c2731);
-  const add = (geo, m, x, y, z, p = heli) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; };
-  add(new THREE.SphereGeometry(1, 20, 14), body, 0, 0.1, 0.1).scale.set(1, 0.95, 1.9);
-  add(new THREE.SphereGeometry(1, 20, 14), glass, 0, 0.3, -0.75).scale.set(0.9, 0.72, 1.15);
-  add(new THREE.BoxGeometry(0.9, 0.5, 1.6), white, 0, 1, 0.55);
-  add(new THREE.CylinderGeometry(0.16, 0.34, 5.6, 12), body, 0, 0.4, 4.3).rotation.x = Math.PI / 2;
-  add(new THREE.BoxGeometry(0.08, 1.3, 0.75), body, 0, 0.95, 7);
-  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.06, 3, 8), dark, s * 0.95, -1.29, 0.15).rotation.x = Math.PI / 2;
-  rotor = new THREE.Group(); rotor.position.set(0, 1.75, 0.3); heli.add(rotor);
-  add(new THREE.BoxGeometry(10.2, 0.05, 0.28), dark, 0, 0, 0, rotor); add(new THREE.BoxGeometry(0.28, 0.05, 10.2), dark, 0, 0, 0, rotor);
-  add(new THREE.SphereGeometry(0.08, 8, 6), B(0xff2a2a), -1, 0.1, 0.1); add(new THREE.SphereGeometry(0.08, 8, 6), B(0x2aff5a), 1, 0.1, 0.1);
-  beacon = add(new THREE.SphereGeometry(0.1, 8, 6), B(0xff3020), 0, 1.3, 1);
-  const L = 70, g = new THREE.ConeGeometry(L * Math.tan(0.2), L, 24, 1, true); g.translate(0, -L / 2, 0);
-  beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xfff1d0, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  beam.position.set(0, -1.1, -1.6); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, -58, -34).normalize()); heli.add(beam); }
-const search = new THREE.SpotLight(0xfff4e0, 0, 500, 0.22, 0.45, 1); search.position.set(0, -1.1, -1.6); search.target.position.set(0, -58, -34); heli.add(search, search.target);
+// ---------- real Slope Walk actors from src/crew.js ----------
+// 1) F-250 Pickup + Trailer + Driver
+const truck = CREW.makeTruck({ paint: '#f1f2ee', stripe: '#3aa0e0' });
+scene.add(truck.root);
+const truckDrv = CREW.makeCharacter({ hat: '#e0a43a', seed: 11, body: 'm' });
+truck.root.add(truckDrv.root);
+{ const P0 = CREW.boardPose(truck, 0, 1); truckDrv.root.position.set(P0.x, P0.y, P0.z); truckDrv.root.rotation.set(0, P0.yaw, 0); truckDrv.update(0.016, { action: 'sit', sit: 1, ride: 'truck', role: 'drive' }); }
+const heads = [-0.74, 0.74].map(x => {
+  const l = new THREE.SpotLight(0xfff2d8, 0, 140, 0.45, 0.55, 1.2);
+  l.position.set(x, 0.14, -2.85); l.target.position.set(x, -1.6, -24);
+  truck.root.add(l, l.target); return l;
+});
+const trailer = CREW.makeTrailer({ paint: '#3b4248', argoPaint: '#4f5b3a', cargo: true });
+scene.add(trailer.root);
+let towSt = null;
 
-// ---------- paths: truck up the valley floor and onto the slide toe; heli circles the crown ----------
+// 2) Argo 8x8 + Driver (panning across landslide toe)
+const argo = CREW.makeArgo({ paint: '#f2c300' });
+scene.add(argo.root);
+const argoDrv = CREW.makeCharacter({ hat: '#3aa0e0', seed: 23, body: 'm' });
+argo.root.add(argoDrv.root);
+{ const P0 = CREW.boardPose(argo, 0, 1); argoDrv.root.position.set(P0.x, P0.y, P0.z); argoDrv.root.rotation.set(0, P0.yaw, 0); argoDrv.update(0.016, { action: 'sit', sit: 1, ride: 'argo', role: 'drive' }); }
+
+// 3) AS350 Helicopter + Pilot & Co-pilot
+const heli = CREW.makeHeli({ paint: '#d8453c', trim: '#f1f2ee' });
+scene.add(heli.root);
+const heliPilot = CREW.makeCharacter({ hat: '#f1f2ee', seed: 5, body: 'm' });
+heli.root.add(heliPilot.root);
+{ const P0 = CREW.boardPose(heli, 0, 1); heliPilot.root.position.set(P0.x, P0.y, P0.z); heliPilot.root.rotation.set(0, P0.yaw, 0); heliPilot.update(0.016, { action: 'sit', sit: 1, ride: 'heli', role: 'drive' }); }
+const heliCo = CREW.makeCharacter({ hat: '#4fd1c5', seed: 17, body: 'f' });
+heli.root.add(heliCo.root);
+{ const P1 = CREW.boardPose(heli, 1, 1); heliCo.root.position.set(P1.x, P1.y, P1.z); heliCo.root.rotation.set(0, P1.yaw, 0); heliCo.update(0.016, { action: 'sit', sit: 1, ride: 'heli', role: 'ride' }); }
+
+// 4) Geotechnical Field Bench (Water Level standpipe + Solinst reel + SAA Solar Station + SI Casing + 2 Crew)
+const BENCH_X = 18, BENCH_Z = 82, BENCH_Y = hAt(BENCH_X, BENCH_Z);
+const bench = new THREE.Group();
+bench.position.set(BENCH_X, BENCH_Y, BENCH_Z);
+scene.add(bench);
+
+const saa = CREW.makeInstrument('SAA');
+saa.root.position.set(0.35, hAt(BENCH_X + 0.35, BENCH_Z) - BENCH_Y, 0);
+saa.root.rotation.y = Math.PI + 0.18;          // enclosure front (-Z) faces south/camera (+Z)
+bench.add(saa.root);
+
+const well = CREW.makeInstrument('Water level');
+const WX = -1.05, WZ = 0.55, WY = hAt(BENCH_X + WX, BENCH_Z + WZ) - BENCH_Y;
+well.root.position.set(WX, WY, WZ);
+bench.add(well.root);
+
+const siCasing = CREW.makeInstrument('SI', { vwp: true });
+siCasing.root.position.set(1.85, hAt(BENCH_X + 1.85, BENCH_Z + 0.5) - BENCH_Y, 0.5);
+bench.add(siCasing.root);
+
+// Animated Solinst-style water-level meter reel + yellow steel tape lowering into the white PVC standpipe
+const wlReel = new THREE.Group();
+wlReel.position.set(WX - 0.32, WY, WZ + 0.08);
+bench.add(wlReel);
+const reelDrum = new THREE.Group();
+const wlLedMat = new THREE.MeshBasicMaterial({ color: 0x204a32 });
+{
+  const standM = new THREE.MeshLambertMaterial({ color: 0x2a3138 });
+  const orangeM = new THREE.MeshLambertMaterial({ color: 0xe86424 });
+  const faceM = new THREE.MeshLambertMaterial({ color: 0xe6ebee });
+  const tapeM = new THREE.MeshLambertMaterial({ color: 0xf4cf38 });
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 0.03), standM); legL.position.set(-0.14, 0.28, 0); wlReel.add(legL);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 0.03), standM); legR.position.set(0.14, 0.28, 0); wlReel.add(legR);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.24), standM); base.position.set(0, 0.015, 0); wlReel.add(base);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.03), standM); handle.position.set(0, 0.62, 0); wlReel.add(handle);
+  reelDrum.position.set(0, 0.36, 0); wlReel.add(reelDrum);
+  const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.10, 20), orangeM); spool.rotation.z = Math.PI / 2; reelDrum.add(spool);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.115, 16), faceM); core.rotation.z = Math.PI / 2; reelDrum.add(core);
+  const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.075, 20), tapeM); coil.rotation.z = Math.PI / 2; reelDrum.add(coil);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), wlLedMat); led.position.set(0.06, 0.04, 0.055); reelDrum.add(led);
+  // Taut yellow tape running from the reel top over the PVC rim and straight down into the standpipe
+  const p1 = new THREE.Vector3(0.06, 0.50, 0), p2 = new THREE.Vector3(0.30, 0.90, -0.08), p3 = new THREE.Vector3(0.32, 0.42, -0.08);
+  const seg = (a, b) => {
+    const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, d.length(), 6), tapeM);
+    m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); wlReel.add(m);
+  };
+  seg(p1, p2); seg(p2, p3);
+}
+
+// Field engineers at the bench
+const engWL = CREW.makeCharacter({ hat: '#e0a43a', seed: 41, body: 'm', gear: 'none' });
+engWL.root.position.set(WX - 0.55, hAt(BENCH_X + WX - 0.55, BENCH_Z + WZ - 0.35) - BENCH_Y, WZ - 0.35);
+engWL.root.rotation.y = 0.75;
+bench.add(engWL.root);
+
+const engSAA = CREW.makeCharacter({ hat: '#4fd1c5', seed: 57, body: 'f', gear: 'clipboard' });
+engSAA.root.position.set(0.22, hAt(BENCH_X + 0.22, BENCH_Z + 1.05) - BENCH_Y, 1.05);
+engSAA.root.rotation.y = Math.PI - 0.15;
+bench.add(engSAA.root);
+
+const engMP = CREW.makeCharacter({ hat: '#e8603c', seed: 83, body: 'm', gear: 'pack' });
+engMP.root.position.set(2.45, hAt(BENCH_X + 2.45, BENCH_Z + 1.45) - BENCH_Y, 1.45);
+engMP.root.rotation.y = -0.6;
+bench.add(engMP.root);
+
+// ---------- paths ----------
 const V3 = (x, z) => new THREE.Vector3(x, 0, z);
-const road = new THREE.CatmullRomCurve3([[-70, 175], [-20, 155], [26, 128], [48, 96], [40, 62], [22, 32], [32, 2], [52, -28]].map(([x, z]) => V3(x, z)));
-const heliPath = new THREE.CatmullRomCurve3([[-60, 40], [20, -30], [110, -70], [150, -150], [40, -200], [-70, -150], [-120, -40]].map(([x, z]) => V3(x, z)), true);
-const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
+const road = new THREE.CatmullRomCurve3([[-68, 174], [-22, 152], [18, 128], [46, 98], [44, 64], [30, 34], [38, 4]].map(([x, z]) => V3(x, z)));
+const argoPath = new THREE.CatmullRomCurve3([[52, 92], [38, 72], [28, 52], [24, 30], [32, 12]].map(([x, z]) => V3(x, z)));
+const heliPath = new THREE.CatmullRomCurve3([[-85, 60], [-10, -25], [95, -65], [140, -145], [35, -195], [-85, -140], [-130, -30]].map(([x, z]) => V3(x, z)), true);
+
+const _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _fwd = new THREE.Vector3(), _up = new THREE.Vector3(), _rt = new THREE.Vector3(), _m4 = new THREE.Matrix4();
+const _hitch = new THREE.Vector3(0, -0.32, 3.32), _hw = new THREE.Vector3(), _hf = new THREE.Vector3();
 const wrap = x => ((x % 1) + 1) % 1;
-function placeTruck(u) {
-  road.getPointAt(Math.min(0.996, u), tv); road.getPointAt(Math.min(1, u + 0.004), tv2);
-  tv.y = hAt(tv.x, tv.z); tv2.y = hAt(tv2.x, tv2.z);
-  truck.position.copy(tv); truck.lookAt(tv2); truck.rotateY(Math.PI);
+
+function poseOnGround(obj, curve, u, cgH) {
+  const u0 = clamp(u, 0.002, 0.992), u1 = clamp(u0 + 0.006, 0.004, 0.999);
+  curve.getPointAt(u0, _p0); curve.getPointAt(u1, _p1);
+  _p0.y = hAt(_p0.x, _p0.z); _p1.y = hAt(_p1.x, _p1.z);
+  _fwd.subVectors(_p1, _p0).normalize();
+  normalAt(_p0.x, _p0.z, _up);
+  _rt.crossVectors(_fwd, _up).normalize();
+  _up.crossVectors(_rt, _fwd).normalize();
+  // Crew vehicles face -Z, so basis Z axis is -_fwd
+  _m4.makeBasis(_rt, _up, _fwd.clone().negate());
+  obj.position.set(_p0.x, _p0.y + cgH, _p0.z);
+  obj.quaternion.setFromRotationMatrix(_m4);
+  return { x: _p0.x, y: _p0.y, z: _p0.z, hdg: Math.atan2(_fwd.x, -_fwd.z) * 180 / Math.PI };
 }
+
 function placeHeli(u, alt) {
-  heliPath.getPointAt(wrap(u), tv); heliPath.getPointAt(wrap(u + 0.01), tv2);
-  const g = Math.max(hAt(tv.x, tv.z), hAt(tv2.x, tv2.z), hAt((tv.x + tv2.x) / 2, (tv.z + tv2.z) / 2));
-  heli.position.set(tv.x, g + alt, tv.z); heli.lookAt(tv2.x, g + alt, tv2.z); heli.rotateY(Math.PI); heli.rotateX(0.08);
+  const u0 = wrap(u), u1 = wrap(u + 0.012), u2 = wrap(u + 0.024);
+  heliPath.getPointAt(u0, _p0); heliPath.getPointAt(u1, _p1);
+  const p2 = heliPath.getPointAt(u2, new THREE.Vector3());
+  const g = Math.max(hAt(_p0.x, _p0.z), hAt(_p1.x, _p1.z), hAt((_p0.x + _p1.x) / 2, (_p0.z + _p1.z) / 2));
+  const y = g + alt + CREW.HELI_D.skidH;
+  heli.root.position.set(_p0.x, y, _p0.z);
+  _fwd.set(_p1.x - _p0.x, 0, _p1.z - _p0.z).normalize();
+  const f2 = new THREE.Vector3(p2.x - _p1.x, 0, p2.z - _p1.z).normalize();
+  const turn = _fwd.x * f2.z - _fwd.z * f2.x;
+  const roll = clamp(turn * 2.2, -0.32, 0.32);
+  const pitch = -0.10;
+  const yaw = Math.atan2(_fwd.x, -_fwd.z);
+  heli.root.rotation.set(pitch, -yaw, roll, 'YXZ');
+  return { x: _p0.x, y, z: _p0.z, agl: alt, pitch, roll, hdg: ((yaw * 180 / Math.PI) % 360 + 360) % 360 };
 }
 
-// ---------- night → dawn → day ----------
-const C = { night: new THREE.Color(0x070b14), dawn: new THREE.Color(0xd99a6c), day: new THREE.Color(0xbfd3df) }, sky = new THREE.Color();
-function lightAt(t) {
-  const day = 0.3 + 0.7 * ss(2, 20, t);                   // dawn → day; the dip at the loop hides the jump back
-  if (day < 0.5) sky.copy(C.night).lerp(C.dawn, ss(0.1, 0.5, day) * 0.55); else sky.copy(C.dawn).multiplyScalar(0.8).lerp(C.day, ss(0.5, 0.95, day));
-  scene.background = sky; scene.fog.color.copy(sky);
-  const s = ss(0.15, 0.8, day);
-  sun.intensity = 1.6 * s; sun.color.setRGB(1, 0.78 + 0.22 * s, 0.62 + 0.38 * s);
-  sun.position.set(260, 30 + 170 * s, -120); sun.target.position.set(0, 0, 0);   // rises in the east: long shadows across the gullies
-  hemi.intensity = 0.45 + 0.45 * day; moon.intensity = 0.6 * (1 - day); fill.intensity = 0.45 * (1 - day) + 0.1;
-  stars.material.opacity = Math.max(0, 1 - day * 2.2);
-  const lamps = Math.max(0, 1 - day * 1.25);
-  for (const l of heads) l.intensity = 70 * lamps; search.intensity = 110 * lamps; beam.visible = lamps > 0.05;
+// ---------- floating HTML 3D callouts & multiplayer nametags ----------
+const mkTag = (cls, html) => { const d = document.createElement('div'); d.className = 'hTag ' + cls; d.innerHTML = html; tagWrap.appendChild(d); return d; };
+const tagWL = mkTag('wl', '<small>WATER LEVEL · WL-04</small><b id="wlVal">14.32 m bgs</b>');
+const tagSAA = mkTag('wl', '<small>SAA STATION · ONLINE</small><b>Δ 12.4 mm · 13.4 V</b>');
+const mpTags = [
+  { el: mkTag('', '<i style="background:#d8453c"></i><span>Alex · Heli</span>'), getPos: () => heli.root.position.clone().add(new THREE.Vector3(0, 4.0, 0)) },
+  { el: mkTag('', '<i style="background:#e0a43a"></i><span>Sam · Truck</span>'), getPos: () => truck.root.position.clone().add(new THREE.Vector3(0, 3.2, 0)) },
+  { el: mkTag('', '<i style="background:#4fd1c5"></i><span>Jordan · Field</span>'), getPos: () => new THREE.Vector3(BENCH_X + 0.3, BENCH_Y + 2.35, BENCH_Z + 0.8) },
+];
+const _proj = new THREE.Vector3();
+function projectTag(el, worldPos, show) {
+  if (!show) { el.classList.remove('show'); return; }
+  _proj.copy(worldPos).project(camera);
+  if (_proj.z > 1 || Math.abs(_proj.x) > 0.96 || Math.abs(_proj.y) > 0.92) { el.classList.remove('show'); return; }
+  const w = card.clientWidth, h = card.clientHeight;
+  el.style.left = ((0.5 + 0.5 * _proj.x) * w).toFixed(0) + 'px';
+  el.style.top = ((0.5 - 0.5 * _proj.y) * h).toFixed(0) + 'px';
+  el.classList.add('show');
 }
 
-// ---------- cameras ----------
-const tgt = new THREE.Vector3(), off = new THREE.Vector3();
-const playing = false;
-function frame(t) {
-  lightAt(playing ? 30 : t);
-  rotor.rotation.y = t * 38; beacon.visible = (t * 1.6) % 1 < 0.15;
-  placeTruck(0.02 + 0.9 * ss(0, LOOP, playing ? LOOP * 0.6 : t));
-  heli.visible = true;
-  const raw = playing ? 0 : CUTS.filter(c => t >= c).length - 1;
-  const shot = playing ? 1 : [1, 0, 2, 4][raw];                        // map the cut order onto the shot code below
-  placeHeli(t / 30, 34);
+// ---------- lighting curve (dawn in shot 1 → crisp daylight in shots 2–6) ----------
+const SKY_C = { dawn: new THREE.Color(0x1b2638), warm: new THREE.Color(0xd29c76), day: new THREE.Color(0xc2d6e3) }, sky = new THREE.Color();
+function setLighting(t) {
+  const day = ss(0, 7.2, t);
+  if (day < 0.45) sky.copy(SKY_C.dawn).lerp(SKY_C.warm, ss(0, 0.45, day) * 0.65);
+  else sky.copy(SKY_C.warm).multiplyScalar(0.88).lerp(SKY_C.day, ss(0.42, 0.95, day));
+  scene.background = sky;
+  scene.fog.color.copy(sky);
+  const s = ss(0.05, 0.85, day);
+  sun.intensity = 0.65 + 1.15 * s;
+  sun.color.setRGB(1, 0.82 + 0.18 * s, 0.68 + 0.32 * s);
+  sun.position.set(220 - 80 * s, 50 + 180 * s, -150);
+  sun.target.position.set(0, 0, 0);
+  hemi.intensity = 0.52 + 0.58 * day;
+  stars.material.opacity = Math.max(0, 0.85 - day * 2.4);
+  const lamp = Math.max(0, 1 - day * 1.6);
+  for (const l of heads) l.intensity = 65 * lamp;
+}
+
+// ---------- shot state & animation ----------
+const _camPos = new THREE.Vector3(), _camTgt = new THREE.Vector3(), _cabEye = new THREE.Vector3();
+const _cockpitEye = new THREE.Vector3(0.45, 0.78, -0.68);
+let lastPanel = 0, lastShotIdx = -1, saaWasOpen = false;
+
+function shotIndexAt(t) {
+  for (let i = CUTS.length - 1; i >= 0; i--) if (t >= CUTS[i]) return i;
+  return 0;
+}
+
+function frame(t, dt) {
+  setLighting(t);
+  const idx = shotIndexAt(t);
+  const localT = t - CUTS[idx];
+  const u = clamp(localT / SHOTS[idx].dur);
+
+  // Move vehicles along their paths
+  const truckU = idx === 0 ? 0.06 + 0.36 * u : 0.46;
+  const trkInfo = poseOnGround(truck.root, road, truckU, CREW.TRK_D.cgH);
+  const inTruckCab = idx === 0 && u >= 0.43;
+  truck.parts.glass.opacity = inTruckCab ? 0.06 : 0.30;
+  truckDrv.root.visible = !inTruckCab;
+  truck.update(dt, {
+    speed: idx === 0 ? 11.5 : 0, steer: idx === 0 ? Math.sin(u * Math.PI * 2) * 0.28 : 0,
+    hdg: trkInfo.hdg, E: 472400 + trkInfo.x, N: 6288100 - trkInfo.z, alt: 612 + trkInfo.y,
+    towing: true, inCab: inTruckCab, wheels: true,
+    radio: { name: '100.3 The Bear', freq: '100.3 FM' },
+  });
+  // Keep trailer hitched smoothly behind the truck
+  truck.root.updateMatrixWorld(true);
+  _hw.copy(_hitch); truck.root.localToWorld(_hw);
+  _hf.set(0, 0, -1).transformDirection(truck.root.matrixWorld);
+  towSt = CREW.towStep(towSt, _hw, _hf);
+  const px = -towSt.dz, pz = towSt.dx, Rw = CREW.TRAILER_D.half;
+  CREW.poseTrailer(trailer, towSt, _hw, hAt(towSt.x + px * Rw, towSt.z + pz * Rw), hAt(towSt.x - px * Rw, towSt.z - pz * Rw));
+  trailer.update(dt, { speed: idx === 0 ? 11.5 : 0 });
+
+  // Argo climbing the landslide toe
+  const argoU = idx === 1 ? 0.14 + 0.66 * u : 0.58;
+  const argoInfo = poseOnGround(argo.root, argoPath, argoU, CREW.ARGO_D.cgH);
+  argo.update(dt, { speed: idx === 1 ? 4.8 : 0, steer: idx === 1 ? Math.sin(u * 4.5) * 0.35 : 0, wheels: true });
+
+  // Helicopter orbiting the head scarp
+  const heliU = 0.06 + (t / LOOP) * 1.15;
+  const hInfo = placeHeli(heliU, idx === 3 ? 34 : 42);
+  const inHeliCab = idx === 3;
+  heli.parts.glass.opacity = inHeliCab ? 0.05 : 0.30;
+  heliPilot.root.visible = !inHeliCab;
+  heli.update(dt, { rotor: 1 });
+  if (inHeliCab && performance.now() - lastPanel > 85) {
+    lastPanel = performance.now();
+    heli.parts.panel.draw({
+      pitch: hInfo.pitch, roll: hInfo.roll, kt: 72 + Math.sin(t) * 3,
+      alt: 612 + hInfo.y, agl: hInfo.agl, hdg: hInfo.hdg, vs: Math.cos(t * 1.4) * 1.2,
+      nr: 100, tq: 68, E: 472400 + hInfo.x, N: 6288100 - hInfo.z, rpm: 1,
+    });
+  }
+
+  // Field bench animations (SAA door opens during Shot 3; water-level reel turns + contact LED blinks)
+  const wantOpen = idx === 2 && u > 0.32;
+  if (wantOpen !== saaWasOpen) { saaWasOpen = wantOpen; saa.toggle(); }
+  saa.update(dt);
+  if (idx === 2) {
+    reelDrum.rotation.x += dt * (u < 0.68 ? 2.8 : 0);
+    const contact = u >= 0.66;
+    wlLedMat.color.setHex(contact && ((t * 6) % 1 < 0.6) ? 0x35ff88 : 0x1e442c);
+    const wlDepth = lerp(11.40, 14.32, ss(0.08, 0.68, u));
+    const el = $('wlVal');
+    if (el) el.textContent = contact ? `${wlDepth.toFixed(2)} m bgs · BEEP` : `${wlDepth.toFixed(2)} m bgs`;
+  }
+  engWL.update(dt, { action: idx === 2 ? 'tape' : 'idle', speed: 0 });
+  engSAA.update(dt, { action: 'idle', speed: 0 });
+  engMP.update(dt, { action: 'idle', speed: 0 });
+  if (idx === 5 && lastShotIdx !== 5) engMP.gesture('wave');
+
+  // Change detection scanline sweep uniform (active in Shot 5: sweeps head scarp → valley floor)
+  if (idx === 4) {
+    chgUni.uChgFade.value = ss(0.0, 0.14, u) * (1 - ss(0.88, 1.0, u));
+    chgUni.uChgSweep.value = lerp(0.96, 0.02, ss(0.06, 0.78, u));
+  } else {
+    chgUni.uChgFade.value = 0;
+    chgUni.uChgSweep.value = 1.2;
+  }
+
+  // ---------- per-shot camera choreography ----------
   camera.up.set(0, 1, 0);
-  if (shot === 4) {                                      // low, in front of the truck, it drives past
-    const k = (t - CUTS[3]) / (LOOP - CUTS[3]);
-    off.set(-4 + 6 * k, 1.2, -18 + 14 * k).applyQuaternion(truck.quaternion); camera.position.copy(truck.position).add(off);
-    camera.position.y = Math.max(camera.position.y, hAt(camera.position.x, camera.position.z) + 1.0);
-    tgt.copy(truck.position); tgt.y += 1.4; camera.lookAt(tgt); camera.fov = 50;
-  } else if (shot === 0) {                               // top-down, drifting over the headlights
-    const k = (t - CUTS[1]) / 7;
-    camera.position.set(truck.position.x + 5 - 8 * k, truck.position.y + 42 - 8 * k, truck.position.z + 9);
-    tgt.copy(truck.position); tgt.z -= 4; camera.lookAt(tgt); camera.fov = 45;
-  } else if (shot === 1) {                               // chase
-    off.set(2.5, 3.8, 12).applyQuaternion(truck.quaternion); camera.position.copy(truck.position).add(off);
-    camera.position.y = Math.max(camera.position.y, hAt(camera.position.x, camera.position.z) + 1.6);
-    tgt.copy(truck.position); tgt.y += 1.2; camera.lookAt(tgt); camera.fov = 58;
-  } else if (shot === 2) {                               // heli chase in the sunrise
-    const k = (t - CUTS[2]) / 8;
-    off.set(-10 + 16 * k, 8, 26).applyQuaternion(heli.quaternion); camera.position.copy(heli.position).add(off);
-    tgt.copy(heli.position); tgt.y -= 3; camera.lookAt(tgt); camera.fov = 55;
+  let teleTxt = '';
+  if (idx === 0) {
+    if (!inTruckCab) {
+      // Dawn low tracking shot beside pickup + trailer
+      const k = u / 0.43;
+      _camPos.set(-4.6 + 2.4 * k, 2.2 - 0.3 * k, -10.5 + 4.5 * k).applyQuaternion(truck.root.quaternion).add(truck.root.position);
+      _camPos.y = Math.max(_camPos.y, hAt(_camPos.x, _camPos.z) + 1.2);
+      _camTgt.copy(truck.root.position).add(new THREE.Vector3(0, 0.7, 1.0).applyQuaternion(truck.root.quaternion));
+      camera.position.copy(_camPos); camera.lookAt(_camTgt);
+      camera.fov = 48; camera.near = 0.25;
+      teleTxt = 'F-250 · TOWING ARGO';
+    } else {
+      // Authentic Driver Cab POV looking over steering wheel, dash & hood
+      const k = (u - 0.43) / 0.57;
+      const s0 = truck.seats[0].p;
+      _cabEye.set(s0.x, s0.y + 0.92, s0.z - 0.04);
+      truck.root.localToWorld(_cabEye);
+      _camTgt.set(s0.x + Math.sin(k * Math.PI) * 1.4, s0.y + 0.78, s0.z - 16);
+      truck.root.localToWorld(_camTgt);
+      camera.position.copy(_cabEye); camera.lookAt(_camTgt);
+      camera.fov = 62; camera.near = 0.05;
+      teleTxt = 'CAB POV · 42 km/h';
+    }
+  } else if (idx === 1) {
+    // Hero sweeping pan around the yellow Argo 8x8 climbing the hummocky toe
+    const ang = lerp(-1.15, 0.95, ss(0, 1, u));
+    const rad = lerp(6.8, 5.4, u);
+    _camPos.set(Math.sin(ang) * rad, 2.35 - 0.35 * u, -Math.cos(ang) * rad).applyQuaternion(argo.root.quaternion).add(argo.root.position);
+    _camPos.y = Math.max(_camPos.y, hAt(_camPos.x, _camPos.z) + 1.0);
+    _camTgt.copy(argo.root.position).add(new THREE.Vector3(0, 0.35, 0));
+    camera.position.copy(_camPos); camera.lookAt(_camTgt);
+    camera.fov = 46; camera.near = 0.15;
+    teleTxt = `ARGO 8×8 · GRADE 18°`;
+  } else if (idx === 2) {
+    // Intimate field dolly across Water Level reading → open SAA enclosure
+    const k = ss(0.05, 0.95, u);
+    const ox = lerp(-2.15, 1.35, k), oy = lerp(1.55, 1.85, k), oz = lerp(2.55, 2.85, k);
+    const tx = lerp(-1.05, 0.45, k), ty = lerp(0.85, 1.38, k), tz = lerp(0.45, 0.05, k);
+    camera.position.set(BENCH_X + ox, BENCH_Y + oy, BENCH_Z + oz);
+    camera.lookAt(BENCH_X + tx, BENCH_Y + ty, BENCH_Z + tz);
+    camera.fov = 44; camera.near = 0.08;
+    teleTxt = u < 0.66 ? 'WL-04 · LOWERING PROBE' : 'SAA-01 · ENCLOSURE OPEN';
+  } else if (idx === 3) {
+    // True AS350 Helicopter Cockpit POV looking past live glass instruments & chin bubble
+    heli.root.updateMatrixWorld(true);
+    _cabEye.copy(_cockpitEye); heli.root.localToWorld(_cabEye);
+    const glance = Math.sin(u * Math.PI * 1.4) * 1.4;
+    _camTgt.set(0.30 + glance, 0.18, -14); heli.root.localToWorld(_camTgt);
+    camera.position.copy(_cabEye);
+    // Keep camera roll subtly coupled to heli bank for authentic flight feel
+    camera.up.set(0, 1, 0).applyQuaternion(heli.root.quaternion);
+    camera.lookAt(_camTgt);
+    camera.fov = 66; camera.near = 0.05;
+    teleTxt = `AS350 · 72 KT · AGL ${Math.round(hInfo.agl * 3.281)} FT`;
+  } else if (idx === 4) {
+    // High aerial orbital view during LiDAR Change Detection scanline sweep
+    const ang = lerp(-0.32, 0.24, u);
+    const r = lerp(235, 205, u);
+    camera.position.set(30 + Math.sin(ang) * r, 165 - 15 * u, 20 + Math.cos(ang) * r);
+    camera.lookAt(26, 26, -18);
+    camera.fov = 46; camera.near = 0.5;
+    teleTxt = 'CHANGE · -2.4 m / +1.8 m';
+  } else {
+    // Sunlit wide multiplayer finale uniting crew, vehicles & helicopter
+    const k = ss(0, 1, u);
+    camera.position.set(lerp(-18, 42, k), BENCH_Y + lerp(16, 36, k), BENCH_Z + lerp(32, 72, k));
+    camera.lookAt(lerp(BENCH_X, 24, k), BENCH_Y + lerp(4, 14, k), lerp(BENCH_Z - 6, 18, k));
+    camera.fov = 50; camera.near = 0.3;
+    teleTxt = 'MULTIPLAYER · 4 CREW LIVE';
   }
   camera.updateProjectionMatrix();
+
+  // Floating 3D callouts & multiplayer nametags
+  projectTag(tagWL, new THREE.Vector3(BENCH_X + WX, BENCH_Y + WY + 1.25, BENCH_Z + WZ), idx === 2 && u > 0.06 && u < 0.72);
+  projectTag(tagSAA, new THREE.Vector3(BENCH_X + 0.45, BENCH_Y + 2.25, BENCH_Z), idx === 2 && u > 0.46 && u < 0.96);
+  for (const mt of mpTags) projectTag(mt.el, mt.getPos(), idx === 5 && u > 0.12 && u < 0.92);
+
+  // Smooth cinematic dip on shot cuts & loop seam (also softer mini-dip on Truck → Cab POV transition)
   let dip = 0;
-  if (!playing) { for (const c of CUTS) dip = Math.max(dip, 1 - Math.min(1, Math.abs(t - c) / 0.45)); dip = Math.max(dip, ss(LOOP - 0.6, LOOP, t)); }
+  for (const c of CUTS) dip = Math.max(dip, 1 - Math.min(1, Math.abs(t - c) / 0.34));
+  dip = Math.max(dip, ss(LOOP - 0.38, LOOP, t));
+  if (idx === 0) dip = Math.max(dip, (1 - Math.min(1, Math.abs(u - 0.43) / 0.04)) * 0.75);
   dipEl.style.opacity = dip.toFixed(3);
+
+  // Update HUD & chapter progress bar
+  if (idx !== lastShotIdx) {
+    lastShotIdx = idx;
+    hudShot.textContent = SHOTS[idx].title;
+    navBtns.forEach((b, i) => { b.classList.toggle('on', i === idx); b.setAttribute('aria-selected', i === idx); if (i !== idx) b.querySelector('.barP').style.width = '0%'; });
+  }
+  if (hudTele.textContent !== teleTxt) hudTele.textContent = teleTxt;
+  navBtns[idx].querySelector('.barP').style.width = (u * 100).toFixed(1) + '%';
+
   renderer.render(scene, camera);
 }
 
-const hud = $('hShot'), NAMES = ['Chase · truck · dawn', 'Top-down · truck', 'Chase · helicopter', 'Truck · low front'];
-function resize() { const r = card.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+function resize() {
+  const r = card.getBoundingClientRect();
+  renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false);
+  camera.aspect = Math.max(1, r.width) / Math.max(1, r.height);
+  camera.updateProjectionMatrix();
+}
 new ResizeObserver(resize).observe(card); resize();
-let t = 0, run = true, last = performance.now(), onScreen = true, shown = -1;
+
+let t = RM ? CUTS[3] + 2.5 : 0, run = !RM, last = performance.now(), onScreen = true;
+const syncPlayBtn = () => { playBtn.textContent = run ? '❚❚' : '▶'; playBtn.setAttribute('aria-label', run ? 'Pause showreel' : 'Play showreel'); };
+syncPlayBtn();
+playBtn.onclick = () => { run = !run; syncPlayBtn(); };
 new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }).observe(card);
+
 function loop(now) {
-  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+  const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000)); last = now;
   if (onScreen) {
     if (run) t = (t + dt) % LOOP;
-    frame(t);
-    const i = CUTS.filter(c => t >= c).length - 1;
-    if (i !== shown) { shown = i; hud.textContent = NAMES[i]; }
-    
+    frame(t, dt);
   }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__hero = { seek: v => { t = v; }, pause: () => { run = false; } };
+window.__hero = { seek: v => { t = ((v % LOOP) + LOOP) % LOOP; frame(t, 0.016); }, pause: () => { run = false; syncPlayBtn(); }, play: () => { run = true; syncPlayBtn(); } };
 }
 </script>
 </body>
