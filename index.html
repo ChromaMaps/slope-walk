@@ -639,8 +639,9 @@ labels.domElement.style.cssText = 'position:absolute;top:0;left:0;pointer-events
 view.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
+const DARK_BG = new THREE.Color(0x0f1418);
 const SKY = new THREE.Color(0xbfd3df);
-scene.background = SKY;
+scene.background = DARK_BG;
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50000);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a9488, 1.7);
 scene.add(hemi);
@@ -1142,19 +1143,30 @@ async function loadArea(E, N, R, focus, keep, customWin, opts) {
   finally { busy(null); loading = false; }
 }
 
-// Manual: open/drop individual GeoTIFFs (whole tiles)
+// Manual: open/drop CSV, KMZ, KML or GeoTIFFs anywhere on the page (3D view or 2D map)
 $('openFiles').onclick = () => $('fileIn').click();
 $('fileIn').onchange = e => { if (e.target.files.length) loadFiles([...e.target.files]); e.target.value = ''; };
-addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
-addEventListener('dragleave', () => document.body.classList.remove('dragging'));
-addEventListener('drop', e => {
-  e.preventDefault(); document.body.classList.remove('dragging');
-  const all = [...e.dataTransfer.files];
-  const kmz = all.find(f => /\.(km[lz]|csv|tsv)$/i.test(f.name));
-  if (kmz) return loadKmz(kmz);
+let dragDepth = 0;
+const hasDropFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+addEventListener('dragenter', e => { if (!hasDropFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); }, true);
+addEventListener('dragover', e => { if (!hasDropFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; document.body.classList.add('dragging'); }, true);
+addEventListener('dragleave', e => { if (!hasDropFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dragging'); }, true);
+addEventListener('drop', async e => {
+  if (!hasDropFiles(e)) return;
+  e.preventDefault(); e.stopPropagation();
+  dragDepth = 0; document.body.classList.remove('dragging');
+  const all = [...(e.dataTransfer.files || [])];
+  const siteFiles = all.filter(f => /\.(km[lz]|csv|tsv)$/i.test(f.name));
+  if (siteFiles.length) {
+    for (let i = 0; i < siteFiles.length; i++) {
+      if (typeof SITES_UI !== 'undefined' && SITES_UI) await SITES_UI.loadFile(siteFiles[i], { append: i > 0 });
+      else await loadKmz(siteFiles[i]);
+    }
+    return;
+  }
   const f = all.filter(f => /\.tiff?$/i.test(f.name));
   if (f.length) loadFiles(f);
-});
+}, true);
 async function loadFiles(files) {
   if (loading) return toast('Still loading — one moment.', 1500);
   if (files.length > MAX_TILES) { toast(`Loading the first ${MAX_TILES} tiles only.`); files = files.slice(0, MAX_TILES); }
@@ -6480,7 +6492,8 @@ const TOD = (() => {
     if (moon.visible !== mv) { moon.visible = mv; kick(); }
   }
   function restore() {
-    SKY.setHex(0xbfd3df); renderer.setClearColor(SKY); if (scene.fog) scene.fog.color.copy(SKY);
+    if (!T) { scene.background = DARK_BG; renderer.setClearColor(DARK_BG); if (scene.fog) scene.fog.color.copy(DARK_BG); }
+    else { SKY.setHex(0xbfd3df); scene.background = SKY; renderer.setClearColor(SKY); if (scene.fog) scene.fog.color.copy(SKY); }
     hemi.intensity = 1.7; hemi.color.copy(C.hDay); hemi.groundColor.copy(C.gDay);
     sun.color.copy(C.sDay); sun.intensity = 0.7; moon.intensity = 0; starMat.opacity = 0;
     lamp.intensity = 0; heads.forEach(h => h.intensity = 0);
@@ -7241,11 +7254,11 @@ const LAYOUT = (() => {
   bP.appendChild(h('span', { id: 'mpBadge', class: 'mpBadge hidden' }));
   top.appendChild(h('div', { class: 'sp' }));
   const fold = h('button', { type: 'button', id: 'barFold', class: 'gb', title: 'Fold the bar away' }, '‹');
-  const setFold = v => { body.classList.toggle('barMin', v); try { localStorage.setItem('sw.barMin', v ? '1' : '0'); } catch (e) { } };
+  const setFold = v => { if (!PHONE) v = false; body.classList.toggle('barMin', v); try { localStorage.setItem('sw.barMin', v ? '1' : '0'); } catch (e) { } };
   fold.onclick = e => { e.currentTarget.blur(); setFold(true); };
   const unfold = h('button', { type: 'button', id: 'barOpen', class: 'gb', title: 'Show the bar', 'aria-label': 'Show the bar' }, '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1h14M1 6h14M1 11h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>›</span>');
-  unfold.onclick = e => { e.currentTarget.blur(); setFold(false); }; top.insertBefore(unfold, top.firstChild);
-  try { if (localStorage.getItem('sw.barMin') === '1') setFold(true); } catch (e) { }
+  unfold.onclick = e => { e.currentTarget.blur(); setFold(false); }; if (PHONE) top.insertBefore(unfold, top.firstChild);
+  try { if (PHONE && localStorage.getItem('sw.barMin') === '1') setFold(true); } catch (e) { }
   for (const id of ['pinBtn', 'pingBtn', 'sayBtn']) { const b = $(id); b.classList.add('gb'); top.appendChild(b); }
   const bF = btn('tFull', 'gear', 'Full screen', 'Full screen');
   const fsSet = () => { const on = !!document.fullscreenElement; bF.innerHTML = (on ? SVGI.unfull : SVGI.full) + `<span class="t">${on ? 'Exit full screen' : 'Full screen'}</span>`; bF.title = on ? 'Exit full screen' : 'Full screen'; };
@@ -7253,7 +7266,7 @@ const LAYOUT = (() => {
   bF.onclick = e => { e.currentTarget.blur(); const d = document; if (d.fullscreenElement) d.exitFullscreen(); else (d.documentElement.requestFullscreen || d.documentElement.webkitRequestFullscreen).call(d.documentElement, { navigationUI: 'hide' })?.catch?.(() => {}); };
   document.addEventListener('fullscreenchange', () => { fsSet(); setTimeout(resize, 60); });
   const bG = btn('tSet', 'gear', 'Settings');
-  top.appendChild(fold);
+  if (PHONE) top.appendChild(fold);
   document.body.appendChild(top);
   // panels
   const panels = {};
@@ -7659,50 +7672,9 @@ const LAYOUT = (() => {
 
 
 // ======================================================================
-//  MAP PEEL: drag the bottom-right corner of the map up and in to peel it back like paper; let go past halfway and the
-//  map peels away (closes), otherwise it springs flat. GUEST BAR: sits back until touched. ORBIT: two-finger twist rotates.
+//  GUEST BAR: sits back until touched. ORBIT: two-finger twist rotates.
 // ======================================================================
 (() => {
-  const ov = $('mapOv'); if (!ov) return;
-  ov.insertAdjacentHTML('beforeend', '<div id="peelFlap"></div><div id="peel" title="Drag the corner to peel the map away"></div>');
-  const wrap = $('mapWrap'), flap = $('peelFlap'), h = $('peel');
-  let drag = null, anim = 0;
-  // clip a rectangle by the fold line; return [kept polygon, flap polygon (the cut part mirrored over the fold)]
-  function fold(W, H, px, py) {
-    const cx = W, cy = H, mx = (cx + px) / 2, my = (cy + py) / 2, nx = cx - px, ny = cy - py, nl = Math.hypot(nx, ny) || 1, ux = nx / nl, uy = ny / nl;
-    const side = (x, y) => (x - mx) * ux + (y - my) * uy;                   // > 0: the corner's side (peeled)
-    const R = [[0, 0], [W, 0], [W, H], [0, H]], keep = [], cut = [];
-    for (let i = 0; i < 4; i++) {
-      const a = R[i], b = R[(i + 1) % 4], sa = side(...a), sb = side(...b);
-      if (sa <= 0) keep.push(a); else cut.push(a);
-      if ((sa <= 0) !== (sb <= 0)) { const t = sa / (sa - sb), q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; keep.push(q); cut.push(q); }
-    }
-    const refl = ([x, y]) => { const d = side(x, y); return [x - 2 * d * ux, y - 2 * d * uy]; };
-    return [keep, cut.map(refl), Math.atan2(uy, ux)];
-  }
-  const css = pts => 'polygon(' + pts.map(p => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(',') + ')';
-  function set(px, py) {
-    const W = ov.clientWidth, H = ov.clientHeight, [keep, flp, ang] = fold(W, H, px, py);
-    ov.classList.add('peeling');
-    wrap.style.clipPath = keep.length >= 3 ? css(keep) : 'polygon(0 0,0 0,0 0)';
-    flap.style.clipPath = flp.length >= 3 ? css(flp) : 'none'; flap.style.setProperty('--fa', (ang * 180 / Math.PI + 90) + 'deg');
-    flap.style.filter = 'drop-shadow(-8px -8px 18px rgba(0,0,0,.55))';
-    h.style.right = (W - px - 28) + 'px'; h.style.bottom = (H - py - 28) + 'px';
-  }
-  function reset() { ov.classList.remove('peeling'); wrap.style.clipPath = ''; flap.style.clipPath = ''; h.style.right = ''; h.style.bottom = ''; }
-  function tween(from, to, ms, done) {
-    cancelAnimationFrame(anim); const t0 = performance.now();
-    const f = now => { const u = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - u, 3); set(from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e); if (u < 1) anim = requestAnimationFrame(f); else done && done(); };
-    anim = requestAnimationFrame(f);
-  }
-  h.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId); const r = ov.getBoundingClientRect(); drag = { r, x: e.clientX - r.left, y: e.clientY - r.top }; set(drag.x, drag.y); });
-  h.addEventListener('pointermove', e => { if (!drag) return; const r = drag.r; drag.x = Math.min(r.width, e.clientX - r.left); drag.y = Math.min(r.height, e.clientY - r.top); set(drag.x, drag.y); });
-  const up = () => {
-    if (!drag) return; const W = ov.clientWidth, H = ov.clientHeight, d = Math.hypot(W - drag.x, H - drag.y), p = [drag.x, drag.y]; drag = null;
-    if (d > Math.hypot(W, H) * 0.42) tween(p, [-W * 0.9, -H * 0.9], 380, () => { toggleBig(false); setTimeout(reset, 250); });
-    else tween(p, [W, H], 260, reset);
-  };
-  h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   // guests: the bar wakes when touched, then sits back after a few seconds
   const top = $('top'); let wt = 0;
   const wake = () => { top.classList.add('awake'); clearTimeout(wt); wt = setTimeout(() => top.classList.remove('awake'), 4000); };
