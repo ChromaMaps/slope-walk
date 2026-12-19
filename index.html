@@ -7395,7 +7395,6 @@ const LAYOUT = (() => {
     if (!open) return;
     const { p, b } = panels[key]; p.classList.add('on'); b.classList.add('open');
     if (!PHONE) { const r = b.getBoundingClientRect(), w = p.offsetWidth; p.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + 'px'; }
-    if (body.classList.contains('bigmap')) toggleBig(false);
   }
   const close = () => { if (open) show(open); };
   for (const k in panels) panels[k].b.onclick = e => { e.currentTarget.blur(); show(k); };
