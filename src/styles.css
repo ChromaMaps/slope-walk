@@ -1,4 +1,5 @@
   :root{
+    color-scheme:dark;
     --bg:#0f1418; --panel:#161d22f2; --line:#2a353d; --ink:#e6ecef; --mute:#8a9aa5; --acc:#e0a43a; --site:#3aa0e0;
     --side:300px;
   }
@@ -391,7 +392,8 @@
   #phReelS::-webkit-scrollbar{display:none}
   #phReelS button{flex:none;width:52px;height:52px;padding:0;border:0;border-radius:12px;overflow:hidden;cursor:pointer;background:#1c252b;opacity:.6;box-shadow:0 0 0 1px rgba(255,255,255,.18);transition:width .2s,height .2s,opacity .2s,box-shadow .2s}
   #phReelS button.cur{width:64px;height:64px;opacity:1;box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(58,160,224,.55)}
-  #phReelS button:hover,#phReelS button:focus-visible{opacity:1;outline:0}
+  #phReelS button:hover{opacity:1}
+  #phReelS button:focus-visible{opacity:1;outline:2px solid #4fd1c5;outline-offset:2px}
   #phReelS img{width:100%;height:100%;object-fit:cover;display:block}
   #phReelN{display:flex;flex-direction:column;gap:2px;padding-left:12px;border-left:1px solid rgba(255,255,255,.12);white-space:nowrap;color:#e6ecef}
   #phReelN b{font-size:15px;font-weight:600} #phReelN span{font-size:11.5px;color:#a9b6be}

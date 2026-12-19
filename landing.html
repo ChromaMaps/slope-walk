@@ -235,7 +235,6 @@ const $ = id => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const VE = 2.4;                                                       // vertical exaggeration for the line drawings
-const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DPR = Math.min(devicePixelRatio || 1, 2);
 function fit(c) { const r = c.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
   if (c._w !== w || c._h !== h) { c._w = w; c._h = h; c.width = Math.round(w * DPR); c.height = Math.round(h * DPR); }
@@ -480,7 +479,6 @@ const $ = id => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
-const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SHOTS = [
   { id: 'drive',  num: '01', short: 'Drive',    title: '01 · Truck & Cab POV',      dur: 6.5 },

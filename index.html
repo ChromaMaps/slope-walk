@@ -27,7 +27,7 @@
 <aside id="side">
   <header>
     <div class="brand">Slope <span>Walk</span></div>
-    <button id="hideSide" title="Hide panel">⟨</button>
+    <button id="hideSide" title="Hide panel" aria-label="Hide panel">⟨</button>
   </header>
 
   <div class="sec" id="lidarSec">
@@ -134,7 +134,7 @@
 <div id="scrim"></div>
 <div id="touch"><div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div><div class="stickHint" id="hintL"></div><div class="stickHint" id="hintR"></div><div id="tbtns"></div></div>
 <div id="cross"></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <div id="empty">
   <div class="card">
@@ -182,9 +182,9 @@
     <button id="multi" title="Multi-direction hillshade: lights from four directions so features at any orientation show">Multi</button>
   </div>
   <button id="rampBtn" class="hidden" title="Unload the Argo down the trailer ramp (U)">Unload Argo <span class="k">U</span></button>
-  <button id="pinBtn" title="Drop a pin here: position and elevation, exportable as CSV or KMZ (F)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4"/><path d="M6 4h11l-2.5 4L17 12H6"/></svg></button>
-  <button id="pingBtn" title="Ping: drop a beacon everyone in the room sees (G)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></button>
-  <button id="sayBtn" title="React or send a short message (Enter)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+  <button id="pinBtn" aria-label="Drop a pin here" title="Drop a pin here: position and elevation, exportable as CSV or KMZ (F)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4"/><path d="M6 4h11l-2.5 4L17 12H6"/></svg></button>
+  <button id="pingBtn" aria-label="Drop a ping beacon" title="Ping: drop a beacon everyone in the room sees (G)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></button>
+  <button id="sayBtn" aria-label="React or send a message" title="React or send a short message (Enter)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
   <button id="waterBtn" class="hidden" aria-hidden="true">💧</button>
   <div class="group hidden" id="patrolGrp" title="Patrol autopilot: fly a KMZ line (e.g. a pipeline centreline) hands-free. Any flight input takes over. Key P / D-pad ▲">
     <label>Patrol</label>
@@ -1119,7 +1119,6 @@ async function loadArea(E, N, R, focus, keep, customWin, opts) {
     if (!fast2D) await buildMeshAsync();
     const tMesh = performance.now();
     const cs = TILECACHE.stats; T_cacheLast = { hits: cs.hits, n: cs.hits + cs.misses };
-    console.log(`[load${fast2D ? ':2D' : ''}] ${cs.hits}/${cs.hits + cs.misses} tiles from cache · read ${(tRead - t0).toFixed(0)} ms · grid ${(tGrid - tRead).toFixed(0)} ms${fast2D ? ' · 3D mesh deferred' : ` · mesh ${(tMesh - tGrid).toFixed(0)} ms`}`);
     T.loadMs = performance.now() - t0;
     T.center = [E, N]; T.radius = R; T.auto = true;      // from the folder index: neighbours can be auto-loaded
     T.meshDeferred = fast2D; T.focusPending = !!focus;
