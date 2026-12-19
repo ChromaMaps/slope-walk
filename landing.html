@@ -391,8 +391,13 @@ function drawTree(cell, i, j, hgt, lean) {                                    //
   for (let y = 2; y < hgt; y++) { const r = y < hgt - 2 ? 1 : 0, o = off(y);
     for (let dx = -r; dx <= r; dx++) cell(i + o + dx, j + y, dx < 0 ? '#71896f' : '#556c58'); } }
 const zoneOf = p => p < 0.14 ? 'Stable slope' : p < 0.28 ? 'Tension crack opens' : p < 0.36 ? 'Rupture' : p < 0.72 ? 'Rockfall + debris avalanche' : 'Deposit';
+let lastSwP = -1, lastSwW = 0, lastSwH = 0, swMoving = false;
 reg(swCv, t => {
-  const [x, w, h] = fit(swCv), p = prog(swSec);
+  const r = swCv.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
+  const p = prog(swSec);
+  if (!swMoving && Math.abs(p - lastSwP) < 0.0005 && w === lastSwW && h === lastSwH) return;
+  lastSwP = p; lastSwW = w; lastSwH = h;
+  const [x] = fit(swCv);
   const CELL = w < 700 ? 7 : 9, cols = Math.ceil(w / CELL), rows = Math.ceil(h / CELL);
   if (!FAIL || FAIL.cols !== cols || FAIL.rows !== rows) FAIL = buildFail(cols, rows);
   const F = FAIL, occ = new Uint8Array(cols * rows), col = new Array(cols * rows);
@@ -443,6 +448,7 @@ reg(swCv, t => {
   const L = (front - cI) * MPC, Hh = (cJ - fj) * MPC, ang = Math.atan2(Hh, Math.max(1, L)) * 180 / Math.PI;
   $('swWhere').textContent = zoneOf(p);
   $('swInfo').textContent = p < 0.3 ? `Crest displacement ${(ss(0.2, 0.32, p) * 1.7 * MPC).toFixed(1)} m${p > 0.18 ? ' · trees tilting' : ''}` : `Reach ${L.toFixed(0)} m · travel angle ${ang.toFixed(0)}° · pipe cover ${(cover * MPC).toFixed(1)} m`;
+  swMoving = moving > 0;
 });
 
 const prog = sec => { const r = sec.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); };
@@ -580,7 +586,7 @@ const { hillTex, chgTex } = (() => {
     const t = new THREE.DataTexture(px, TEX_N, TEX_N, THREE.RGBAFormat);
     t.colorSpace = THREE.SRGBColorSpace;
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.flipY = true; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.generateMipmaps = true; t.flipY = true; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     t.needsUpdate = true;
     return t;
   };
@@ -930,6 +936,8 @@ function placeHeli(u, alt, dt, snap = false) {
 const mkTag = (cls, html) => { const d = document.createElement('div'); d.className = 'hTag ' + cls; d.innerHTML = html; tagWrap.appendChild(d); return d; };
 const tagWL = mkTag('wl', '<small>WATER LEVEL · WL-04</small><b id="wlVal">14.32 m bgs</b>');
 const tagSAA = mkTag('wl', '<small id="saaLbl">SAA-01 · INSTALL</small><b id="saaVal">FEEDING ARRAY</b>');
+const wlValEl = $('wlVal'), saaLblEl = $('saaLbl'), saaValEl = $('saaVal');
+let lastWlTxt = '', lastWlCol = '', lastSaaLbl = '', lastSaaVal = '';
 const _wlTagPos = new THREE.Vector3(BENCH_X + WX - 0.10, BENCH_Y + WY + 1.18, BENCH_Z + WZ);
 const _saaTagPos = new THREE.Vector3(BENCH_X + SAA_X - 0.50, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z + 0.10);
 const _jordanTagPos = new THREE.Vector3(BENCH_X + SAA_X + 0.42, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z + 0.68);
@@ -941,13 +949,19 @@ const mpTags = [
 const _proj = new THREE.Vector3(), _tagP = new THREE.Vector3();
 let cardW = 1, cardH = 1;
 function projectTag(el, worldPos, show) {
-  if (!show) { el.classList.remove('show'); return; }
+  if (!show) { if (el._shown) { el.classList.remove('show'); el._shown = false; } return; }
   _proj.copy(worldPos).project(camera);
-  if (_proj.z > 1 || Math.abs(_proj.x) > 0.96 || Math.abs(_proj.y) > 0.92) { el.classList.remove('show'); return; }
-  const px = ((0.5 + 0.5 * _proj.x) * cardW).toFixed(1);
-  const py = ((0.5 - 0.5 * _proj.y) * cardH).toFixed(1);
-  el.style.transform = `translate3d(${px}px,${py}px,0) translate(-50%,-100%)`;
-  el.classList.add('show');
+  if (_proj.z > 1 || Math.abs(_proj.x) > 0.96 || Math.abs(_proj.y) > 0.92) {
+    if (el._shown) { el.classList.remove('show'); el._shown = false; }
+    return;
+  }
+  const px = (0.5 + 0.5 * _proj.x) * cardW;
+  const py = (0.5 - 0.5 * _proj.y) * cardH;
+  if (el._tx === undefined || Math.abs(px - el._tx) > 0.4 || Math.abs(py - el._ty) > 0.4) {
+    el._tx = px; el._ty = py;
+    el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-100%)`;
+  }
+  if (!el._shown) { el.classList.add('show'); el._shown = true; }
 }
 
 // ---------- lighting curve (dawn in shot 1 → crisp daylight in shots 2–6) ----------
@@ -970,7 +984,7 @@ function setLighting(t) {
 // ---------- shot state & animation ----------
 const _camPos = new THREE.Vector3(), _camTgt = new THREE.Vector3(), _cabEye = new THREE.Vector3();
 const _cockpitEye = new THREE.Vector3(0.45, 0.78, -0.68);
-let lastPanel = 0, lastShotIdx = -1, saaWasOpen = false;
+let lastPanel = 0, lastShotIdx = -1, saaWasOpen = false, lastFov = -1, lastNear = -1;
 
 function shotIndexAt(t) {
   for (let i = CUTS.length - 1; i >= 0; i--) if (t >= CUTS[i]) return i;
@@ -986,21 +1000,23 @@ function frame(t, dt) {
   const shotChanged = idx !== lastShotIdx;
   if (shotChanged) towSt = null;
 
-  // Clean per-shot staging: no distracting heli or unrelated vehicles photobombing other previews
+  // Clean per-shot staging: skip drawing and updating hidden vehicles/bench for silky 60fps
   const showTruck = idx === 0 || idx === 5;
   const showArgo = idx === 1 || idx === 5;
   const showHeli = idx === 3 || idx === 5;
+  const showBench = idx === 2 || idx === 5;
   truck.root.visible = trailer.root.visible = showTruck;
   argo.root.visible = showArgo;
   heli.root.visible = showHeli;
+  bench.visible = showBench;
 
-  // Move vehicles smoothly along their graded paths
-  const truckU = idx === 0 ? 0.04 + 0.56 * u : 0.24;
-  const trkInfo = poseOnGround(truck.root, road, truckU, CREW.TRK_D.cgH, dt, shotChanged, 2.8);
+  // Move vehicles smoothly along their graded paths (only when visible)
   const inTruckCab = idx === 0 && u >= 0.44;
-  truck.parts.glass.opacity = inTruckCab ? 0.06 : 0.30;
-  truckDrv.root.visible = !inTruckCab;
   if (showTruck) {
+    const truckU = idx === 0 ? 0.04 + 0.56 * u : 0.24;
+    const trkInfo = poseOnGround(truck.root, road, truckU, CREW.TRK_D.cgH, dt, shotChanged, 2.8);
+    truck.parts.glass.opacity = inTruckCab ? 0.06 : 0.30;
+    truckDrv.root.visible = !inTruckCab;
     truck.update(dt, {
       speed: idx === 0 ? 11.5 : 0, steer: idx === 0 ? Math.sin(u * Math.PI * 1.5) * 0.14 : 0,
       hdg: trkInfo.hdg, E: 688400 + trkInfo.x, N: 5496200 - trkInfo.z, alt: 1280 + trkInfo.y,
@@ -1016,20 +1032,23 @@ function frame(t, dt) {
     trailer.update(dt, { speed: idx === 0 ? 11.5 : 0 });
   }
 
-  // Argo climbing the Frank Slide east debris apron smoothly
-  const argoU = idx === 1 ? 0.10 + 0.64 * u : 0.16;
-  const argoInfo = poseOnGround(argo.root, argoPath, argoU, CREW.ARGO_D.cgH, dt, shotChanged, 1.8);
-  if (showArgo) argo.update(dt, { speed: idx === 1 ? 4.8 : 0, steer: idx === 1 ? Math.sin(u * 3.2) * 0.24 : 0, wheels: true });
+  // Argo climbing the Frank Slide east debris apron smoothly (only when visible)
+  if (showArgo) {
+    const argoU = idx === 1 ? 0.10 + 0.64 * u : 0.16;
+    poseOnGround(argo.root, argoPath, argoU, CREW.ARGO_D.cgH, dt, shotChanged, 1.8);
+    argo.update(dt, { speed: idx === 1 ? 4.8 : 0, steer: idx === 1 ? Math.sin(u * 3.2) * 0.24 : 0, wheels: true });
+  }
 
   // Helicopter (visible ONLY in Shot 4 Pilot/Cockpit POV & Shot 6 Finale)
   const inHeliPilot = idx === 3 && u < 0.50;
   const inHeliCab = idx === 3 && u >= 0.50;
-  const heliU = idx === 3 ? (0.03 + 0.24 * u) : 0.12 + 0.07 * u;
-  const hInfo = placeHeli(heliU, idx === 3 ? 52 : 46, dt, shotChanged);
-  heli.parts.glass.opacity = inHeliCab ? 0.05 : inHeliPilot ? 0.12 : 0.30;
-  heliPilot.root.visible = !inHeliCab;
-  heliCo.root.visible = !inHeliPilot;
+  let hInfo = null;
   if (showHeli) {
+    const heliU = idx === 3 ? (0.03 + 0.24 * u) : 0.12 + 0.07 * u;
+    hInfo = placeHeli(heliU, idx === 3 ? 52 : 46, dt, shotChanged);
+    heli.parts.glass.opacity = inHeliCab ? 0.05 : inHeliPilot ? 0.12 : 0.30;
+    heliPilot.root.visible = !inHeliCab;
+    heliCo.root.visible = !inHeliPilot;
     heli.update(dt, { rotor: 1 });
     if (inHeliCab && performance.now() - lastPanel > 125) {
       lastPanel = performance.now();
@@ -1041,84 +1060,72 @@ function frame(t, dt) {
     }
   }
 
-  // Field bench animations:
-  // Beat 1 (u 0..0.44): Water Level graduated tape cranking into PVC standpipe → red LED BEEP on contact
-  // Beat 2 (u 0.44..1.0): SAA array feeding off wooden sawhorse → time-lapse pop-in build → finished live SAA opening its door
-  const inBuild = idx === 2 && u < 0.78;
-  saaBuild.visible = inBuild;
-  saa.root.visible = !inBuild;
-  const wantOpen = idx === 2 && u >= 0.80;
-  if (wantOpen !== saaWasOpen) { saaWasOpen = wantOpen; saa.toggle(); }
-  saa.update(dt);
-  if (idx === 2) {
-    // 1) Water-level waist-held reel: lower tape (u 0..0.26) → HIT WATER red LED BEEP + glow (u 0.26..0.44)
-    const wlD = lerp(0, 3.0, ss(0.02, 0.26, u));
-    const crankA = wlD * 6.0;
-    reelDrum.rotation.x = crankA;
-    wlTapeTex.offset.y = -wlD * 1.1;
-    const contact = u >= 0.26 && u < 0.48;
-    // Steady bright red LED + subtle pulse like real Solinst beep light
-    const pulse = contact ? (0.78 + 0.22 * Math.sin(t * 28)) : 0;
-    wlLedMat.color.setHex(contact ? 0xff2a1a : 0x3a0b0b);
-    wlGlowMat.opacity = pulse;
-    const wlDepth = lerp(11.40, 14.32, ss(0.02, 0.26, u));
-    const wlEl = $('wlVal');
-    if (wlEl) {
-      wlEl.textContent = contact ? `${wlDepth.toFixed(2)} m bgs · BEEP ●` : `${wlDepth.toFixed(2)} m bgs`;
-      wlEl.style.color = contact ? '#ff5247' : '';
+  // Field bench animations (only computed & rendered in Shots 3 & 6)
+  if (showBench) {
+    const inBuild = idx === 2 && u < 0.78;
+    saaBuild.visible = inBuild;
+    saa.root.visible = !inBuild;
+    const wantOpen = idx === 2 && u >= 0.80;
+    if (wantOpen !== saaWasOpen) { saaWasOpen = wantOpen; saa.toggle(); }
+    saa.update(dt);
+    if (idx === 2) {
+      const wlD = lerp(0, 3.0, ss(0.02, 0.26, u));
+      reelDrum.rotation.x = wlD * 6.0;
+      wlTapeTex.offset.y = -wlD * 1.1;
+      const contact = u >= 0.26 && u < 0.48;
+      wlLedMat.color.setHex(contact ? 0xff2a1a : 0x3a0b0b);
+      wlGlowMat.opacity = contact ? (0.78 + 0.22 * Math.sin(t * 28)) : 0;
+      const wlDepth = lerp(11.40, 14.32, ss(0.02, 0.26, u));
+      const wlTxt = contact ? `${wlDepth.toFixed(2)} m bgs · BEEP ●` : `${wlDepth.toFixed(2)} m bgs`;
+      const wlCol = contact ? '#ff5247' : '';
+      if (wlValEl && wlTxt !== lastWlTxt) { wlValEl.textContent = wlTxt; lastWlTxt = wlTxt; }
+      if (wlValEl && wlCol !== lastWlCol) { wlValEl.style.color = wlCol; lastWlCol = wlCol; }
+
+      const popEase = v => { const k = clamp(v); return k <= 0 ? 0.001 : 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
+      const feeding = u < 0.60;
+      saaRig.sawhorse.visible = saaRig.feedCable.visible = feeding;
+      if (feeding && u > 0.38) saaRig.hub.rotation.x += dt * 2.4;
+
+      const showStep = (obj, u0) => {
+        const k = (u - u0) / 0.055;
+        obj.visible = k > 0;
+        if (k > 0) obj.scale.setScalar(popEase(k));
+      };
+      showStep(saaRig.cap, 0.60);
+      showStep(saaRig.pole, 0.60);
+      showStep(saaRig.solar, 0.66);
+      showStep(saaRig.enc, 0.72);
+
+      const puffSpecs = [[0.60, 0.80, 1.35, 0], [0.66, 1.05, 2.30, -0.05], [0.72, 0.53, 1.35, -0.18]];
+      saaRig.puffs.forEach((sp, i) => {
+        const [u0, px, py, pz] = puffSpecs[i];
+        const pk = (u - u0) / 0.07;
+        if (pk > 0 && pk < 1) {
+          sp.visible = true;
+          sp.position.set(px, py + pk * 0.25, pz);
+          sp.scale.setScalar(0.38 + pk * 0.78);
+          sp.material.opacity = (1 - pk) * 0.78;
+        } else sp.visible = false;
+      });
+
+      const sLbl = u < 0.60 ? 'SAA-01 · INSTALLING' : u < 0.78 ? 'SAA-01 · BUILDING' : 'SAA-01 · ONLINE';
+      const sVal = u < 0.60 ? 'FEEDING ARRAY' : u < 0.66 ? 'MOUNTING MAST POLE' : u < 0.72 ? 'MOUNTING SOLAR PANEL' : u < 0.78 ? 'WIRING ENCLOSURE' : '13.4 V · Δ 12.4 mm';
+      if (saaLblEl && sLbl !== lastSaaLbl) { saaLblEl.textContent = sLbl; lastSaaLbl = sLbl; }
+      if (saaValEl && sVal !== lastSaaVal) { saaValEl.textContent = sVal; lastSaaVal = sVal; }
+    } else {
+      wlGlowMat.opacity = 0;
+      wlLedMat.color.setHex(0x3a0b0b);
+      for (const sp of saaRig.puffs) sp.visible = false;
     }
-
-    // 2) SAA installation time-lapse (sawhorse reel feed → pole/cap → solar panel → enclosure → finished live station)
-    const popEase = v => { const k = clamp(v); return k <= 0 ? 0.001 : 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
-    const feeding = u < 0.60;
-    saaRig.sawhorse.visible = saaRig.feedCable.visible = feeding;
-    if (feeding && u > 0.38) saaRig.hub.rotation.x += dt * 2.4;
-
-    const showStep = (obj, u0) => {
-      const k = (u - u0) / 0.055;
-      obj.visible = k > 0;
-      if (k > 0) obj.scale.setScalar(popEase(k));
-    };
-    showStep(saaRig.cap, 0.60);
-    showStep(saaRig.pole, 0.60);
-    showStep(saaRig.solar, 0.66);
-    showStep(saaRig.enc, 0.72);
-
-    // Soft white dust puffs bursting on each build pop-in (u = 0.60, 0.66, 0.72)
-    const puffSpecs = [[0.60, 0.80, 1.35, 0], [0.66, 1.05, 2.30, -0.05], [0.72, 0.53, 1.35, -0.18]];
-    saaRig.puffs.forEach((sp, i) => {
-      const [u0, px, py, pz] = puffSpecs[i];
-      const pk = (u - u0) / 0.07;
-      if (pk > 0 && pk < 1) {
-        sp.visible = true;
-        sp.position.set(px, py + pk * 0.25, pz);
-        sp.scale.setScalar(0.38 + pk * 0.78);
-        sp.material.opacity = (1 - pk) * 0.78;
-      } else sp.visible = false;
-    });
-
-    const lblEl = $('saaLbl'), valEl = $('saaVal');
-    if (lblEl && valEl) {
-      if (u < 0.60) { lblEl.textContent = 'SAA-01 · INSTALLING'; valEl.textContent = 'FEEDING ARRAY'; }
-      else if (u < 0.66) { lblEl.textContent = 'SAA-01 · BUILDING'; valEl.textContent = 'MOUNTING MAST POLE'; }
-      else if (u < 0.72) { lblEl.textContent = 'SAA-01 · BUILDING'; valEl.textContent = 'MOUNTING SOLAR PANEL'; }
-      else if (u < 0.78) { lblEl.textContent = 'SAA-01 · BUILDING'; valEl.textContent = 'WIRING ENCLOSURE'; }
-      else { lblEl.textContent = 'SAA-01 · ONLINE'; valEl.textContent = '13.4 V · Δ 12.4 mm'; }
-    }
-  } else {
-    wlGlowMat.opacity = 0;
-    wlLedMat.color.setHex(0x3a0b0b);
-    for (const sp of saaRig.puffs) sp.visible = false;
+    engWL.update(dt, { action: 'idle', speed: 0 });
+    engWL.armL.rotation.set(-0.72, 0, 0.22);
+    engWL.head.rotation.x = 0.38;
+    const wlCrank = idx === 2 ? lerp(0, 3.0, ss(0.02, 0.26, u)) * 6.0 : 0;
+    engWL.armR.rotation.set(-0.95 + 0.22 * Math.sin(wlCrank), 0, -0.18 + 0.12 * Math.cos(wlCrank));
+    engSAA.update(dt, { action: 'idle', speed: 0 });
+    engMP.update(dt, { action: 'idle', speed: 0 });
+    if (idx === 5 && shotChanged) engMP.gesture('wave');
   }
-  engWL.update(dt, { action: 'idle', speed: 0 });
-  // Match exact Slope Walk WL pose: left hand holding the carry handle at waist, head looking down, right hand cranking
-  engWL.armL.rotation.set(-0.72, 0, 0.22);
-  engWL.head.rotation.x = 0.38;
-  const wlCrank = idx === 2 ? lerp(0, 3.0, ss(0.02, 0.26, u)) * 6.0 : 0;
-  engWL.armR.rotation.set(-0.95 + 0.22 * Math.sin(wlCrank), 0, -0.18 + 0.12 * Math.cos(wlCrank));
-  engSAA.update(dt, { action: 'idle', speed: 0 });
-  engMP.update(dt, { action: 'idle', speed: 0 });
-  if (idx === 5 && shotChanged) engMP.gesture('wave');
 
   // Change detection scanline sweep uniform (active in Shot 5: sweeps head scarp → valley floor)
   if (idx === 4) {
@@ -1238,7 +1245,10 @@ function frame(t, dt) {
     camera.fov = 52; camera.near = 0.3;
     teleTxt = 'MULTIPLAYER · 4 CREW LIVE';
   }
-  camera.updateProjectionMatrix();
+  if (camera.fov !== lastFov || camera.near !== lastNear) {
+    lastFov = camera.fov; lastNear = camera.near;
+    camera.updateProjectionMatrix();
+  }
 
   // Floating 3D callouts & multiplayer nametags
   projectTag(tagWL, _wlTagPos, idx === 2 && u > 0.04 && u < 0.44);
