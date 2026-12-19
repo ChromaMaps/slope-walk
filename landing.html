@@ -636,8 +636,8 @@ const trailer = CREW.makeTrailer({ paint: '#3b4248', argoPaint: '#4f5b3a', cargo
 scene.add(trailer.root);
 let towSt = null;
 
-// 2) Argo 8x8 + Driver (panning across landslide toe)
-const argo = CREW.makeArgo({ paint: '#f2c300' });
+// 2) Argo 8x8 + Driver (panning across landslide toe — Slope Walk dark olive green #4f5b3a)
+const argo = CREW.makeArgo({ paint: '#4f5b3a' });
 scene.add(argo.root);
 const argoDrv = CREW.makeCharacter({ hat: '#3aa0e0', seed: 23, body: 'm' });
 argo.root.add(argoDrv.root);
@@ -1005,7 +1005,7 @@ function frame(t, dt) {
       speed: idx === 0 ? 11.5 : 0, steer: idx === 0 ? Math.sin(u * Math.PI * 1.5) * 0.14 : 0,
       hdg: trkInfo.hdg, E: 688400 + trkInfo.x, N: 5496200 - trkInfo.z, alt: 1280 + trkInfo.y,
       towing: true, inCab: inTruckCab, wheels: true,
-      radio: { name: '100.3 The Bear', freq: '100.3 FM' },
+      radio: { active: true, station: '100.3 The Bear', freq: '100.3 FM', region: 'Crowsnest Pass', song: 'Live FM · Field Morning' },
     });
     truck.root.updateMatrixWorld(true);
     _hw.copy(_hitch); truck.root.localToWorld(_hw);
@@ -1144,16 +1144,17 @@ function frame(t, dt) {
       camera.fov = 48; camera.near = 0.25;
       teleTxt = 'F-250 · TOWING ARGO';
     } else {
-      // Silky Driver Cab POV looking past steering wheel, dash & hood toward Turtle Mountain
+      // Silky Driver Cab POV panning from the windshield/wheel toward the live FM radio & clock screen
       const k = ss(0, 1, (u - 0.44) / 0.56);
       const s0 = truck.seats[0].p;
-      _cabEye.set(s0.x, s0.y + 0.92, s0.z - 0.04);
+      _cabEye.set(s0.x + lerp(0, 0.08, k), s0.y + lerp(0.92, 0.87, k), s0.z - 0.04);
       truck.root.localToWorld(_cabEye);
-      _camTgt.set(s0.x + Math.sin(k * Math.PI) * 1.1, s0.y + 0.82, s0.z - 18);
+      const pan = ss(0.12, 0.82, k);
+      _camTgt.set(s0.x + lerp(0.35, 3.6, pan), s0.y + lerp(0.76, -1.65, pan), s0.z - lerp(16, 10, pan));
       truck.root.localToWorld(_camTgt);
       camera.position.copy(_cabEye); camera.lookAt(_camTgt);
       camera.fov = 62; camera.near = 0.05;
-      teleTxt = 'CAB POV · 42 km/h';
+      teleTxt = 'CAB POV · 100.3 FM';
     }
   } else if (idx === 1) {
     // Sweeping orbit pan around the yellow Argo 8x8 climbing the Frank Slide debris apron
