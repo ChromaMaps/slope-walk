@@ -5760,7 +5760,7 @@ const MP = (() => {
       const r = v => Math.round(v * 100) / 100;
       const prof = MYCREW.profile();
       const withV = now - (st.lastV || 0) > 3000;
-      send({ t: 's', m: 'walk', E: r(E), N: r(N), z: 0, y: Math.round(gpsHeading * 1000) / 1000, gps: 1, acc, v: withV ? prof : undefined });
+      send({ t: 's', m: 'walk', E: r(E), N: r(N), z: 0, y: Math.round(gpsHeading * 1000) / 1000, gps: 1, acc, lat: +latitude.toFixed(6), lon: +longitude.toFixed(6), v: withV ? prof : undefined });
       if (withV) st.lastV = now;
       gpsLastE = E; gpsLastN = N; gpsLastTx = now; st.lastHb = now;
     }, err => {
@@ -5772,16 +5772,21 @@ const MP = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && gpsOn) keepAwake(true); });
 
   function snap(id, s) {
-    if (!st.players.has(id) || !Number.isFinite(s.E)) return;
-    const a = avatars.get(id) || makeAvatar(id);
-    // For live field GPS, ignore phone altitude and drape cleanly onto the viewer's LiDAR ground
     const isGps = !!s.gps;
-    let z = s.z;
-    if (isGps && T) {
-      const gz = heightAt(s.E, s.N);
+    const hasLL = isGps && Number.isFinite(s.lat) && Number.isFinite(s.lon);
+    if (!st.players.has(id) || (!Number.isFinite(s.E) && !hasLL)) return;
+    const a = avatars.get(id) || makeAvatar(id);
+    // For live field GPS, reproject exact lat/lon into the viewer's CRS (works across UTM zones) and drape onto local LiDAR ground
+    let E = s.E, N = s.N, z = s.z;
+    if (hasLL) {
+      const [e2, n2] = proj4('EPSG:4326', 'EPSG:' + WORK_EPSG).forward([s.lon, s.lat]);
+      if (Number.isFinite(e2) && Number.isFinite(n2)) { E = e2; N = n2; }
+    }
+    if (isGps && T && Number.isFinite(E) && Number.isFinite(N)) {
+      const gz = heightAt(E, N);
       if (isFinite(gz)) z = gz;
     }
-    a.snaps.push({ t: performance.now(), E: s.E, N: s.N, z, y: s.y || 0, p: s.p || 0, r: s.r || 0, m: isGps ? 'walk' : (s.m || 'walk'), gps: isGps ? 1 : 0, acc: isGps ? (s.acc || 0) : 0 });
+    a.snaps.push({ t: performance.now(), E, N, z, y: s.y || 0, p: s.p || 0, r: s.r || 0, m: isGps ? 'walk' : (s.m || 'walk'), gps: isGps ? 1 : 0, acc: isGps ? (s.acc || 0) : 0, lat: hasLL ? s.lat : undefined, lon: hasLL ? s.lon : undefined });
     if (a.snaps.length > 8) a.snaps.shift();
     if (s.v && typeof s.v === 'object') {
       a.prof = s.v;
@@ -5814,21 +5819,32 @@ const MP = (() => {
   function frameAvatars(now) {
     const rt = now - 160, dt = Math.min(0.1, Math.max(0, (now - (lastAv || now)) / 1000)); lastAv = now;
     for (const [id, a] of avatars) {
-      const S = a.snaps; if (!S.length || !T) { a.g.visible = false; continue; }
+      const S = a.snaps; if (!S.length) { a.g.visible = false; continue; }
       let s0 = S[0], s1 = S[0];
       for (let i = S.length - 1; i >= 0; i--) if (S[i].t <= rt) { s0 = S[i]; s1 = S[Math.min(i + 1, S.length - 1)]; break; }
       const k = s1 === s0 ? 1 : Math.min(1, Math.max(0, (rt - s0.t) / (s1.t - s0.t)));
       const E = s0.E + (s1.E - s0.E) * k, N = s0.N + (s1.N - s0.N) * k, z = s0.z + (s1.z - s0.z) * k, y = s0.y + wrapPI(s1.y - s0.y) * k;
       const pt = s0.p + (s1.p - s0.p) * k, rl = s0.r + (s1.r - s0.r) * k;
-      const ok = s1.m !== 'watch' && E > T.x0 && E < T.x1 && N > T.y0 && N < T.y1;
+      const p = st.players.get(id);
+      if (p && p.color && p.color !== a.color) { a.color = p.color; a.mk.setStyle({ fillColor: p.color }); a.ring.material.color.set(p.color); a.el.style.borderColor = p.color + '99'; a.lblKey = ''; }
+      // For live GPS users, ALWAYS keep their 2D map dot visible anywhere (even with no 3D LiDAR or outside T bounds)
+      if (s1.gps && now - lastMap > 300) {
+        const latlng = Number.isFinite(s1.lat) && Number.isFinite(s1.lon) ? [s1.lat, s1.lon] : ll(E, N);
+        a.mk.setLatLng(latlng);
+        const ageS = Math.round((now - s1.t) / 1000);
+        const tip = `${p ? p.name : 'Crew'} · GPS${s1.acc > 0 ? ' ±' + s1.acc + 'm' : ''}${ageS >= 10 ? ' · ' + ageS + 's ago' : ''}`;
+        if (!a.mk.getTooltip()) a.mk.bindTooltip(tip, { direction: 'top', offset: [0, -8] });
+        else a.mk.setTooltipContent(tip);
+        if (!map.hasLayer(a.mk)) a.mk.addTo(map);
+      }
+      const ok = !!T && s1.m !== 'watch' && E > T.x0 && E < T.x1 && N > T.y0 && N < T.y1;
       a.g.visible = ok;
-      if (!ok) { if (map.hasLayer(a.mk)) map.removeLayer(a.mk); if (a.exit) dropVeh(a); continue; }
+      if (!ok) { if (!s1.gps && map.hasLayer(a.mk)) map.removeLayer(a.mk); if (a.exit) dropVeh(a); continue; }
       a.g.position.set(E - T.cx, (z - T.z0) * vex, -(N - T.cy));
       a.body.rotation.y = -y;
       if (a.lp && dt > 0) { const sp = Math.hypot(E - a.lp[0], N - a.lp[1]) / dt; a.spd += (Math.min(8, sp) - a.spd) * Math.min(1, dt * 5); }
       a.lp = [E, N];
-      const p = st.players.get(id), m = s1.m, inVeh = m === 'drive' || m === 'heli';
-      if (p && p.color && p.color !== a.color) { a.color = p.color; a.ring.material.color.set(p.color); a.el.style.borderColor = p.color + '99'; a.lblKey = ''; }
+      const m = s1.m, inVeh = m === 'drive' || m === 'heli';
       const d = camera.position.distanceTo(a.g.position), far = d > (PHONE ? 45 : 90);
       const ch = crewOf(a);
       if (ch.outfit !== CREWENV.outfit) ch.setOutfit(CREWENV.outfit);
