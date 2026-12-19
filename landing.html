@@ -103,7 +103,7 @@ h2{margin:14px 0 0;font:300 clamp(34px,5vw,72px)/1.0 var(--sans);letter-spacing:
 .pad-state{position:absolute;left:16px;bottom:12px;color:#34444d}
 .panel{border:1px solid var(--line);border-radius:20px;background:var(--card);padding:16px}
 .modes{display:flex;gap:6px;flex-wrap:wrap}
-.modes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(20,25,30,.28);backdrop-filter:blur(8px)}
+.modes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(15,22,28,.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .modes button{height:36px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:#f3f6f8;font:500 14px var(--sans)}
 .modes button[aria-pressed=true]{background:linear-gradient(180deg,#3a464e,#2b363d 50%,#4a565e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),0 0 0 1px rgba(20,25,30,.3)}
 .params{display:grid;gap:12px;margin-top:16px}
@@ -115,7 +115,7 @@ h2{margin:14px 0 0;font:300 clamp(34px,5vw,72px)/1.0 var(--sans);letter-spacing:
 .row .pill{height:36px;font-size:13px}
 .stage{position:relative;border-radius:22px;overflow:hidden;border:1px solid #fff;background:linear-gradient(180deg,#e9eff0,#dde6e7);min-height:420px}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.stage .tl{position:absolute;left:14px;top:12px}.stage .br{position:absolute;right:14px;bottom:12px}
+.stage .tl{position:absolute;left:14px;top:12px}.stage .br{position:absolute;right:14px;bottom:12px;padding:4px 9px;border-radius:999px;background:rgba(244,246,245,.82);color:#1d2a31;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .tele{display:grid;gap:8px}
 .tele div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding:6px 0}
 .tele b{font:400 22px/1 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
@@ -703,7 +703,7 @@ const prog = sec => { const r = sec.getBoundingClientRect(); return clamp(-r.top
 
 // ---------- loop ----------
 let prev = performance.now();
-function loop(now) { const dt = Math.min(0.05, (now - prev) / 1000); prev = now; const t = RM ? 12 : now / 1000;
+function loop(now) { const dt = Math.min(0.05, (now - prev) / 1000); prev = now; const t = now / 1000;
   if (!document.hidden) for (const r of R) if (vis.get(r.el)) r.fn(t, dt);
   requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
@@ -750,7 +750,7 @@ const navBtns = SHOTS.map((s, idx) => {
   const b = document.createElement('button');
   b.type = 'button'; b.role = 'tab'; b.dataset.i = idx;
   b.innerHTML = `<span>${s.num} ${s.short}</span><i class="barP"></i>`;
-  b.onclick = () => { t = CUTS[idx] + 0.05; frame(t, 0.016); };
+  b.onclick = () => { t = CUTS[idx] + 0.36; last = performance.now(); frame(t, 0.016); };
   navEl.appendChild(b);
   return b;
 });
@@ -1403,28 +1403,28 @@ function frame(t, dt) {
     camera.fov = 46; camera.near = 0.15;
     teleTxt = `ARGO 8×8 · GRADE 18°`;
   } else if (idx === 2) {
-    // Two-beat field sequence:
-    // Beat 1 (0..0.42): close-up on blue water-level reel & scrolling graduated white tape entering PVC standpipe
+    // Two-beat field sequence framed above the hero headline with Turtle Mountain rising behind:
+    // Beat 1 (0..0.42): crisp 3/4 view of engineer, blue water-level reel, scrolling graduated white tape & open PVC standpipe
     // Beat 2 (0.42..1.0): smooth dolly across sawhorse SAA feed → time-lapse station build → finished live SAA door open
     if (u < 0.42) {
       const k = ss(0.0, 1.0, u / 0.42);
-      camera.position.set(BENCH_X + lerp(-2.05, -1.62, k), BENCH_Y + WY + lerp(1.16, 1.04, k), BENCH_Z + WZ + lerp(1.52, 1.28, k));
-      camera.lookAt(BENCH_X + WX - 0.14, BENCH_Y + WY + lerp(0.56, 0.62, k), BENCH_Z + WZ + 0.02);
-      camera.fov = 42; camera.near = 0.06;
+      camera.position.set(BENCH_X + WX + lerp(0.55, 0.25, k), BENCH_Y + WY + lerp(1.38, 1.24, k), BENCH_Z + WZ + lerp(2.35, 1.98, k));
+      camera.lookAt(BENCH_X + WX - 0.16, BENCH_Y + WY + lerp(0.76, 0.72, k), BENCH_Z + WZ - 0.06);
+      camera.fov = 44; camera.near = 0.08;
       teleTxt = u < 0.32 ? 'WL-04 · LOWERING TAPE' : 'WL-04 · 14.32 m · BEEP';
     } else {
       const kDolly = ss(0.42, 0.60, u);
       const kPull = ss(0.58, 0.78, u);
       const kClose = ss(0.78, 0.98, u);
-      const ox = lerp(-1.62, SAA_X + 0.35, kDolly) + lerp(0, 0.45, kPull) - lerp(0, 0.42, kClose);
-      const oy = lerp(WY + 1.04, SAA_Y + 1.55, kDolly) + lerp(0, 0.48, kPull) - lerp(0, 0.38, kClose);
-      const oz = lerp(WZ + 1.28, SAA_Z + 2.65, kDolly) + lerp(0, 0.72, kPull) - lerp(0, 0.88, kClose);
-      const tx = lerp(WX - 0.14, SAA_X + 0.05, kDolly) + lerp(0, 0.25, kPull) - lerp(0, 0.10, kClose);
-      const ty = lerp(WY + 0.62, SAA_Y + 0.98, kDolly) + lerp(0, 0.52, kPull) - lerp(0, 0.14, kClose);
-      const tz = lerp(WZ + 0.02, SAA_Z + 0.05, kDolly);
+      const ox = lerp(WX + 0.25, SAA_X + 0.30, kDolly) + lerp(0, 0.55, kPull) - lerp(0, 0.50, kClose);
+      const oy = lerp(WY + 1.24, SAA_Y + 1.68, kDolly) + lerp(0, 0.52, kPull) - lerp(0, 0.42, kClose);
+      const oz = lerp(WZ + 1.98, SAA_Z + 3.05, kDolly) + lerp(0, 0.85, kPull) - lerp(0, 1.05, kClose);
+      const tx = lerp(WX - 0.16, SAA_X + 0.05, kDolly) + lerp(0, 0.25, kPull) - lerp(0, 0.10, kClose);
+      const ty = lerp(WY + 0.72, SAA_Y + 1.05, kDolly) + lerp(0, 0.55, kPull) - lerp(0, 0.15, kClose);
+      const tz = lerp(WZ - 0.06, SAA_Z + 0.02, kDolly);
       camera.position.set(BENCH_X + ox, BENCH_Y + oy, BENCH_Z + oz);
       camera.lookAt(BENCH_X + tx, BENCH_Y + ty, BENCH_Z + tz);
-      camera.fov = 44; camera.near = 0.08;
+      camera.fov = 45; camera.near = 0.08;
       teleTxt = u < 0.60 ? 'SAA-01 · FEEDING ARRAY' : u < 0.78 ? 'SAA-01 · BUILDING STATION' : 'SAA-01 · ONLINE · 13.4 V';
     }
   } else if (idx === 3) {
@@ -1433,11 +1433,11 @@ function frame(t, dt) {
       // Sweeping 58° front-arc gimbal pan across the AS350 nose framing pilot, headset, spinning rotor & Turtle Mountain behind
       const k = ss(0, 1, u / 0.50);
       const ang = lerp(0.54, -0.48, k);
-      const rad = lerp(3.65, 3.12, k);
-      const camY = lerp(0.46, 0.92, k);
+      const rad = lerp(4.25, 3.60, k);
+      const camY = lerp(0.55, 0.98, k);
       _camPos.set(0.22 + Math.sin(ang) * rad, camY, -0.62 - Math.cos(ang) * rad);
       heli.root.localToWorld(_camPos);
-      _camTgt.set(lerp(0.28, 0.16, k), lerp(0.58, 0.68, k), -0.62);
+      _camTgt.set(lerp(0.28, 0.16, k), lerp(0.52, 0.62, k), -0.62);
       heli.root.localToWorld(_camTgt);
       camera.position.copy(_camPos);
       _tmpV.set(0, 1, 0).applyQuaternion(heli.root.quaternion);
@@ -1515,7 +1515,7 @@ try {
   renderer.compile(scene, camera);
 } catch (_) {}
 
-let t = RM ? CUTS[3] + 2.5 : 0, last = performance.now(), smoothDt = 1 / 60, onScreen = true, lastDip = -1;
+let t = 0.36, last = performance.now(), smoothDt = 1 / 60, onScreen = true, lastDip = -1;
 new IntersectionObserver(es => {
   onScreen = es[0].isIntersecting;
   if (onScreen) last = performance.now();
@@ -1526,7 +1526,7 @@ function loop(now) {
   const rawDt = Math.max(0.001, Math.min(0.033, (now - last) / 1000)); last = now;
   smoothDt = lerp(smoothDt, rawDt, 0.35);
   if (onScreen && !document.hidden) {
-    if (!RM) t = (t + smoothDt) % LOOP;
+    t = (t + smoothDt) % LOOP;
     frame(t, smoothDt);
   }
   requestAnimationFrame(loop);
