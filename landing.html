@@ -116,6 +116,8 @@ h2{margin:14px 0 0;font:300 clamp(34px,5vw,72px)/1.0 var(--sans);letter-spacing:
 .stage{position:relative;border-radius:22px;overflow:hidden;border:1px solid #fff;background:linear-gradient(180deg,#e9eff0,#dde6e7);min-height:420px}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .stage .tl{position:absolute;left:14px;top:12px}.stage .br{position:absolute;right:14px;bottom:12px;padding:4px 9px;border-radius:999px;background:rgba(244,246,245,.82);color:#1d2a31;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.labWarn{position:absolute;left:14px;bottom:12px;z-index:3;padding:4px 10px;border-radius:999px;background:rgba(180,71,31,.92);color:#fff;font:600 11px/1.3 var(--mono);letter-spacing:.04em;text-transform:uppercase;pointer-events:none}
+.labWarn[hidden]{display:none}
 .tele{display:grid;gap:8px}
 .tele div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding:6px 0}
 .tele b{font:400 22px/1 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
@@ -201,6 +203,7 @@ footer{padding:clamp(56px,8vw,100px) max(4vw,16px) 34px;border-top:1px solid var
           <div class="row"><button class="pill" type="button" id="reset">Reset</button></div>
         </div>
         <span class="mono pad-state" id="padState"></span>
+        <span class="labWarn" id="labWarn" hidden></span>
         <span class="mono br" id="hint">drag to look · wheel zoom</span><span id="modeLbl" hidden></span></div>
       <div class="pad" role="group" aria-label="Controller: drag the sticks">
         <div class="well" id="stickL" aria-label="Left stick: move and turn"><div class="knob"></div></div>
@@ -328,267 +331,10 @@ function H(x, z) {
 window.SW_FRANK_H = H;
 window.SW_FRANK_DELTA = frankDelta;
 window.SW_ROAD_Z = roadCenterZ;
-// baked copy of the lab patch: heights + hillshade on a 2 m grid, so the lab never calls H() per frame
-const GS = 2, GN = 261, G0 = -260, HG = new Float32Array(GN * GN), SG = new Uint8Array(GN * GN);
-let gridRow = 0;
-function bakeGrid(budget) { const t0 = performance.now();
-  while (gridRow < GN && performance.now() - t0 < budget) { const z = G0 + gridRow * GS; for (let i = 0; i < GN; i++) HG[gridRow * GN + i] = H(G0 + i * GS, z); gridRow++; }
-  if (gridRow >= GN && !SG[0]) for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-    const a = HG[j * GN + Math.max(0, i - 1)], b = HG[j * GN + Math.min(GN - 1, i + 1)], c = HG[Math.max(0, j - 1) * GN + i], d = HG[Math.min(GN - 1, j + 1) * GN + i];
-    const gx = (b - a) / (2 * GS), gz = (d - c) / (2 * GS), l = Math.hypot(-gx, 1, -gz);
-    SG[j * GN + i] = 1 + Math.round(254 * clamp((-gx * -0.5 / 1.0 + 0.707 - gz * -0.5) / l / 1.0)); }
-  return gridRow >= GN; }
-const Hq = (x, z) => { if (gridRow < GN) return H(x, z);                       // bilinear from the baked grid
-  const fx = clamp((x - G0) / GS, 0, GN - 1.001), fz = clamp((z - G0) / GS, 0, GN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * GN + i;
-  return (HG[k] * (1 - u) + HG[k + 1] * u) * (1 - v) + (HG[k + GN] * (1 - u) + HG[k + GN + 1] * u) * v; };
-const node = (X, Z) => { const i = clamp(Math.round((X - G0) / GS), 0, GN - 1), j = clamp(Math.round((Z - G0) / GS), 0, GN - 1); return j * GN + i; };
-const grad = (x, z) => { const e = 1; return [(H(x + e, z) - H(x - e, z)) / (2 * e), (H(x, z + e) - H(x, z - e)) / (2 * e)]; };
-const slopeDeg = (x, z) => { const [gx, gz] = grad(x, z); return Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; };
-const LT = (() => { const v = [-0.5, 0.707, -0.5], l = Math.hypot(...v); return v.map(a => a / l); })();   // NW sun at 45°
-function shade(x, z) { const [gx, gz] = grad(x, z), l = Math.hypot(-gx, 1, -gz); return clamp((-gx * LT[0] + LT[1] - gz * LT[2]) / l); }
-
-
-// a small perspective camera: world → screen
-function cam(o) { const cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
-  return (X, Y, Z) => { const dx = X - o.x, dy = Y - o.y, dz = Z - o.z;
-    const x1 = dx * cy + dz * sy, z1 = -dx * sy + dz * cy;                   // yaw 0 looks north (-z); x1 = right, z1 = back
-    const y2 = dy * cp - z1 * sp, d = -dy * sp - z1 * cp;                     // pitch down: screen up, depth
-    const k = o.f / Math.max(0.5, d); return [o.cx + x1 * k, o.cy - y2 * k, d, k]; }; }
-
 // ---------- render loop: only draw what is on screen ----------
 const R = [], vis = new WeakMap();
 const io = new IntersectionObserver(es => es.forEach(e => vis.set(e.target, e.isIntersecting)), { rootMargin: '100px' });
 const reg = (el, fn) => { io.observe(el); R.push({ el, fn }); };
-
-
-// ---------- movement lab ----------
-const MODES = {
-  drive: { name: 'Truck', view: 'Truck · chase view', p: {
-    vmax: [70, 10, 120, 1, 'Top speed', 'km/h'], accel: [7, 1, 14, 0.5, 'Acceleration', 'm/s²'], steer: [35, 10, 60, 1, 'Steering lock', '°'], grade: [30, 10, 45, 1, 'Grade it can climb', '°'], boost: [1.6, 1, 2.5, 0.1, '4L boost', '×'] } },
-  heli:  { name: 'Heli',  view: 'Helicopter · chase view', p: {
-    vmax: [180, 30, 300, 5, 'Top speed', 'km/h'], climb: [10, 1, 20, 0.5, 'Climb rate', 'm/s'], yaw: [90, 15, 180, 5, 'Yaw rate', '°/s'], clear: [12, 3, 40, 1, 'Minimum clearance', 'm'], drift: [0.35, 0, 1, 0.05, 'Hover drift', ''] } },
-};
-const DEF = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, Object.fromEntries(Object.entries(m.p).map(([q, v]) => [q, v[0]]))]))));
-let P = JSON.parse(JSON.stringify(DEF));
-let mode = 'drive', kbd = false, hasPad = false;
-const st = { x: 20, z: 128, y: 0, yaw: 0.25, v: 0, vy: 0, vx: 0, steer: 0, alt: 18, trail: [] };
-function resetState() { Object.assign(st, { x: 20, z: 128, yaw: 0.25, v: 0, vy: 0, vx: 0, steer: 0, alt: 18, trail: [] }); st.y = Hq(st.x, st.z); }
-resetState();
-function renderModes() {
-  $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button type="button" data-m="${k}" aria-pressed="${k === mode}">${m.name}</button>`).join('');
-  $('params').innerHTML = Object.entries(MODES[mode].p).map(([q, v]) => `<div class="prm"><label for="p_${q}">${v[4]} <output id="o_${q}">${P[mode][q]}${v[5] ? ' ' + v[5] : ''}</output></label><input type="range" id="p_${q}" data-q="${q}" min="${v[1]}" max="${v[2]}" step="${v[3]}" value="${P[mode][q]}"></div>`).join('');
-  $('hint').textContent = (kbd ? (mode === 'heli' ? 'W/S climb · A/D yaw · arrows fly · ' : 'W/S throttle · A/D steer · Shift 4L · ') : '') + 'drag to look · wheel zoom';
-}
-renderModes();
-$('tuneBtn').onclick = e => { const t = $('tune'), open = t.hidden; t.hidden = !open; e.currentTarget.setAttribute('aria-expanded', open); e.currentTarget.classList.toggle('dark', open); };
-$('modes').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; renderModes(); st.v = st.vx = st.vy = 0; if (mode === 'heli') st.alt = 18; });
-$('params').addEventListener('input', e => { const q = e.target.dataset.q; if (!q) return; P[mode][q] = +e.target.value; const u = MODES[mode].p[q][5]; $('o_' + q).textContent = e.target.value + (u ? ' ' + u : ''); });
-$('reset').onclick = () => { P[mode] = { ...DEF[mode] }; renderModes(); resetState(); };
-
-// sticks, keys, gamepad
-const sticks = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } }, keys = {};
-let boost = false;
-function bindStick(el, S) { const knob = el.querySelector('.knob'); let id = null;
-  const upd = e => { const r = el.getBoundingClientRect(), rad = r.width * 0.33; let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy); if (d > rad) { dx *= rad / d; dy *= rad / d; }
-    S.x = dx / rad; S.y = -dy / rad; knob.style.transition = 'none'; knob.style.transform = `translate(${dx}px,${dy}px)`; };
-  el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); upd(e); e.preventDefault(); });
-  el.addEventListener('pointermove', e => { if (e.pointerId === id) upd(e); });
-  const end = e => { if (e.pointerId !== id) return; id = null; S.x = S.y = 0; knob.style.transition = 'transform .3s cubic-bezier(.34,1.56,.64,1)'; knob.style.transform = ''; };
-  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
-bindStick($('stickL'), sticks.L); bindStick($('stickR'), sticks.R);
-$('boost').onclick = e => { boost = !boost; e.currentTarget.setAttribute('aria-pressed', boost); };
-const labSec = $('lab');
-const labActive = () => { const r = labSec.getBoundingClientRect(); return r.top < innerHeight * 0.5 && r.bottom > innerHeight * 0.5; };
-const kbdBtn = $('kbd');
-$('stage').addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail) b.blur(); });   // mouse clicks don't leave a focus ring (and Space won't re-press the button)
-function padUI() { hasPad = !!(navigator.getGamepads && [...navigator.getGamepads()].some(g => g)); kbdBtn.hidden = hasPad; $('padState').textContent = hasPad ? 'Xbox controller connected' : ''; if (hasPad) kbd = false; }
-kbdBtn.onclick = () => { kbd = !kbd; kbdBtn.setAttribute('aria-pressed', kbd); kbdBtn.textContent = 'Keyboard: ' + (kbd ? 'on' : 'off'); renderModes(); for (const k in keys) keys[k] = 0; };
-addEventListener('gamepadconnected', padUI); addEventListener('gamepaddisconnected', padUI); padUI();
-addEventListener('keydown', e => { if (!kbd || hasPad || !labActive() || e.target.closest('input,textarea,select')) return; const k = e.key.toLowerCase(); keys[k] = 1;
-  if (k === 'r') resetState(); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; });
-function input() {
-  let lx = sticks.L.x + (keys.d || 0) - (keys.a || 0), ly = sticks.L.y + (keys.w || 0) - (keys.s || 0);
-  let rx = sticks.R.x + (keys.arrowright || 0) - (keys.arrowleft || 0), ry = sticks.R.y + (keys.arrowup || 0) - (keys.arrowdown || 0);
-  let b = boost || keys.shift;
-  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g) : null;
-  if (gp) { const dz = v => Math.abs(v) < 0.15 ? 0 : v; lx += dz(gp.axes[0]); ly -= dz(gp.axes[1]); rx += dz(gp.axes[2] || 0); ry -= dz(gp.axes[3] || 0); b = b || (gp.buttons[7] && gp.buttons[7].value > 0.3); }
-  return { lx: clamp(lx, -1, 1), ly: clamp(ly, -1, 1), rx: clamp(rx, -1, 1), ry: clamp(ry, -1, 1), b };
-}
-const D2R = Math.PI / 180;
-function step(dt) {
-  const I = input(), p = P[mode];
-  const fx = Math.sin(st.yaw), fz = -Math.cos(st.yaw);                     // forward (yaw 0 = north)
-  const gradAlong = (Hq(st.x + fx, st.z + fz) - Hq(st.x - fx, st.z - fz)) / 2;
-  const gradDeg = Math.atan(gradAlong) / D2R;
-  let warn = '';
-  if (mode === 'walk') {
-    st.yaw += I.lx * p.turn * D2R * dt;
-    let sp = (I.b ? p.sprint : p.speed);
-    const want = I.ly * sp, side = I.rx * sp * 0.7;
-    if (gradDeg > p.climb && want > 0) { warn = 'Too steep to climb'; st.v = lerp(st.v, 0, clamp(dt * 6)); } else st.v = lerp(st.v, want, clamp(dt * 8));
-    st.vx = lerp(st.vx, side, clamp(dt * 8));
-    st.x += (fx * st.v + Math.cos(st.yaw) * st.vx) * dt; st.z += (fz * st.v + Math.sin(st.yaw) * st.vx) * dt;
-    st.y = Hq(st.x, st.z);
-  } else if (mode === 'drive') {
-    const vmax = p.vmax / 3.6 * (I.b ? 1.15 : 1);
-    st.steer = lerp(st.steer, I.lx * p.steer * D2R / (1 + Math.abs(st.v) / 25), clamp(dt * 9));
-    let a = I.ly * p.accel * (I.b ? p.boost : 1) - 9.81 * Math.sin(Math.atan(gradAlong)) * 0.9;   // throttle minus the slope pulling back
-    if (Math.abs(gradDeg) > p.grade) { warn = gradDeg > 0 ? 'Wheels spinning: grade too steep' : 'Sliding: too steep downhill'; a -= Math.sign(gradDeg) * 3; }
-    if (!I.ly) a -= Math.sign(st.v) * Math.min(Math.abs(st.v) / dt, 2.5);                       // rolling resistance / engine braking
-    st.v = clamp(st.v + a * dt, -vmax * 0.4, vmax);
-    st.yaw += st.v / 3.4 * Math.tan(st.steer) * dt;                                              // bicycle model, 3.4 m wheelbase
-    st.x += fx * st.v * dt; st.z += fz * st.v * dt; st.y = Hq(st.x, st.z);
-  } else {
-    st.yaw += I.lx * p.yaw * D2R * dt;
-    const vmax = p.vmax / 3.6 * (I.b ? 1.3 : 1);
-    st.v = lerp(st.v, I.ry * vmax, clamp(dt * 2.2)); st.vx = lerp(st.vx, I.rx * vmax * 0.5, clamp(dt * 2.2));
-    st.alt += I.ly * p.climb * dt;
-    const drift = p.drift * (Math.sin(performance.now() / 900) * 0.6);
-    st.x += (fx * st.v + Math.cos(st.yaw) * (st.vx + drift)) * dt; st.z += (fz * st.v + Math.sin(st.yaw) * (st.vx + drift)) * dt;
-    const g = Hq(st.x, st.z); if (st.alt < p.clear) { st.alt = lerp(st.alt, p.clear, clamp(dt * 3)); warn = 'Holding minimum clearance'; }
-    st.alt = Math.min(st.alt, 150); st.y = g + st.alt;
-  }
-  // stay on the patch
-  if (Math.abs(st.x) > 250 || Math.abs(st.z) > 250) { st.x = clamp(st.x, -250, 250); st.z = clamp(st.z, -250, 250); st.v *= -0.2; }
-  return { gradDeg, warn, I };
-}
-// little shaded models: boxes and ellipsoids, faces sorted far → near, lit from the NW like the hillshade
-const LV = [-0.5, 0.75, -0.43];
-function hull(pts) { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], up = []; for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
-  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-  return lo.slice(0, -1).concat(up.slice(0, -1)); }
-const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(Math.min(255, c * k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
-function drawVehicle(x, C, t) {
-  const cy = Math.cos(st.yaw), sy = Math.sin(st.yaw), tilt = mode === 'heli' ? -Math.min(0.25, st.v / 120) : 0;
-  const rot = (lx, ly, lz) => { const ly2 = ly * Math.cos(tilt) - lz * Math.sin(tilt), lz2 = ly * Math.sin(tilt) + lz * Math.cos(tilt); return [lx * cy - lz2 * sy, ly2, lx * sy + lz2 * cy]; };
-  const W = (lx, ly, lz) => { const r = rot(lx, ly, lz); return C(st.x + r[0], st.y + r[1], st.z + r[2]); };
-  const faces = [];
-  const box = (x0, x1, y0, y1, z0, z1, col) => {
-    const P = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].map(p => W(...p));
-    for (const [f, n] of [[[0, 1, 2, 3], [0, 0, -1]], [[5, 4, 7, 6], [0, 0, 1]], [[4, 0, 3, 7], [-1, 0, 0]], [[1, 5, 6, 2], [1, 0, 0]], [[3, 2, 6, 7], [0, 1, 0]], [[4, 5, 1, 0], [0, -1, 0]]]) {
-      const q = f.map(k => P[k]); const a = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
-      if (a >= 0) continue;                                              // facing away
-      const wn = rot(...n), l = Math.max(0, wn[0] * LV[0] + wn[1] * LV[1] + wn[2] * LV[2]);
-      faces.push([q.reduce((s, p) => s + p[2], 0) / 4, q, tint(col, 0.62 + 0.5 * l)]); } };
-  const poly = (V, F, col, c0) => {                                       // convex solid from local verts + faces; normals point away from c0
-    const P = V.map(p => W(...p));
-    for (const f of F) { const a0 = V[f[0]], a1 = V[f[1]], a2 = V[f[2]], u = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]], v = [a2[0] - a0[0], a2[1] - a0[1], a2[2] - a0[2]];
-      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const m = Math.hypot(...n) || 1; n = n.map(q => q / m);
-      const fc = [0, 1, 2].map(k => f.reduce((s, i) => s + V[i][k], 0) / f.length);
-      if (n[0] * (fc[0] - c0[0]) + n[1] * (fc[1] - c0[1]) + n[2] * (fc[2] - c0[2]) < 0) n = n.map(q => -q);
-      const wn = rot(...n), cam = W(...fc), ep = W(fc[0] + n[0] * 0.05, fc[1] + n[1] * 0.05, fc[2] + n[2] * 0.05);
-      if (ep[2] >= cam[2]) continue;                                     // facing away from the camera
-      const l = Math.max(0, wn[0] * LV[0] + wn[1] * LV[1] + wn[2] * LV[2]);
-      faces.push([cam[2], f.map(i => P[i]), tint(col, 0.62 + 0.5 * l)]); } };
-  const wheel = (wx, wz, r, hw, side) => {                               // tyre: 14-sided cylinder along x, plus a grey hub on the outside
-    const N = 14, V = [], F = [], o = [];
-    for (let k = 0; k < N; k++) { const a = k / N * 6.283; V.push([wx - hw, r + r * Math.sin(a), wz + r * Math.cos(a)], [wx + hw, r + r * Math.sin(a), wz + r * Math.cos(a)]); }
-    for (let k = 0; k < N; k++) F.push([2 * k, 2 * k + 1, 2 * ((k + 1) % N) + 1, 2 * ((k + 1) % N)]);
-    F.push([...Array(N).keys()].map(k => 2 * k), [...Array(N).keys()].map(k => 2 * k + 1));
-    poly(V, F, '#1c1f22', [wx, r, wz]);
-    const hx = wx + side * (hw + 0.01), H2 = []; for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; H2.push([hx, r + r * 0.55 * Math.sin(a), wz + r * 0.55 * Math.cos(a)]); }
-    const hp = H2.map(p => W(...p)), hc = W(hx + side * 0.1, r, wz), h0 = W(hx, r, wz);
-    if (hc[2] < h0[2]) faces.push([h0[2] - 0.01, hp, '#9aa3a8']); };
-  const blob = (cx, cy0, cz, rx, ry, rz, col, keep) => {                  // ellipsoid: 2D hull of projected samples, shaded toward the light
-    const pts = []; for (let i = 0; i < 10; i++) for (let j = 0; j <= 6; j++) { const a = i / 10 * 6.283, b = j / 6 * Math.PI - Math.PI / 2;
-      if (keep && !keep(Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a))) continue;
-      pts.push(W(cx + rx * Math.cos(b) * Math.cos(a), cy0 + ry * Math.sin(b), cz + rz * Math.cos(b) * Math.sin(a))); }
-    const c = W(cx, cy0, cz), lit = W(cx - rx * 0.4, cy0 + ry * 0.5, cz - rz * 0.2);
-    faces.push([c[2], hull(pts), col, lit]); };
-  if (mode === 'drive') {
-    // pickup, front toward -z: round tyres, low hood, raked windshield, open bed with walls
-    for (const [wx, wz, sd] of [[-0.86, -1.72, -1], [0.86, -1.72, 1], [-0.86, 1.78, -1], [0.86, 1.78, 1]]) wheel(wx, wz, 0.43, 0.15, sd);
-    box(-0.8, 0.8, 0.36, 0.56, -2.6, 2.7, '#2a2f33');                      // frame
-    box(-1.0, 1.0, 0.42, 0.68, -2.95, -2.72, '#2f3438');                   // front bumper
-    box(-1.0, 1.0, 0.45, 0.66, 2.78, 2.95, '#2f3438');                     // rear bumper
-    box(-0.98, 0.98, 0.62, 1.22, -2.75, -1.05, '#ecece7');                 // hood + fenders
-    box(-0.7, 0.7, 0.72, 1.12, -2.77, -2.74, '#30383d');                   // grille
-    box(-0.98, 0.98, 0.62, 1.32, -1.05, 0.62, '#ecece7');                  // cab lower
-    poly([[-0.95, 1.32, -1.05], [0.95, 1.32, -1.05], [0.95, 1.32, 0.6], [-0.95, 1.32, 0.6], [-0.86, 1.96, -0.42], [0.86, 1.96, -0.42], [0.86, 1.96, 0.56], [-0.86, 1.96, 0.56]],
-      [[0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], '#25313a', [0, 1.6, -0.2]);     // glasshouse (front + rear + side windows)
-    box(-0.87, 0.87, 1.96, 2.04, -0.45, 0.58, '#f3f3ee');                  // roof
-    box(-0.98, -0.88, 0.62, 1.34, 0.66, 2.82, '#ecece7');                  // bed walls
-    box(0.88, 0.98, 0.62, 1.34, 0.66, 2.82, '#ecece7');
-    box(-0.88, 0.88, 0.62, 1.34, 2.72, 2.82, '#ecece7');                   // tailgate
-    box(-0.88, 0.88, 0.62, 0.74, 0.66, 2.72, '#3a4248');                   // bed floor
-    const decal = (V, col) => poly(V, [[0, 1, 2, 3]], col, [0, 1, 0]);     // flat panels on the outside of the body, culled when facing away
-    for (const sx of [-0.985, 0.985]) decal([[sx, 0.86, -2.76], [sx, 0.86, 2.83], [sx, 0.93, 2.83], [sx, 0.93, -2.76]], '#e0a43a');   // side stripes
-    for (const hx of [-0.74, 0.74]) decal([[hx - 0.18, 0.98, -2.77], [hx + 0.18, 0.98, -2.77], [hx + 0.18, 1.1, -2.77], [hx - 0.18, 1.1, -2.77]], '#fff4d6');   // headlights
-    box(-1.12, -0.98, 1.36, 1.5, -1.0, -0.88, '#2f3438'); box(0.98, 1.12, 1.36, 1.5, -1.0, -0.88, '#2f3438');   // mirrors
-    box(-0.98, -0.88, 0.98, 1.08, 2.83, 2.86, '#c0392b'); box(0.88, 0.98, 0.98, 1.08, 2.83, 2.86, '#c0392b');   // tail lights
-    box(-0.6, 0.6, 2.04, 2.12, -0.3, 0.1, '#e0a43a');                      // light bar
-  } else if (mode === 'heli') {
-    const g = C(st.x, Hq(st.x, st.z), st.z); x.fillStyle = 'rgba(29,42,49,.16)'; x.beginPath(); x.ellipse(g[0], g[1], g[3] * 4, g[3] * 1.6, 0, 0, 7); x.fill();
-    x.strokeStyle = 'rgba(29,42,49,.25)'; x.setLineDash([2, 4]); x.beginPath(); const b0 = W(0, -1.3, 0); x.moveTo(b0[0], b0[1]); x.lineTo(g[0], g[1]); x.stroke(); x.setLineDash([]);
-    for (const s of [-1, 1]) { box(s * 0.98, s * 0.98 + s * 0.08, -1.35, -1.27, -1.6, 1.8, '#2b3035'); box(s * 0.85, s * 0.85 + s * 0.07, -1.3, -0.6, -0.7, -0.6, '#2b3035'); box(s * 0.85, s * 0.85 + s * 0.07, -1.3, -0.6, 0.9, 1, '#2b3035'); }
-    box(-0.16, 0.16, 0.2, 0.55, 1.4, 6.8, '#e0a43a');                       // tail boom
-    box(-0.05, 0.05, 0.3, 1.6, 6.5, 7.2, '#d2952f');                        // fin
-    box(-0.85, 0.85, 0.36, 0.42, 6.0, 6.4, '#f1f1ec');                      // stabiliser
-    blob(0, 0.1, 0.2, 1.05, 1.0, 1.95, '#e0a43a');                          // cabin
-    blob(0, 0.32, -0.7, 0.88, 0.7, 1.1, '#24313a', (a, b, c) => c < 0.1 && b > -0.3);   // canopy
-    box(-0.45, 0.45, 0.9, 1.35, -0.3, 1.3, '#f1f1ec');                      // engine cowl
-  } else {
-    box(-0.2, -0.04, 0, 0.88, -0.11, 0.11, '#2b3035'); box(0.04, 0.2, 0, 0.88, -0.11, 0.11, '#2b3035');   // legs
-    box(-0.27, 0.27, 0.88, 1.5, -0.16, 0.16, '#e0a43a');                    // vest
-    box(-0.38, -0.27, 0.9, 1.46, -0.07, 0.07, '#e0a43a'); box(0.27, 0.38, 0.9, 1.46, -0.07, 0.07, '#e0a43a');
-    blob(0, 1.66, 0, 0.13, 0.15, 0.13, '#d9b38c');                          // head
-    blob(0, 1.78, 0, 0.19, 0.09, 0.2, '#f6f6f0', (a, b) => b > -0.1);       // hard hat
-  }
-  faces.sort((a, b) => b[0] - a[0]);
-  for (const f of faces) {
-    x.beginPath(); f[1].forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
-    if (f[3]) { const g = x.createRadialGradient(f[3][0], f[3][1], 0, f[3][0], f[3][1], Math.max(4, f[3][3] * 2.4)); g.addColorStop(0, tint(f[2], 1.25)); g.addColorStop(1, tint(f[2], 0.7)); x.fillStyle = g; }
-    else x.fillStyle = f[2];
-    x.strokeStyle = 'rgba(29,42,49,.5)'; x.lineWidth = 0.8; x.fill(); x.stroke(); }
-  if (mode === 'heli') {                                                     // rotor on top
-    const r = W(0, 1.8, 0.3), ang = t * 40; x.fillStyle = 'rgba(29,42,49,.07)'; x.beginPath();
-    for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.283, q = W(Math.cos(a) * 5.1, 1.8, 0.3 + Math.sin(a) * 5.1); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); } x.fill();
-    x.strokeStyle = 'rgba(29,42,49,.75)'; x.lineWidth = Math.max(1.2, r[3] * 0.18); x.lineCap = 'round';
-    for (const o of [0, Math.PI / 2]) { const a = W(Math.cos(ang + o) * 5.1, 1.8, 0.3 + Math.sin(ang + o) * 5.1), c = W(-Math.cos(ang + o) * 5.1, 1.8, 0.3 - Math.sin(ang + o) * 5.1); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(c[0], c[1]); x.stroke(); }
-  }
-}
-const labCv = $('labCv');
-let camYaw = st.yaw, lastT = 0;
-const look = { yaw: 0, pitch: 0, zoom: 1, drag: null };                    // mouse: drag to orbit, wheel to zoom, double-click to reset
-labCv.addEventListener('pointerdown', e => { look.drag = { x: e.clientX, y: e.clientY }; labCv.setPointerCapture(e.pointerId); labCv.style.cursor = 'grabbing'; });
-labCv.addEventListener('pointermove', e => { if (!look.drag) return; look.yaw -= (e.clientX - look.drag.x) * 0.008; look.pitch = clamp(look.pitch + (e.clientY - look.drag.y) * 0.004, -0.3, 0.9); look.drag = { x: e.clientX, y: e.clientY }; });
-const endLook = () => { look.drag = null; labCv.style.cursor = 'grab'; };
-labCv.addEventListener('pointerup', endLook); labCv.addEventListener('pointercancel', endLook);
-labCv.addEventListener('wheel', e => { e.preventDefault(); look.zoom = clamp(look.zoom * Math.exp(e.deltaY * 0.0012), 0.35, 3); }, { passive: false });
-labCv.addEventListener('dblclick', () => { look.yaw = look.pitch = 0; look.zoom = 1; });
-labCv.style.cursor = 'grab';
-const GREY = Array.from({ length: 256 }, (_, g) => `rgb(${g},${g},${Math.max(0, g - 4)})`);
-reg(labCv, (t, dt) => {
-  const S = step(dt);
-  const [x, w, h] = fit(labCv);
-  camYaw += (((st.yaw - camYaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * clamp(dt * 3);
-  const pitch = (mode === 'heli' ? 0.42 : 0.38) + look.pitch, cyaw = camYaw + look.yaw, base = (mode === 'heli' ? 60 : mode === 'drive' ? 36 : 18) * look.zoom;
-  const back = base * Math.cos(pitch), up = base * Math.sin(pitch);
-  const o = { x: st.x - Math.sin(cyaw) * back, z: st.z + Math.cos(cyaw) * back, y: st.y + up, yaw: cyaw, pitch, f: Math.min(w, h * 1.6) * 0.9, cx: w / 2, cy: h * 0.45 };
-  const C = cam(o);
-  // terrain patch: hillshaded quads, far to near, snapped to the grid so it doesn't swim
-  if (gridRow < GN) bakeGrid(8);
-  const baked = gridRow >= GN, N = w < 600 ? 44 : 60, sp = baked ? (mode === 'heli' ? 4 : 2) : 4;
-  const cxg = Math.round(st.x / sp) * sp, czg = Math.round(st.z / sp) * sp;
-  const fx = Math.sin(cyaw), fz = -Math.cos(cyaw);
-  const cells = [];
-  for (let i = -N / 2; i < N / 2; i++) for (let j = -N / 2; j < N / 2; j++) { const X = cxg + i * sp, Z = czg + j * sp; cells.push([X, Z, (X - o.x) * fx + (Z - o.z) * fz]); }
-  cells.sort((a, b) => b[2] - a[2]);
-  const hc = new Map(); const hv = baked ? (X, Z) => HG[node(X, Z)] : (X, Z) => { const k = X * 1e4 + Z; let v = hc.get(k); if (v === undefined) { v = H(X, Z); hc.set(k, v); } return v; };
-  for (const [X, Z, d] of cells) {
-    if (d < 2) continue;
-    const a = C(X, hv(X, Z), Z), b = C(X + sp, hv(X + sp, Z), Z), c = C(X + sp, hv(X + sp, Z + sp), Z + sp), e = C(X, hv(X, Z + sp), Z + sp);
-    const s = baked ? (SG[node(X + sp / 2, Z + sp / 2)] - 1) / 254 : shade(X + sp / 2, Z + sp / 2), fade = clamp(1 - (d - 60) / (N * sp * 0.6)), k = 0.35 + 0.65 * fade;
-    const g = Math.round((70 + 170 * s) * k + 226 * (1 - k));                    // fade toward the stage colour, opaque so the seams don't show
-    x.fillStyle = x.strokeStyle = GREY[g];
-    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(c[0], c[1]); x.lineTo(e[0], e[1]); x.closePath(); x.fill(); x.stroke();
-  }
-  drawVehicle(x, C, t);
-  if (S.warn) { x.font = '500 12px "JetBrains Mono", monospace'; x.fillStyle = '#b4471f'; x.fillText(S.warn.toUpperCase(), 14, h - 34); }
-
-});
 
 
 // ---------- failure: side profile of a cliff letting go, scrubbed by scroll ----------
@@ -1552,6 +1298,298 @@ function loop(now) {
 frame(t, 0.016);
 requestAnimationFrame(loop);
 window.__hero = { seek: v => { t = ((v % LOOP) + LOOP) % LOOP; frame(t, 0.016); } };
+}
+
+{
+// ======================================================================
+//  MOVEMENT LAB (3D WebGL powered by real src/crew.js Truck & AS350 Heli)
+// ======================================================================
+const $ = id => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const D2R = Math.PI / 180;
+const H = window.SW_FRANK_H;
+
+const labCv = $('labCv'), stage = $('stage'), warnEl = $('labWarn');
+const renderer = new THREE.WebGLRenderer({ canvas: labCv, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe4ecef);
+scene.fog = new THREE.Fog(0xe4ecef, 140, 420);
+const camera = new THREE.PerspectiveCamera(46, 1, 0.15, 900);
+
+// Smooth bare-earth Frank Slide terrain mesh matching the Hero & Slope Walk
+const SIZE = 560, CELLS = 140, CELL = SIZE / CELLS, TN = CELLS + 1;
+const HG = new Float32Array(TN * TN);
+for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) HG[j * TN + i] = H(-SIZE / 2 + i * CELL, -SIZE / 2 + j * CELL);
+const hAt = (x, z) => {
+  const fx = clamp((x + SIZE / 2) / CELL, 0, TN - 1.001), fz = clamp((z + SIZE / 2) / CELL, 0, TN - 1.001);
+  const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * TN + i;
+  return (HG[k] * (1 - u) + HG[k + 1] * u) * (1 - v) + (HG[k + TN] * (1 - u) + HG[k + TN + 1] * u) * v;
+};
+const normalAt = (x, z, out = new THREE.Vector3(), e = 3.2) =>
+  out.set(hAt(x - e, z) - hAt(x + e, z), 2 * e, hAt(x, z - e) - hAt(x, z + e)).normalize();
+
+const geo = new THREE.PlaneGeometry(SIZE, SIZE, CELLS, CELLS); geo.rotateX(-Math.PI / 2);
+const P = geo.attributes.position;
+for (let i = 0; i < P.count; i++) P.setY(i, hAt(P.getX(i), P.getZ(i)));
+geo.computeVertexNormals();
+
+const TEX_N = 384, px = new Uint8Array(TEX_N * TEX_N * 4);
+const L = [-0.52, 0.72, -0.46], ln = Math.hypot(...L);
+const lx = L[0] / ln, ly = L[1] / ln, lz = L[2] / ln;
+for (let j = 0; j < TEX_N; j++) {
+  const z = -SIZE / 2 + (j + 0.5) / TEX_N * SIZE;
+  for (let i = 0; i < TEX_N; i++) {
+    const x = -SIZE / 2 + (i + 0.5) / TEX_N * SIZE;
+    const gx = (hAt(x + 1.6, z) - hAt(x - 1.6, z)) / 3.2;
+    const gz = (hAt(x, z + 1.6) - hAt(x, z - 1.6)) / 3.2;
+    const inv = 1 / Math.hypot(-gx, 1, -gz);
+    const sh = clamp((-gx * lx + ly - gz * lz) * inv);
+    const v = 98 + 148 * sh, o = (j * TEX_N + i) * 4;
+    px[o] = Math.min(255, v * 0.98); px[o + 1] = Math.min(255, v); px[o + 2] = Math.min(255, v * 0.99); px[o + 3] = 255;
+  }
+}
+const tex = new THREE.DataTexture(px, TEX_N, TEX_N, THREE.RGBAFormat);
+tex.colorSpace = THREE.SRGBColorSpace;
+tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
+tex.generateMipmaps = true; tex.flipY = true; tex.needsUpdate = true;
+scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex })));
+
+// Lighting matching crisp daylight field survey
+scene.add(new THREE.HemisphereLight(0xf3f7fa, 0x626b64, 0.95));
+const sun = new THREE.DirectionalLight(0xfff6e8, 1.35);
+sun.position.set(160, 220, -140);
+scene.add(sun);
+
+// Real Slope Walk F-250 Truck & Driver
+const truck = CREW.makeTruck({ paint: '#f1f2ee', stripe: '#3aa0e0' });
+scene.add(truck.root);
+{
+  const drv = CREW.makeCharacter({ hat: '#e0a43a', seed: 11, body: 'm' });
+  const P0 = CREW.boardPose(truck, 0, 1);
+  drv.root.position.set(P0.x, P0.y, P0.z); drv.root.rotation.set(0, P0.yaw, 0);
+  drv.update(0.016, { action: 'sit', sit: 1, ride: 'truck', role: 'drive' });
+  truck.root.add(drv.root);
+}
+
+// Real Slope Walk AS350 Helicopter & Pilot + ground shadow disc + AGL drop line
+const heli = CREW.makeHeli({ paint: '#d8453c', trim: '#f1f2ee' });
+scene.add(heli.root);
+{
+  const pil = CREW.makeCharacter({ hat: '#f1f2ee', seed: 5, body: 'm' });
+  const P0 = CREW.boardPose(heli, 0, 1);
+  pil.root.position.set(P0.x, P0.y, P0.z); pil.root.rotation.set(0, P0.yaw, 0);
+  pil.update(0.016, { action: 'sit', sit: 1, ride: 'heli', role: 'drive' });
+  heli.root.add(pil.root);
+}
+const heliShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(3.6, 24).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x1a262c, transparent: true, opacity: 0.22, depthWrite: false })
+);
+scene.add(heliShadow);
+const dropGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+const dropLine = new THREE.Line(dropGeo, new THREE.LineBasicMaterial({ color: 0x2b3b44, transparent: true, opacity: 0.35 }));
+scene.add(dropLine);
+
+// Modes & tuning parameters
+const MODES = {
+  drive: { name: 'Truck', p: {
+    vmax: [70, 10, 120, 1, 'Top speed', 'km/h'], accel: [7, 1, 14, 0.5, 'Acceleration', 'm/s²'],
+    steer: [35, 10, 60, 1, 'Steering lock', '°'], grade: [30, 10, 45, 1, 'Grade it can climb', '°'], boost: [1.6, 1, 2.5, 0.1, '4L boost', '×'],
+  } },
+  heli: { name: 'Heli', p: {
+    vmax: [180, 30, 300, 5, 'Top speed', 'km/h'], climb: [10, 1, 20, 0.5, 'Climb rate', 'm/s'],
+    yaw: [90, 15, 180, 5, 'Yaw rate', '°/s'], clear: [12, 3, 40, 1, 'Minimum clearance', 'm'], drift: [0.35, 0, 1, 0.05, 'Hover drift', ''],
+  } },
+};
+const DEF = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, Object.fromEntries(Object.entries(m.p).map(([q, v]) => [q, v[0]]))]))));
+let Prm = JSON.parse(JSON.stringify(DEF));
+let mode = 'drive', kbd = false, hasPad = false;
+const st = { x: 20, z: 128, y: 0, yaw: 0.25, v: 0, vx: 0, steer: 0, alt: 18 };
+function resetState() {
+  Object.assign(st, { x: 20, z: 128, yaw: 0.25, v: 0, vx: 0, steer: 0, alt: 18 });
+  st.y = hAt(st.x, st.z);
+  snapPose = true;
+}
+let snapPose = true;
+resetState();
+
+function renderModes() {
+  $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button type="button" data-m="${k}" aria-pressed="${k === mode}">${m.name}</button>`).join('');
+  $('params').innerHTML = Object.entries(MODES[mode].p).map(([q, v]) => `<div class="prm"><label for="p_${q}">${v[4]} <output id="o_${q}">${Prm[mode][q]}${v[5] ? ' ' + v[5] : ''}</output></label><input type="range" id="p_${q}" data-q="${q}" min="${v[1]}" max="${v[2]}" step="${v[3]}" value="${Prm[mode][q]}"></div>`).join('');
+  $('hint').textContent = (kbd ? (mode === 'heli' ? 'W/S climb · A/D yaw · arrows fly · ' : 'W/S throttle · A/D steer · Shift 4L · ') : '') + 'drag to look · wheel zoom';
+}
+renderModes();
+$('tuneBtn').onclick = e => { const tn = $('tune'), open = tn.hidden; tn.hidden = !open; e.currentTarget.setAttribute('aria-expanded', open); e.currentTarget.classList.toggle('dark', open); };
+$('modes').addEventListener('click', e => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  mode = b.dataset.m; renderModes(); st.v = st.vx = 0; if (mode === 'heli') st.alt = 18; snapPose = true;
+});
+$('params').addEventListener('input', e => { const q = e.target.dataset.q; if (!q) return; Prm[mode][q] = +e.target.value; const u = MODES[mode].p[q][5]; $('o_' + q).textContent = e.target.value + (u ? ' ' + u : ''); });
+$('reset').onclick = () => { Prm[mode] = { ...DEF[mode] }; renderModes(); resetState(); };
+
+// Virtual sticks, keyboard, gamepad
+const sticks = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } }, keys = {};
+let boost = false;
+function bindStick(el, S) {
+  const knob = el.querySelector('.knob'); let id = null;
+  const upd = e => {
+    const r = el.getBoundingClientRect(), rad = r.width * 0.33;
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy); if (d > rad) { dx *= rad / d; dy *= rad / d; }
+    S.x = dx / rad; S.y = -dy / rad; knob.style.transition = 'none'; knob.style.transform = `translate(${dx}px,${dy}px)`;
+  };
+  el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); upd(e); e.preventDefault(); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) upd(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; S.x = S.y = 0; knob.style.transition = 'transform .3s cubic-bezier(.34,1.56,.64,1)'; knob.style.transform = ''; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+bindStick($('stickL'), sticks.L); bindStick($('stickR'), sticks.R);
+$('boost').onclick = e => { boost = !boost; e.currentTarget.setAttribute('aria-pressed', boost); };
+const labSec = $('lab');
+const labActive = () => { const r = labSec.getBoundingClientRect(); return r.top < innerHeight * 0.5 && r.bottom > innerHeight * 0.5; };
+const kbdBtn = $('kbd');
+stage.addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail) b.blur(); });
+function padUI() { hasPad = !!(navigator.getGamepads && [...navigator.getGamepads()].some(g => g)); kbdBtn.hidden = hasPad; $('padState').textContent = hasPad ? 'Xbox controller connected' : ''; if (hasPad) kbd = false; }
+kbdBtn.onclick = () => { kbd = !kbd; kbdBtn.setAttribute('aria-pressed', kbd); kbdBtn.textContent = 'Keyboard: ' + (kbd ? 'on' : 'off'); renderModes(); for (const k in keys) keys[k] = 0; };
+addEventListener('gamepadconnected', padUI); addEventListener('gamepaddisconnected', padUI); padUI();
+addEventListener('keydown', e => {
+  if (!kbd || hasPad || !labActive() || e.target.closest('input,textarea,select')) return;
+  const k = e.key.toLowerCase(); keys[k] = 1;
+  if (k === 'r') resetState(); if (k.startsWith('arrow') || k === ' ') e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; });
+
+function input() {
+  let lx = sticks.L.x + (keys.d || 0) - (keys.a || 0), ly = sticks.L.y + (keys.w || 0) - (keys.s || 0);
+  let rx = sticks.R.x + (keys.arrowright || 0) - (keys.arrowleft || 0), ry = sticks.R.y + (keys.arrowup || 0) - (keys.arrowdown || 0);
+  let b = boost || keys.shift;
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g) : null;
+  if (gp) { const dz = v => Math.abs(v) < 0.15 ? 0 : v; lx += dz(gp.axes[0]); ly -= dz(gp.axes[1]); rx += dz(gp.axes[2] || 0); ry -= dz(gp.axes[3] || 0); b = b || (gp.buttons[7] && gp.buttons[7].value > 0.3); }
+  return { lx: clamp(lx, -1, 1), ly: clamp(ly, -1, 1), rx: clamp(rx, -1, 1), ry: clamp(ry, -1, 1), b };
+}
+
+function step(dt) {
+  const I = input(), p = Prm[mode];
+  const fx = Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+  const gradAlong = (hAt(st.x + fx, st.z + fz) - hAt(st.x - fx, st.z - fz)) / 2;
+  const gradDeg = Math.atan(gradAlong) / D2R;
+  let warn = '';
+  if (mode === 'drive') {
+    const vmax = p.vmax / 3.6 * (I.b ? 1.15 : 1);
+    st.steer = lerp(st.steer, I.lx * p.steer * D2R / (1 + Math.abs(st.v) / 25), clamp(dt * 9));
+    let a = I.ly * p.accel * (I.b ? p.boost : 1) - 9.81 * Math.sin(Math.atan(gradAlong)) * 0.9;
+    if (Math.abs(gradDeg) > p.grade) { warn = gradDeg > 0 ? 'Wheels spinning: grade too steep' : 'Sliding: too steep downhill'; a -= Math.sign(gradDeg) * 3; }
+    if (!I.ly) a -= Math.sign(st.v) * Math.min(Math.abs(st.v) / Math.max(dt, 0.001), 2.5);
+    st.v = clamp(st.v + a * dt, -vmax * 0.4, vmax);
+    st.yaw += st.v / 3.4 * Math.tan(st.steer) * dt;
+    st.x += fx * st.v * dt; st.z += fz * st.v * dt; st.y = hAt(st.x, st.z);
+  } else {
+    st.yaw += I.lx * p.yaw * D2R * dt;
+    const vmax = p.vmax / 3.6 * (I.b ? 1.3 : 1);
+    st.v = lerp(st.v, I.ry * vmax, clamp(dt * 2.2)); st.vx = lerp(st.vx, I.rx * vmax * 0.5, clamp(dt * 2.2));
+    st.alt += I.ly * p.climb * dt;
+    const drift = p.drift * (Math.sin(performance.now() / 900) * 0.6);
+    st.x += (fx * st.v + Math.cos(st.yaw) * (st.vx + drift)) * dt;
+    st.z += (fz * st.v + Math.sin(st.yaw) * (st.vx + drift)) * dt;
+    const g = hAt(st.x, st.z);
+    if (st.alt < p.clear) { st.alt = lerp(st.alt, p.clear, clamp(dt * 3)); warn = 'Holding minimum clearance'; }
+    st.alt = Math.min(st.alt, 150); st.y = g + st.alt;
+  }
+  if (Math.abs(st.x) > 245 || Math.abs(st.z) > 245) { st.x = clamp(st.x, -245, 245); st.z = clamp(st.z, -245, 245); st.v *= -0.2; }
+  return { warn };
+}
+
+// Orbit controls (drag to look, wheel zoom, double-click reset)
+let camYaw = st.yaw;
+const look = { yaw: 0, pitch: 0, zoom: 1, drag: null };
+labCv.addEventListener('pointerdown', e => { look.drag = { x: e.clientX, y: e.clientY }; labCv.setPointerCapture(e.pointerId); labCv.style.cursor = 'grabbing'; });
+labCv.addEventListener('pointermove', e => { if (!look.drag) return; look.yaw -= (e.clientX - look.drag.x) * 0.008; look.pitch = clamp(look.pitch + (e.clientY - look.drag.y) * 0.004, -0.28, 0.9); look.drag = { x: e.clientX, y: e.clientY }; });
+const endLook = () => { look.drag = null; labCv.style.cursor = 'grab'; };
+labCv.addEventListener('pointerup', endLook); labCv.addEventListener('pointercancel', endLook);
+labCv.addEventListener('wheel', e => { e.preventDefault(); look.zoom = clamp(look.zoom * Math.exp(e.deltaY * 0.0012), 0.35, 3); }, { passive: false });
+labCv.addEventListener('dblclick', () => { look.yaw = look.pitch = 0; look.zoom = 1; });
+labCv.style.cursor = 'grab';
+
+const _fwd = new THREE.Vector3(), _up = new THREE.Vector3(), _rt = new THREE.Vector3(), _negFwd = new THREE.Vector3();
+const _m4 = new THREE.Matrix4(), _qTgt = new THREE.Quaternion(), _wUp = new THREE.Vector3(0, 1, 0);
+let lastWarn = '';
+
+function renderLab(dt) {
+  const { warn } = step(dt);
+  if (warn !== lastWarn) { lastWarn = warn; warnEl.hidden = !warn; warnEl.textContent = warn; }
+
+  const isDrive = mode === 'drive';
+  truck.root.visible = isDrive;
+  heli.root.visible = heliShadow.visible = dropLine.visible = !isDrive;
+
+  if (isDrive) {
+    const fx = Math.sin(st.yaw), fz = -Math.cos(st.yaw), rx = -fz, rz = fx, wb = 2.4;
+    const yF = hAt(st.x + fx * wb, st.z + fz * wb), yR = hAt(st.x - fx * wb, st.z - fz * wb);
+    const yC = (st.y * 2 + yF + yR + hAt(st.x + rx * 1.1, st.z + rz * 1.1) + hAt(st.x - rx * 1.1, st.z - rz * 1.1)) / 6;
+    _fwd.set(fx * (2 * wb), yF - yR, fz * (2 * wb)).normalize();
+    normalAt(st.x, st.z, _up, 4.8).lerp(_wUp, 0.28).normalize();
+    _rt.crossVectors(_fwd, _up).normalize();
+    _up.crossVectors(_rt, _fwd).normalize();
+    _negFwd.copy(_fwd).negate();
+    _m4.makeBasis(_rt, _up, _negFwd);
+    _qTgt.setFromRotationMatrix(_m4);
+    const tgtY = yC + CREW.TRK_D.cgH;
+    if (snapPose) { truck.root.position.set(st.x, tgtY, st.z); truck.root.quaternion.copy(_qTgt); snapPose = false; }
+    else { truck.root.position.set(st.x, lerp(truck.root.position.y, tgtY, 1 - Math.exp(-12 * dt)), st.z); truck.root.quaternion.slerp(_qTgt, 1 - Math.exp(-8 * dt)); }
+    truck.update(dt, { speed: st.v, steer: st.steer, wheels: true });
+  } else {
+    const gY = hAt(st.x, st.z);
+    heli.root.position.set(st.x, st.y + CREW.HELI_D.skidH, st.z);
+    const pitch = clamp(-st.v / 95, -0.26, 0.22);
+    const roll = clamp(-st.vx / 48, -0.28, 0.28);
+    heli.root.rotation.set(pitch, -st.yaw, roll, 'YXZ');
+    heli.update(dt, { rotor: 1 });
+    heliShadow.position.set(st.x, gY + 0.12, st.z);
+    normalAt(st.x, st.z, _up, 3.0);
+    heliShadow.quaternion.setFromUnitVectors(_wUp, _up);
+    const posArr = dropGeo.attributes.position.array;
+    posArr[0] = st.x; posArr[1] = gY + 0.15; posArr[2] = st.z;
+    posArr[3] = st.x; posArr[4] = st.y - 0.1; posArr[5] = st.z;
+    dropGeo.attributes.position.needsUpdate = true;
+    snapPose = false;
+  }
+
+  camYaw += (((st.yaw - camYaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * clamp(dt * 3.5);
+  const pitch = (isDrive ? 0.34 : 0.38) + look.pitch;
+  const cyaw = camYaw + look.yaw;
+  const dist = (isDrive ? 19 : 26) * look.zoom;
+  const back = dist * Math.cos(pitch), up = dist * Math.sin(pitch);
+  const cx = st.x - Math.sin(cyaw) * back, cz = st.z + Math.cos(cyaw) * back;
+  const cy = Math.max(hAt(cx, cz) + 2.2, st.y + up + 1.8);
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(st.x, st.y + (isDrive ? 1.2 : 0.8), st.z);
+  renderer.render(scene, camera);
+}
+
+function resizeLab() {
+  const r = stage.getBoundingClientRect();
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resizeLab).observe(stage); resizeLab();
+
+let onScreen = false, last = performance.now();
+new IntersectionObserver(es => { onScreen = es[0].isIntersecting; if (onScreen) last = performance.now(); }, { rootMargin: '120px' }).observe(labSec);
+function labLoop(now) {
+  const dt = Math.max(0.001, Math.min(0.033, (now - last) / 1000)); last = now;
+  if (onScreen && !document.hidden) renderLab(dt);
+  requestAnimationFrame(labLoop);
+}
+renderLab(0.016);
+requestAnimationFrame(labLoop);
 }
 </script>
 </body>
