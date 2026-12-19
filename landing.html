@@ -80,11 +80,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .reelNav button{position:relative;overflow:hidden;height:32px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(10,16,22,.52);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:rgba(226,236,241,.78);font:500 11.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s,color .15s}
 .reelNav button:hover{background:rgba(24,36,44,.75);color:#fff;border-color:rgba(255,255,255,.32)}
 .reelNav button.on{background:rgba(18,30,36,.84);color:#fff;border-color:rgba(79,209,197,.65)}
-.reelNav button .barP{position:absolute;left:0;bottom:0;height:2px;width:0;background:linear-gradient(90deg,#4fd1c5,#e0a43a);pointer-events:none}
-.reelNav .playBtn{width:32px;padding:0;justify-content:center;font-size:12px}
+.reelNav button .barP{position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left center;transform:scaleX(0);background:linear-gradient(90deg,#4fd1c5,#e0a43a);pointer-events:none;will-change:transform}
 /* floating 3D callouts & multiplayer nametags on hero */
 #heroTags{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
-.hTag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);opacity:0;transition:opacity .28s ease;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(11,17,22,.84);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f3f7f9;font:600 11px/1.2 var(--sans);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.hTag{position:absolute;left:0;top:0;transform:translate3d(0,0,0) translate(-50%,-100%);opacity:0;transition:opacity .28s ease;will-change:transform,opacity;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(11,17,22,.84);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f3f7f9;font:600 11px/1.2 var(--sans);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .hTag.show{opacity:1}
 .hTag i{width:7px;height:7px;border-radius:50%;flex:none}
 .hTag.wl{border-color:rgba(79,209,197,.65);font-family:var(--mono);font-size:11px;padding:6px 10px;border-radius:10px;flex-direction:column;align-items:flex-start;gap:2px}
@@ -170,9 +169,7 @@ footer{padding:clamp(56px,8vw,100px) max(4vw,16px) 34px;border-top:1px solid var
       <h1 id="hero-t">Walk the slope before you walk the slope.</h1>
       <p>Open your private LiDAR — or click anywhere in Canada for <b>public 1–2 m HRDEM</b>. Drive, fly, measure change, read instruments, and explore together in your browser.</p>
     </div>
-    <div class="reelNav" id="reelNav" role="tablist" aria-label="Showreel chapters">
-      <button type="button" class="playBtn" id="reelPlay" title="Pause / Play" aria-label="Pause showreel">❚❚</button>
-    </div>
+    <div class="reelNav" id="reelNav" role="tablist" aria-label="Showreel chapters"></div>
     <a class="go key" href="index.html" aria-label="Start: open Slope Walk"><span class="sh"></span><span class="ed"></span><span class="fc">START</span></a>
   </div>
 </section>
@@ -707,7 +704,7 @@ const prog = sec => { const r = sec.getBoundingClientRect(); return clamp(-r.top
 // ---------- loop ----------
 let prev = performance.now();
 function loop(now) { const dt = Math.min(0.05, (now - prev) / 1000); prev = now; const t = RM ? 12 : now / 1000;
-  for (const r of R) if (vis.get(r.el)) r.fn(t, dt);
+  if (!document.hidden) for (const r of R) if (vis.get(r.el)) r.fn(t, dt);
   requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 }
@@ -736,7 +733,7 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHOTS = [
   { id: 'drive',  num: '01', short: 'Drive',    title: '01 · Truck & Cab POV',      dur: 6.5 },
   { id: 'argo',   num: '02', short: 'Argo',     title: '02 · Argo 8×8 Pan',         dur: 5.5 },
-  { id: 'field',  num: '03', short: 'Readings', title: '03 · Water Level & SAA',    dur: 6.5 },
+  { id: 'field',  num: '03', short: 'Readings', title: '03 · Water Level & SAA',    dur: 8.5 },
   { id: 'heli',   num: '04', short: 'Heli POV', title: '04 · Pilot & Cockpit POV',  dur: 7.5 },
   { id: 'change', num: '05', short: 'Change',   title: '05 · Frank Slide Change',   dur: 5.5 },
   { id: 'crew',   num: '06', short: 'Crew',     title: '06 · Multiplayer Crew',     dur: 5.5 },
@@ -746,14 +743,14 @@ let LOOP = 0;
 for (const s of SHOTS) { CUTS.push(LOOP); LOOP += s.dur; }
 
 const cv = $('heroGl'), dipEl = $('heroDip'), card = cv.parentElement;
-const tagWrap = $('heroTags'), hudShot = $('hShot'), hudTele = $('hTele'), navEl = $('reelNav'), playBtn = $('reelPlay');
+const tagWrap = $('heroTags'), hudShot = $('hShot'), hudTele = $('hTele'), navEl = $('reelNav');
 
-// Build clickable chapter pills
+// Build clickable chapter pills (always plays while in view; auto-pauses when scrolled down)
 const navBtns = SHOTS.map((s, idx) => {
   const b = document.createElement('button');
   b.type = 'button'; b.role = 'tab'; b.dataset.i = idx;
   b.innerHTML = `<span>${s.num} ${s.short}</span><i class="barP"></i>`;
-  b.onclick = () => { t = CUTS[idx] + 0.05; if (!run) { run = true; syncPlayBtn(); } frame(t, 0.016); };
+  b.onclick = () => { t = CUTS[idx] + 0.05; frame(t, 0.016); };
   navEl.appendChild(b);
   return b;
 });
@@ -910,68 +907,202 @@ const heliCo = CREW.makeCharacter({ hat: '#4fd1c5', seed: 17, body: 'f' });
 heli.root.add(heliCo.root);
 { const P1 = CREW.boardPose(heli, 1, 1); heliCo.root.position.set(P1.x, P1.y, P1.z); heliCo.root.rotation.set(0, P1.yaw, 0); heliCo.update(0.016, { action: 'sit', sit: 1, ride: 'heli', role: 'ride' }); }
 
-// 4) Geotechnical Field Bench on the east toe margin overlooking Turtle Mountain & the Frank Slide boulder fan
+// 4) Geotechnical Field Bench on the east toe margin overlooking Turtle Mountain & the Frank Slide debris apron
 const BENCH_X = 104, BENCH_Z = 132, BENCH_Y = hAt(BENCH_X, BENCH_Z);
 const bench = new THREE.Group();
 bench.position.set(BENCH_X, BENCH_Y, BENCH_Z);
 scene.add(bench);
 
+const SAA_X = 0.65, SAA_Z = -0.10, SAA_Y = hAt(BENCH_X + SAA_X, BENCH_Z + SAA_Z) - BENCH_Y, SAA_ROT = Math.PI + 0.14;
 const saa = CREW.makeInstrument('SAA');
-saa.root.position.set(0.35, hAt(BENCH_X + 0.35, BENCH_Z) - BENCH_Y, 0);
-saa.root.rotation.y = Math.PI + 0.18;          // enclosure front (-Z) faces south/camera (+Z)
+saa.root.position.set(SAA_X, SAA_Y, SAA_Z);
+saa.root.rotation.y = SAA_ROT;                 // enclosure front (-Z) faces south/camera (+Z)
 bench.add(saa.root);
 
-const well = CREW.makeInstrument('Water level');
-const WX = -1.05, WZ = 0.55, WY = hAt(BENCH_X + WX, BENCH_Z + WZ) - BENCH_Y;
-well.root.position.set(WX, WY, WZ);
-bench.add(well.root);
+// Open white PVC standpipe (cap resting beside it for live water-level tape reading)
+const WX = -1.25, WZ = 0.55, WY = hAt(BENCH_X + WX, BENCH_Z + WZ) - BENCH_Y;
+{
+  const pvcM = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
+  const pvcLipM = new THREE.MeshLambertMaterial({ color: 0xfbfbf6 });
+  const boreM = new THREE.MeshBasicMaterial({ color: 0x0b0e11 });
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.86, 16), pvcM);
+  pipe.position.set(WX, WY + 0.43, WZ); bench.add(pipe);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.060, 0.04, 16), pvcLipM);
+  rim.position.set(WX, WY + 0.85, WZ); bench.add(rim);
+  const bore = new THREE.Mesh(new THREE.CircleGeometry(0.046, 16).rotateX(-Math.PI / 2), boreM);
+  bore.position.set(WX, WY + 0.872, WZ); bench.add(bore);
+  // Removed PVC cap resting on the ground beside the standpipe
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.07, 14), pvcLipM);
+  cap.position.set(WX + 0.22, WY + 0.035, WZ + 0.14); bench.add(cap);
+}
 
 const siCasing = CREW.makeInstrument('SI', { vwp: true });
-siCasing.root.position.set(1.85, hAt(BENCH_X + 1.85, BENCH_Z + 0.5) - BENCH_Y, 0.5);
+siCasing.root.position.set(2.25, hAt(BENCH_X + 2.25, BENCH_Z + 0.55) - BENCH_Y, 0.55);
 bench.add(siCasing.root);
 
-// Animated Solinst-style water-level meter reel + yellow steel tape lowering into the white PVC standpipe
+// Authentic Slope Walk water-level tape reel (blue flanges, black tubular frame, spinning hand crank, red LED + glow, graduated white steel tape)
 const wlReel = new THREE.Group();
-wlReel.position.set(WX - 0.32, WY, WZ + 0.08);
+wlReel.position.set(WX - 0.36, WY, WZ + 0.06);
 bench.add(wlReel);
 const reelDrum = new THREE.Group();
-const wlLedMat = new THREE.MeshBasicMaterial({ color: 0x204a32 });
+const wlLedMat = new THREE.MeshBasicMaterial({ color: 0x3a0b0b });
+let wlGlowMat, wlTapeTex;
 {
-  const standM = new THREE.MeshLambertMaterial({ color: 0x2a3138 });
-  const orangeM = new THREE.MeshLambertMaterial({ color: 0xe86424 });
-  const faceM = new THREE.MeshLambertMaterial({ color: 0xe6ebee });
-  const tapeM = new THREE.MeshLambertMaterial({ color: 0xf4cf38 });
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 0.03), standM); legL.position.set(-0.14, 0.28, 0); wlReel.add(legL);
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 0.03), standM); legR.position.set(0.14, 0.28, 0); wlReel.add(legR);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.24), standM); base.position.set(0, 0.015, 0); wlReel.add(base);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.03), standM); handle.position.set(0, 0.62, 0); wlReel.add(handle);
-  reelDrum.position.set(0, 0.36, 0); wlReel.add(reelDrum);
-  const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.10, 20), orangeM); spool.rotation.z = Math.PI / 2; reelDrum.add(spool);
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.115, 16), faceM); core.rotation.z = Math.PI / 2; reelDrum.add(core);
-  const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.075, 20), tapeM); coil.rotation.z = Math.PI / 2; reelDrum.add(coil);
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), wlLedMat); led.position.set(0.06, 0.04, 0.055); reelDrum.add(led);
-  // Taut yellow tape running from the reel top over the PVC rim and straight down into the standpipe
-  const p1 = new THREE.Vector3(0.06, 0.50, 0), p2 = new THREE.Vector3(0.30, 0.90, -0.08), p3 = new THREE.Vector3(0.32, 0.42, -0.08);
-  const seg = (a, b) => {
-    const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, d.length(), 6), tapeM);
-    m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); wlReel.add(m);
+  const blueM = new THREE.MeshLambertMaterial({ color: 0x1f4fc4 });
+  const blackM = new THREE.MeshLambertMaterial({ color: 0x1c2024 });
+  const whiteM = new THREE.MeshLambertMaterial({ color: 0xf4f4ee });
+  const greyM = new THREE.MeshLambertMaterial({ color: 0x7c848a });
+  const cylM = (r, h, m, seg = 18) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+  // Tubular black frame & carry handle
+  for (const x of [-0.095, 0.095]) {
+    const baseBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.32), blackM); baseBar.position.set(x, 0.015, 0); wlReel.add(baseBar);
+    const upBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.48, 0.022), blackM); upBar.position.set(x, 0.25, 0.03); upBar.rotation.x = 0.18; wlReel.add(upBar);
+  }
+  const topHandle = cylM(0.014, 0.22, blackM, 10); topHandle.rotation.z = Math.PI / 2; topHandle.position.set(0, 0.49, 0.08); wlReel.add(topHandle);
+  // Rotating spool hub + blue flanges + wound white tape + hand crank + red contact LED
+  reelDrum.position.set(0, 0.27, 0); wlReel.add(reelDrum);
+  for (const x of [-0.065, 0.065]) { const fl = cylM(0.17, 0.014, blueM, 24); fl.rotation.z = Math.PI / 2; fl.position.x = x; reelDrum.add(fl); }
+  const wound = cylM(0.125, 0.118, whiteM, 22); wound.rotation.z = Math.PI / 2; reelDrum.add(wound);
+  const axle = cylM(0.009, 0.22, greyM, 8); axle.rotation.z = Math.PI / 2; reelDrum.add(axle);
+  const hubCap = cylM(0.062, 0.026, blackM, 16); hubCap.rotation.z = Math.PI / 2; hubCap.position.x = 0.08; reelDrum.add(hubCap);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), wlLedMat); led.position.set(0.098, 0.032, 0.015); reelDrum.add(led);
+  // Radial red LED glow sprite
+  const gc = document.createElement('canvas'); gc.width = gc.height = 64;
+  const gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.28, 'rgba(255,70,50,0.85)'); gr.addColorStop(1, 'rgba(255,0,0,0)');
+  gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
+  wlGlowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glow = new THREE.Sprite(wlGlowMat); glow.scale.setScalar(0.13); glow.position.copy(led.position); reelDrum.add(glow);
+  // Side hand crank
+  const cArm = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.13, 0.026), blackM); cArm.position.set(-0.088, -0.06, 0); reelDrum.add(cArm);
+  const cKnob = cylM(0.013, 0.058, blackM, 10); cKnob.rotation.z = Math.PI / 2; cKnob.position.set(-0.12, -0.118, 0); reelDrum.add(cKnob);
+
+  // Graduated white steel flat water-level tape with crisp black cm/dm tick marks scrolling into the PVC pipe
+  const tc = document.createElement('canvas'); tc.width = 64; tc.height = 256;
+  const tx = tc.getContext('2d');
+  tx.fillStyle = '#f8f8f2'; tx.fillRect(0, 0, 64, 256);
+  tx.fillStyle = '#d8b42a'; tx.fillRect(0, 0, 6, 256); tx.fillRect(58, 0, 6, 256); // subtle yellow edge trim
+  for (let y = 0; y < 256; y += 16) {
+    const major = (y % 64) === 0;
+    tx.fillStyle = major ? '#c62828' : '#1b2228';
+    tx.fillRect(10, y, major ? 34 : 20, major ? 4 : 2.5);
+  }
+  wlTapeTex = new THREE.CanvasTexture(tc);
+  wlTapeTex.colorSpace = THREE.SRGBColorSpace;
+  wlTapeTex.wrapS = wlTapeTex.wrapT = THREE.RepeatWrapping;
+  wlTapeTex.repeat.set(1, 5.5);
+  const tapeMat = new THREE.MeshLambertMaterial({ map: wlTapeTex, side: THREE.DoubleSide });
+  const mkRibbon = (a, b, repY) => {
+    const d = b.clone().sub(a), len = d.length();
+    const g = new THREE.PlaneGeometry(0.024, len);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * repY);
+    const m = new THREE.Mesh(g, tapeMat);
+    m.position.copy(a).addScaledVector(d, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    wlReel.add(m);
   };
-  seg(p1, p2); seg(p2, p3);
+  const tp1 = new THREE.Vector3(0.02, 0.40, 0.0);
+  const tp2 = new THREE.Vector3(0.355, 0.89, -0.06);
+  const tp3 = new THREE.Vector3(0.36, 0.44, -0.06);
+  mkRibbon(tp1, tp2, 0.85);
+  mkRibbon(tp2, tp3, 0.65);
+}
+
+// SAA Build Rig: wooden sawhorse & box reel feeding the segmented SAA array into the red casing, then time-lapse pop-in into finished SAA
+const saaBuild = new THREE.Group();
+saaBuild.position.set(SAA_X, SAA_Y, SAA_Z);
+saaBuild.rotation.y = SAA_ROT;
+bench.add(saaBuild);
+const saaRig = { sawhorse: new THREE.Group(), hub: new THREE.Group(), feedCable: null, cap: null, pole: null, solar: null, enc: null, puffs: [] };
+{
+  const woodM = new THREE.MeshLambertMaterial({ color: 0xb0874f });
+  const galvM = new THREE.MeshLambertMaterial({ color: 0xa9b0b4 });
+  const plyM = new THREE.MeshLambertMaterial({ color: 0x26292c });
+  const cableM = new THREE.MeshLambertMaterial({ color: 0x1e2328 });
+  const redM = new THREE.MeshLambertMaterial({ color: 0xc62828 });
+  const greenM = new THREE.MeshLambertMaterial({ color: 0x2f8f3a });
+  const encM = new THREE.MeshLambertMaterial({ color: 0xefefe9 });
+  const pvM = new THREE.MeshLambertMaterial({ color: 0x1b3054 });
+  const cylM = (r, h, m, seg = 14) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+
+  // Red SI casing at SAA origin (open top during feed)
+  const casing = cylM(0.085, 0.92, redM, 16); casing.position.set(0, 0.44, 0); saaBuild.add(casing);
+  const openTop = new THREE.Mesh(new THREE.CircleGeometry(0.068, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0e11 }));
+  openTop.position.set(0, 0.902, 0); saaBuild.add(openTop);
+
+  // Twin wooden sawhorses + galvanized axle + SAA dark plastic box reel beside the red casing
+  const sh = saaRig.sawhorse;
+  sh.position.set(-0.78, 0, 0.14);
+  saaBuild.add(sh);
+  for (const sx of [-0.46, 0.46]) {
+    const hG = new THREE.Group(); hG.position.x = sx; sh.add(hG);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.56), woodM); beam.position.y = 0.72; hG.add(beam);
+    for (const z of [-0.22, 0.22]) for (const x of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.78, 0.055), woodM);
+      leg.position.set(x * 0.15, 0.36, z); leg.rotation.z = x * 0.30; hG.add(leg);
+    }
+  }
+  const axle = cylM(0.022, 1.25, galvM, 10); axle.rotation.z = Math.PI / 2; axle.position.y = 0.80; sh.add(axle);
+  const hub = saaRig.hub; hub.position.y = 0.80; sh.add(hub);
+  for (const x of [-0.17, 0.17]) { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.62, 0.62), plyM); pl.position.x = x; hub.add(pl); }
+  const coil = cylM(0.26, 0.31, cableM, 22); coil.rotation.z = Math.PI / 2; hub.add(coil);
+  for (let k = 0; k < 4; k++) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.036, 0.036), plyM);
+    sp.position.set(0, Math.cos(k * Math.PI / 2) * 0.27, Math.sin(k * Math.PI / 2) * 0.27); hub.add(sp);
+  }
+  // Curved segmented SAA array feeding from the box reel straight into the red casing
+  const feedCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.78, 1.06, 0.14), new THREE.Vector3(-0.42, 1.24, 0.08),
+    new THREE.Vector3(-0.08, 1.12, 0.02), new THREE.Vector3(0, 0.88, 0), new THREE.Vector3(0, 0.55, 0),
+  ]);
+  saaRig.feedCable = new THREE.Mesh(new THREE.TubeGeometry(feedCurve, 20, 0.017, 7, false), cableM);
+  saaBuild.add(saaRig.feedCable);
+
+  // Build-step pop-in parts aligned to CREW.makeInstrument('SAA') local coordinates
+  const PX = 0.80, EX = PX - 0.27, EY = 1.35, EZ = -0.16;
+  const wrapPart = (obj, x, y, z) => { obj.position.set(x, y, z); obj.scale.setScalar(0.001); obj.visible = false; saaBuild.add(obj); return obj; };
+
+  saaRig.cap = wrapPart(cylM(0.10, 0.11, greenM, 16), 0, 0.95, 0);
+
+  const poleG = new THREE.Group();
+  const pMast = cylM(0.03, 3.0, galvM, 12); pMast.position.y = 1.5; poleG.add(pMast);
+  const whip = cylM(0.012, 0.75, galvM, 8); whip.position.y = 3.42; poleG.add(whip);
+  saaRig.pole = wrapPart(poleG, PX, 0, 0);
+
+  const solarG = new THREE.Group();
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.04), galvM); arm.position.set(-0.15, 0, 0); solarG.add(arm);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.56), galvM); frame.rotation.x = 0.85; solarG.add(frame);
+  const pv = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.036, 0.50), pvM); pv.rotation.x = 0.85; pv.position.y = 0.01; solarG.add(pv);
+  saaRig.solar = wrapPart(solarG, PX + 0.30, 2.34, -0.05);
+
+  saaRig.enc = wrapPart(new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.50, 0.20), encM), EX, EY, EZ);
+
+  // Soft white cartoon dust/construction puffs when each SAA component pops in
+  const pc = document.createElement('canvas'); pc.width = pc.height = 64;
+  const px2 = pc.getContext('2d'), pr = px2.createRadialGradient(32, 32, 2, 32, 32, 30);
+  pr.addColorStop(0, 'rgba(255,255,255,0.95)'); pr.addColorStop(0.55, 'rgba(232,238,242,0.55)'); pr.addColorStop(1, 'rgba(232,238,242,0)');
+  px2.fillStyle = pr; px2.fillRect(0, 0, 64, 64);
+  const puffTex = new THREE.CanvasTexture(pc);
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, opacity: 0, depthWrite: false }));
+    sp.visible = false; saaBuild.add(sp); saaRig.puffs.push(sp);
+  }
 }
 
 // Field engineers at the bench
 const engWL = CREW.makeCharacter({ hat: '#e0a43a', seed: 41, body: 'm', gear: 'none' });
-engWL.root.position.set(WX - 0.55, hAt(BENCH_X + WX - 0.55, BENCH_Z + WZ - 0.35) - BENCH_Y, WZ - 0.35);
-engWL.root.rotation.y = 0.75;
+engWL.root.position.set(WX - 0.52, hAt(BENCH_X + WX - 0.52, BENCH_Z + WZ - 0.34) - BENCH_Y, WZ - 0.34);
+engWL.root.rotation.y = 0.65;
 bench.add(engWL.root);
 
 const engSAA = CREW.makeCharacter({ hat: '#4fd1c5', seed: 57, body: 'f', gear: 'clipboard' });
-engSAA.root.position.set(0.22, hAt(BENCH_X + 0.22, BENCH_Z + 1.05) - BENCH_Y, 1.05);
-engSAA.root.rotation.y = Math.PI - 0.15;
+engSAA.root.position.set(SAA_X - 0.18, hAt(BENCH_X + SAA_X - 0.18, BENCH_Z + SAA_Z + 1.18) - BENCH_Y, SAA_Z + 1.18);
+engSAA.root.rotation.y = Math.PI - 0.18;
 bench.add(engSAA.root);
 
 const engMP = CREW.makeCharacter({ hat: '#e8603c', seed: 83, body: 'm', gear: 'pack' });
-engMP.root.position.set(2.45, hAt(BENCH_X + 2.45, BENCH_Z + 1.45) - BENCH_Y, 1.45);
+engMP.root.position.set(2.55, hAt(BENCH_X + 2.55, BENCH_Z + 1.45) - BENCH_Y, 1.45);
 engMP.root.rotation.y = -0.6;
 bench.add(engMP.root);
 
@@ -1043,10 +1174,10 @@ function placeHeli(u, alt, dt, snap = false) {
 // ---------- floating HTML 3D callouts & multiplayer nametags ----------
 const mkTag = (cls, html) => { const d = document.createElement('div'); d.className = 'hTag ' + cls; d.innerHTML = html; tagWrap.appendChild(d); return d; };
 const tagWL = mkTag('wl', '<small>WATER LEVEL · WL-04</small><b id="wlVal">14.32 m bgs</b>');
-const tagSAA = mkTag('wl', '<small>SAA STATION · ONLINE</small><b>Δ 12.4 mm · 13.4 V</b>');
-const _wlTagPos = new THREE.Vector3(BENCH_X + WX, BENCH_Y + WY + 1.25, BENCH_Z + WZ);
-const _saaTagPos = new THREE.Vector3(BENCH_X + 0.45, BENCH_Y + 2.25, BENCH_Z);
-const _jordanTagPos = new THREE.Vector3(BENCH_X + 0.3, BENCH_Y + 2.35, BENCH_Z + 0.8);
+const tagSAA = mkTag('wl', '<small id="saaLbl">SAA-01 · INSTALL</small><b id="saaVal">FEEDING ARRAY</b>');
+const _wlTagPos = new THREE.Vector3(BENCH_X + WX - 0.10, BENCH_Y + WY + 1.18, BENCH_Z + WZ);
+const _saaTagPos = new THREE.Vector3(BENCH_X + SAA_X + 0.15, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z);
+const _jordanTagPos = new THREE.Vector3(BENCH_X + SAA_X - 0.18, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z + 1.18);
 const mpTags = [
   { el: mkTag('', '<i style="background:#d8453c"></i><span>Alex · Heli</span>'), getPos: out => out.copy(heli.root.position).setY(heli.root.position.y + 4.0) },
   { el: mkTag('', '<i style="background:#e0a43a"></i><span>Sam · Truck</span>'), getPos: out => out.copy(truck.root.position).setY(truck.root.position.y + 3.2) },
@@ -1058,8 +1189,9 @@ function projectTag(el, worldPos, show) {
   if (!show) { el.classList.remove('show'); return; }
   _proj.copy(worldPos).project(camera);
   if (_proj.z > 1 || Math.abs(_proj.x) > 0.96 || Math.abs(_proj.y) > 0.92) { el.classList.remove('show'); return; }
-  el.style.left = ((0.5 + 0.5 * _proj.x) * cardW).toFixed(0) + 'px';
-  el.style.top = ((0.5 - 0.5 * _proj.y) * cardH).toFixed(0) + 'px';
+  const px = ((0.5 + 0.5 * _proj.x) * cardW).toFixed(1);
+  const py = ((0.5 - 0.5 * _proj.y) * cardH).toFixed(1);
+  el.style.transform = `translate3d(${px}px,${py}px,0) translate(-50%,-100%)`;
   el.classList.add('show');
 }
 
@@ -1154,22 +1286,76 @@ function frame(t, dt) {
     }
   }
 
-  // Field bench animations (SAA door opens during Shot 3; water-level reel turns + contact LED blinks)
-  const wantOpen = idx === 2 && u > 0.32;
+  // Field bench animations:
+  // Beat 1 (u 0..0.44): Water Level graduated tape cranking into PVC standpipe → red LED BEEP on contact
+  // Beat 2 (u 0.44..1.0): SAA array feeding off wooden sawhorse → time-lapse pop-in build → finished live SAA opening its door
+  const inBuild = idx === 2 && u < 0.78;
+  saaBuild.visible = inBuild;
+  saa.root.visible = !inBuild;
+  const wantOpen = idx === 2 && u >= 0.80;
   if (wantOpen !== saaWasOpen) { saaWasOpen = wantOpen; saa.toggle(); }
   saa.update(dt);
   if (idx === 2) {
-    reelDrum.rotation.x += dt * (u < 0.68 ? 2.8 : 0);
-    const contact = u >= 0.66;
-    wlLedMat.color.setHex(contact && ((t * 6) % 1 < 0.6) ? 0x35ff88 : 0x1e442c);
-    const wlDepth = lerp(11.40, 14.32, ss(0.08, 0.68, u));
-    const el = $('wlVal');
-    if (el) el.textContent = contact ? `${wlDepth.toFixed(2)} m bgs · BEEP` : `${wlDepth.toFixed(2)} m bgs`;
+    // 1) Water-level reel crank + scrolling graduated white steel tape + red contact LED & glow
+    const lowering = u < 0.34;
+    if (lowering) {
+      reelDrum.rotation.x += dt * 3.4;
+      wlTapeTex.offset.y -= dt * 0.65;
+    }
+    const contact = u >= 0.32 && u < 0.52;
+    const blink = contact && ((t * 6.5) % 1 < 0.62);
+    wlLedMat.color.setHex(blink ? 0xff3b2f : 0x3a0b0b);
+    wlGlowMat.opacity = blink ? 0.95 : 0;
+    const wlDepth = lerp(11.40, 14.32, ss(0.04, 0.33, u));
+    const wlEl = $('wlVal');
+    if (wlEl) wlEl.textContent = contact ? `${wlDepth.toFixed(2)} m bgs · BEEP` : `${wlDepth.toFixed(2)} m bgs`;
+
+    // 2) SAA installation time-lapse (sawhorse reel feed → pole/cap → solar panel → enclosure → finished live station)
+    const popEase = v => { const k = clamp(v); return k <= 0 ? 0.001 : 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); };
+    const feeding = u < 0.60;
+    saaRig.sawhorse.visible = saaRig.feedCable.visible = feeding;
+    if (feeding && u > 0.38) saaRig.hub.rotation.x += dt * 2.4;
+
+    const showStep = (obj, u0) => {
+      const k = (u - u0) / 0.055;
+      obj.visible = k > 0;
+      if (k > 0) obj.scale.setScalar(popEase(k));
+    };
+    showStep(saaRig.cap, 0.60);
+    showStep(saaRig.pole, 0.60);
+    showStep(saaRig.solar, 0.66);
+    showStep(saaRig.enc, 0.72);
+
+    // Soft white dust puffs bursting on each build pop-in (u = 0.60, 0.66, 0.72)
+    const puffSpecs = [[0.60, 0.80, 1.35, 0], [0.66, 1.05, 2.30, -0.05], [0.72, 0.53, 1.35, -0.18]];
+    saaRig.puffs.forEach((sp, i) => {
+      const [u0, px, py, pz] = puffSpecs[i];
+      const pk = (u - u0) / 0.07;
+      if (pk > 0 && pk < 1) {
+        sp.visible = true;
+        sp.position.set(px, py + pk * 0.25, pz);
+        sp.scale.setScalar(0.38 + pk * 0.78);
+        sp.material.opacity = (1 - pk) * 0.78;
+      } else sp.visible = false;
+    });
+
+    const lblEl = $('saaLbl'), valEl = $('saaVal');
+    if (lblEl && valEl) {
+      if (u < 0.60) { lblEl.textContent = 'SAA-01 · INSTALLING'; valEl.textContent = 'FEEDING ARRAY'; }
+      else if (u < 0.66) { lblEl.textContent = 'SAA-01 · BUILDING'; valEl.textContent = 'MOUNTING MAST POLE'; }
+      else if (u < 0.72) { lblEl.textContent = 'SAA-01 · BUILDING'; valEl.textContent = 'MOUNTING SOLAR PANEL'; }
+      else if (u < 0.78) { lblEl.textContent = 'SAA-01 · BUILDING'; valEl.textContent = 'WIRING ENCLOSURE'; }
+      else { lblEl.textContent = 'SAA-01 · ONLINE'; valEl.textContent = '13.4 V · Δ 12.4 mm'; }
+    }
+  } else {
+    wlGlowMat.opacity = 0;
+    wlLedMat.color.setHex(0x3a0b0b);
+    for (const sp of saaRig.puffs) sp.visible = false;
   }
-  engWL.update(dt, { action: idx === 2 ? 'tape' : 'idle', speed: 0 });
+  engWL.update(dt, { action: idx === 2 && u < 0.46 ? 'tape' : 'idle', speed: 0 });
   engSAA.update(dt, { action: 'idle', speed: 0 });
   engMP.update(dt, { action: 'idle', speed: 0 });
-  if (idx === 5 && lastShotIdx !== 5) engMP.gesture('wave');
+  if (idx === 5 && shotChanged) engMP.gesture('wave');
 
   // Change detection scanline sweep uniform (active in Shot 5: sweeps head scarp → valley floor)
   if (idx === 4) {
@@ -1217,14 +1403,30 @@ function frame(t, dt) {
     camera.fov = 46; camera.near = 0.15;
     teleTxt = `ARGO 8×8 · GRADE 18°`;
   } else if (idx === 2) {
-    // Intimate field dolly across Water Level reading → open SAA enclosure
-    const k = ss(0.05, 0.95, u);
-    const ox = lerp(-2.15, 1.35, k), oy = lerp(1.55, 1.85, k), oz = lerp(2.55, 2.85, k);
-    const tx = lerp(-1.05, 0.45, k), ty = lerp(0.85, 1.38, k), tz = lerp(0.45, 0.05, k);
-    camera.position.set(BENCH_X + ox, BENCH_Y + oy, BENCH_Z + oz);
-    camera.lookAt(BENCH_X + tx, BENCH_Y + ty, BENCH_Z + tz);
-    camera.fov = 44; camera.near = 0.08;
-    teleTxt = u < 0.66 ? 'WL-04 · LOWERING PROBE' : 'SAA-01 · ENCLOSURE OPEN';
+    // Two-beat field sequence:
+    // Beat 1 (0..0.42): close-up on blue water-level reel & scrolling graduated white tape entering PVC standpipe
+    // Beat 2 (0.42..1.0): smooth dolly across sawhorse SAA feed → time-lapse station build → finished live SAA door open
+    if (u < 0.42) {
+      const k = ss(0.0, 1.0, u / 0.42);
+      camera.position.set(BENCH_X + lerp(-2.05, -1.62, k), BENCH_Y + WY + lerp(1.16, 1.04, k), BENCH_Z + WZ + lerp(1.52, 1.28, k));
+      camera.lookAt(BENCH_X + WX - 0.14, BENCH_Y + WY + lerp(0.56, 0.62, k), BENCH_Z + WZ + 0.02);
+      camera.fov = 42; camera.near = 0.06;
+      teleTxt = u < 0.32 ? 'WL-04 · LOWERING TAPE' : 'WL-04 · 14.32 m · BEEP';
+    } else {
+      const kDolly = ss(0.42, 0.60, u);
+      const kPull = ss(0.58, 0.78, u);
+      const kClose = ss(0.78, 0.98, u);
+      const ox = lerp(-1.62, SAA_X + 0.35, kDolly) + lerp(0, 0.45, kPull) - lerp(0, 0.42, kClose);
+      const oy = lerp(WY + 1.04, SAA_Y + 1.55, kDolly) + lerp(0, 0.48, kPull) - lerp(0, 0.38, kClose);
+      const oz = lerp(WZ + 1.28, SAA_Z + 2.65, kDolly) + lerp(0, 0.72, kPull) - lerp(0, 0.88, kClose);
+      const tx = lerp(WX - 0.14, SAA_X + 0.05, kDolly) + lerp(0, 0.25, kPull) - lerp(0, 0.10, kClose);
+      const ty = lerp(WY + 0.62, SAA_Y + 0.98, kDolly) + lerp(0, 0.52, kPull) - lerp(0, 0.14, kClose);
+      const tz = lerp(WZ + 0.02, SAA_Z + 0.05, kDolly);
+      camera.position.set(BENCH_X + ox, BENCH_Y + oy, BENCH_Z + oz);
+      camera.lookAt(BENCH_X + tx, BENCH_Y + ty, BENCH_Z + tz);
+      camera.fov = 44; camera.near = 0.08;
+      teleTxt = u < 0.60 ? 'SAA-01 · FEEDING ARRAY' : u < 0.78 ? 'SAA-01 · BUILDING STATION' : 'SAA-01 · ONLINE · 13.4 V';
+    }
   } else if (idx === 3) {
     heli.root.updateMatrixWorld(true);
     if (inHeliPilot) {
@@ -1262,7 +1464,7 @@ function frame(t, dt) {
     camera.position.set(Math.sin(ang) * r, 212 - 16 * u, 36 + Math.cos(ang) * r);
     camera.lookAt(0, 34, -16);
     camera.fov = 48; camera.near = 0.5;
-    teleTxt = 'FRANK SLIDE · -66 m / +22 m';
+    teleTxt = 'FRANK SLIDE · -62 m / +25 m';
   } else {
     // Sunlit wide multiplayer finale uniting crew, bench, pickup + Argo & heli against Turtle Mountain
     const k = ss(0, 1, u);
@@ -1274,8 +1476,8 @@ function frame(t, dt) {
   camera.updateProjectionMatrix();
 
   // Floating 3D callouts & multiplayer nametags
-  projectTag(tagWL, _wlTagPos, idx === 2 && u > 0.06 && u < 0.72);
-  projectTag(tagSAA, _saaTagPos, idx === 2 && u > 0.46 && u < 0.96);
+  projectTag(tagWL, _wlTagPos, idx === 2 && u > 0.04 && u < 0.44);
+  projectTag(tagSAA, _saaTagPos, idx === 2 && u > 0.48 && u < 0.98);
   for (const mt of mpTags) projectTag(mt.el, mt.getPos(_tagP), idx === 5 && u > 0.12 && u < 0.92);
 
   // Smooth cinematic dip on shot cuts, loop seam, Truck → Cab POV, and Pilot → Cockpit POV
@@ -1284,16 +1486,16 @@ function frame(t, dt) {
   dip = Math.max(dip, ss(LOOP - 0.38, LOOP, t));
   if (idx === 0) dip = Math.max(dip, (1 - Math.min(1, Math.abs(u - 0.44) / 0.04)) * 0.75);
   if (idx === 3) dip = Math.max(dip, (1 - Math.min(1, Math.abs(u - 0.50) / 0.04)) * 0.75);
-  dipEl.style.opacity = dip.toFixed(3);
+  if (dip !== lastDip) { dipEl.style.opacity = dip.toFixed(3); lastDip = dip; }
 
-  // Update HUD & chapter progress bar
+  // Update HUD & GPU-composited chapter progress bar
   if (shotChanged) {
     lastShotIdx = idx;
     hudShot.textContent = SHOTS[idx].title;
-    navBtns.forEach((b, i) => { b.classList.toggle('on', i === idx); b.setAttribute('aria-selected', i === idx); if (i !== idx) navBars[i].style.width = '0%'; });
+    navBtns.forEach((b, i) => { b.classList.toggle('on', i === idx); b.setAttribute('aria-selected', i === idx); if (i !== idx) navBars[i].style.transform = 'scaleX(0)'; });
   }
   if (hudTele.textContent !== teleTxt) hudTele.textContent = teleTxt;
-  navBars[idx].style.width = (u * 100).toFixed(1) + '%';
+  navBars[idx].style.transform = `scaleX(${u.toFixed(4)})`;
 
   renderer.render(scene, camera);
 }
@@ -1307,22 +1509,31 @@ function resize() {
 }
 new ResizeObserver(resize).observe(card); resize();
 
-let t = RM ? CUTS[3] + 2.5 : 0, run = !RM, last = performance.now(), onScreen = true;
-const syncPlayBtn = () => { playBtn.textContent = run ? '❚❚' : '▶'; playBtn.setAttribute('aria-label', run ? 'Pause showreel' : 'Play showreel'); };
-syncPlayBtn();
-playBtn.onclick = () => { run = !run; syncPlayBtn(); };
-new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }).observe(card);
+// Pre-compile all hero materials/shaders up front so first shot cuts never hitch
+try {
+  truck.root.visible = trailer.root.visible = argo.root.visible = heli.root.visible = saa.root.visible = saaBuild.visible = true;
+  renderer.compile(scene, camera);
+} catch (_) {}
+
+let t = RM ? CUTS[3] + 2.5 : 0, last = performance.now(), smoothDt = 1 / 60, onScreen = true, lastDip = -1;
+new IntersectionObserver(es => {
+  onScreen = es[0].isIntersecting;
+  if (onScreen) last = performance.now();
+}).observe(card);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
 
 function loop(now) {
-  const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000)); last = now;
-  if (onScreen) {
-    if (run) t = (t + dt) % LOOP;
-    frame(t, dt);
+  const rawDt = Math.max(0.001, Math.min(0.033, (now - last) / 1000)); last = now;
+  smoothDt = lerp(smoothDt, rawDt, 0.35);
+  if (onScreen && !document.hidden) {
+    if (!RM) t = (t + smoothDt) % LOOP;
+    frame(t, smoothDt);
   }
   requestAnimationFrame(loop);
 }
+frame(t, 0.016);
 requestAnimationFrame(loop);
-window.__hero = { seek: v => { t = ((v % LOOP) + LOOP) % LOOP; frame(t, 0.016); }, pause: () => { run = false; syncPlayBtn(); }, play: () => { run = true; syncPlayBtn(); } };
+window.__hero = { seek: v => { t = ((v % LOOP) + LOOP) % LOOP; frame(t, 0.016); } };
 }
 </script>
 </body>
