@@ -62,14 +62,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .card canvas{position:absolute;inset:0;width:100%;height:100%}
 .hero .card{background:#070b14;border-color:rgba(255,255,255,.4)}
 #heroDip{position:absolute;inset:0;background:#000;pointer-events:none}
-.scrim{position:absolute;inset:auto 0 0 0;height:58%;background:linear-gradient(0deg,rgba(7,11,16,.78) 0%,rgba(7,11,16,.34) 48%,rgba(7,11,16,0) 100%);pointer-events:none}
-.hero h1,.hero p{color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.42)}
-.hero .card p{color:#dce7ec}
+.scrim{position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(0deg,rgba(7,11,16,.84) 0%,rgba(7,11,16,.44) 50%,rgba(7,11,16,0) 100%);pointer-events:none}
+.heroCopy{position:absolute;left:30px;bottom:84px;z-index:10;display:flex;flex-direction:column;gap:16px;max-width:min(680px,calc(100% - 230px));pointer-events:none}
+.hero h1,.hero p{color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.48);margin:0}
+.hero h1{font:300 clamp(32px,4.9vw,68px)/1.07 var(--sans);letter-spacing:-.04em;text-wrap:balance}
+.hero .card p{color:#dce7ec;max-width:54ch;font-size:16px;line-height:1.58}
 .hero .card p b{font-weight:500;color:#fff}
 .hero .card .tag,.hero .card .hud{color:rgba(255,255,255,.9);text-shadow:0 1px 6px rgba(0,0,0,.45)}
-.hero h1{position:absolute;left:28px;bottom:164px;margin:0;max-width:min(760px,84%);font:300 clamp(32px,5.2vw,74px)/1.0 var(--sans);letter-spacing:-.045em;text-wrap:balance;pointer-events:none}
-.hero p{position:absolute;left:30px;bottom:92px;margin:0;max-width:560px;font-size:16px;line-height:1.48;pointer-events:none}
-.hero .go{position:absolute;right:28px;bottom:42px;z-index:12}
+.hero .go{position:absolute;right:28px;bottom:34px;z-index:12}
 .hero .tag{position:absolute;left:26px;top:82px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:rgba(10,16,22,.52);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);pointer-events:none}
 .hero .tag i{width:7px;height:7px;border-radius:50%;background:#4fd1c5;box-shadow:0 0 8px #4fd1c5}
 .hud{position:absolute;right:26px;top:82px;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(10,16,22,.56);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);font-variant-numeric:tabular-nums;pointer-events:none;z-index:10}
@@ -95,40 +95,29 @@ section.band{padding:clamp(56px,8vw,110px) max(4vw,16px)}
 .eyebrow{display:flex;align-items:center;gap:14px}.eyebrow i{display:block;width:44px;height:1px;background:var(--line)}
 h2{margin:14px 0 0;font:300 clamp(34px,5vw,72px)/1.0 var(--sans);letter-spacing:-.045em;text-wrap:balance;max-width:16ch}
 .lede{max-width:60ch;color:var(--ink2);font-size:17px;margin:18px 0 0}
-/* lab */
-.bench{margin-top:36px}
-.bench .stage{min-height:min(62vh,560px)}
-.ctl{position:absolute;left:14px;top:14px;z-index:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.tune{position:absolute;left:14px;top:66px;z-index:2;width:min(300px,calc(100% - 28px));padding:14px 16px;border-radius:18px;background:rgba(244,246,245,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 18px 40px -22px rgba(29,42,49,.5);border:1px solid #fff}
-.tune .params{margin-top:0}
-.pad-state{position:absolute;left:16px;bottom:12px;color:#34444d}
-.panel{border:1px solid var(--line);border-radius:20px;background:var(--card);padding:16px}
-.modes{display:flex;gap:6px;flex-wrap:wrap}
-.modes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(20,25,30,.28);backdrop-filter:blur(8px)}
-.modes button{height:36px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:#f3f6f8;font:500 14px var(--sans)}
-.modes button[aria-pressed=true]{background:linear-gradient(180deg,#3a464e,#2b363d 50%,#4a565e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),0 0 0 1px rgba(20,25,30,.3)}
-.params{display:grid;gap:12px;margin-top:16px}
-.prm label{display:flex;justify-content:space-between;font-size:14px}
-.prm output{font:500 12px var(--mono);color:var(--ink2)}
-.prm input{width:100%;accent-color:var(--accd);height:28px}
-.prm small{display:block;color:var(--haze);font-size:12px;line-height:1.35}
-.row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.row .pill{height:36px;font-size:13px}
-.stage{position:relative;border-radius:22px;overflow:hidden;border:1px solid #fff;background:linear-gradient(180deg,#e9eff0,#dde6e7);min-height:420px}
-.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.stage .tl{position:absolute;left:14px;top:12px}.stage .br{position:absolute;right:14px;bottom:12px}
-.tele{display:grid;gap:8px}
-.tele div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding:6px 0}
-.tele b{font:400 22px/1 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.tele b small{font-size:12px;color:var(--haze);margin-left:4px}
-.warn{color:#b4471f}
-.pad{margin:18px auto 0;width:min(560px,100%);aspect-ratio:3/1;border-radius:999px;background:linear-gradient(180deg,#fdfefe,#e6ecee);border:1px solid #fff;box-shadow:0 30px 50px -30px rgba(29,42,49,.5),inset 0 2px 0 #fff;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 5%;user-select:none;-webkit-user-select:none}
-.well{justify-self:center;width:74%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 38%,#e4eaed,#c8d1d5 75%);box-shadow:inset 0 5px 12px rgba(29,42,49,.25);touch-action:none;position:relative;cursor:grab}
-.knob{position:absolute;left:27%;top:27%;width:46%;height:46%;border-radius:50%;background:radial-gradient(circle at 38% 28%,#4a5b64,#1d2a31 58%,#0d1519);box-shadow:0 8px 14px rgba(0,0,0,.3)}
-.padmid{display:grid;gap:6px;justify-items:center;text-align:center}
-.padmid button{width:44px;height:44px;border-radius:50%;border:1px solid #fff;background:linear-gradient(180deg,#fff,#d9e0e3);box-shadow:0 3px 6px rgba(29,42,49,.2);font:500 10px var(--mono)}
-.padmid button[aria-pressed=true]{background:linear-gradient(180deg,#f6d79b,#e0a43a)}
-.keys{text-align:center;margin-top:10px}
+/* capabilities bento (Phase 2) */
+.bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;margin-top:38px}
+.bcard{grid-column:span 4;position:relative;display:flex;flex-direction:column;gap:12px;padding:24px 24px 22px;border-radius:22px;background:rgba(255,255,255,.78);border:1px solid #fff;box-shadow:0 18px 42px -28px rgba(29,42,49,.35),inset 0 1px 0 #fff;transition:transform .18s ease,box-shadow .18s ease}
+.bcard:hover{transform:translateY(-2px);box-shadow:0 24px 48px -26px rgba(29,42,49,.42),inset 0 1px 0 #fff}
+.bcard.wide{grid-column:span 7}
+.bcard.mid{grid-column:span 5}
+.bcard.half{grid-column:span 6}
+.bcard.dark{background:linear-gradient(155deg,#172229 0%,#0f161b 100%);border-color:rgba(79,209,197,.26);color:#eef4f6;box-shadow:0 22px 48px -26px rgba(10,16,22,.65)}
+.bcard.dark p{color:#b7c7cf}
+.bcard.dark .btag{background:rgba(79,209,197,.15);color:#8beee5;border-color:rgba(79,209,197,.32)}
+.btop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:rgba(29,42,49,.06);color:var(--ink)}
+.bcard.dark .bico{background:rgba(79,209,197,.14);color:#4fd1c5}
+.bico svg{width:20px;height:20px}
+.btag{padding:4px 9px;border-radius:999px;font:500 10.5px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2);background:rgba(29,42,49,.05);border:1px solid var(--line)}
+.bcard h3{margin:2px 0 0;font:500 21px/1.2 var(--sans);letter-spacing:-.025em}
+.bcard p{margin:0;color:var(--ink2);font-size:14.5px;line-height:1.56}
+.bchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:6px}
+.bchips span{padding:4px 9px;border-radius:8px;font:500 11px/1 var(--mono);background:rgba(29,42,49,.05);color:var(--ink2)}
+.bcard.dark .bchips span{background:rgba(255,255,255,.07);color:#cfe0e6}
+.bviz{margin-top:4px;height:54px;border-radius:12px;background:rgba(29,42,49,.04);border:1px solid var(--line);display:flex;align-items:center;padding:0 14px;gap:12px}
+.bviz .ramp{flex:1;height:10px;border-radius:999px;background:linear-gradient(90deg,#222ba8 0%,#6680cb 24%,#ccffff 42%,#e6ecee 50%,#f0d5ad 58%,#d28068 78%,#a40000 100%)}
+.bviz span{font:500 11px var(--mono);color:var(--haze);white-space:nowrap}
 /* cross-sections: four slices through the slide, stepped in 8 px rungs, rolling downslope with the scroll */
 .swell{position:relative;height:320vh}
 .swell .frame{position:sticky;top:0;height:100svh;padding:12px}
@@ -163,11 +152,13 @@ h2{margin:14px 0 0;font:300 clamp(34px,5vw,72px)/1.0 var(--sans);letter-spacing:
 .feat b{display:block;font-weight:500}.feat span{color:var(--ink2);font-size:15px}
 .feat svg{width:28px;height:28px}
 /* footer */
-footer{padding:clamp(56px,8vw,110px) max(4vw,16px) 28px;border-top:1px solid var(--line);display:grid;gap:28px}
-.big{font:300 clamp(64px,13vw,200px)/.8 var(--sans);letter-spacing:-.07em;margin:0}
+footer{padding:clamp(56px,8vw,100px) max(4vw,16px) 34px;border-top:1px solid var(--line);display:grid;gap:24px}
+.big{font:300 clamp(54px,11vw,168px)/.86 var(--sans);letter-spacing:-.065em;margin:0;color:var(--ink)}
+.big span{color:#2b8f87}
 .fr{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
-@media(max-width:980px){.bench{grid-template-columns:1fr}.mp{grid-template-columns:1fr}}
-@media(max-width:760px){.bar .nav{display:none}.reelNav{left:16px;right:16px;bottom:16px;max-width:none;gap:4px}.reelNav button{height:28px;padding:0 8px;font-size:10px}.hero h1{left:18px;bottom:194px}.hero p{left:18px;right:18px;bottom:118px;font-size:14.5px}.hero .go{left:18px;right:auto;bottom:62px;font-size:16px}.hud{display:none}}
+.fmeta{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:18px;border-top:1px solid var(--line);color:var(--haze);font-size:12.5px}
+@media(max-width:980px){.bcard,.bcard.wide,.bcard.mid,.bcard.half{grid-column:span 6}}
+@media(max-width:760px){.bcard,.bcard.wide,.bcard.mid,.bcard.half{grid-column:span 12}.bar .nav{display:none}.reelNav{left:16px;right:16px;bottom:16px;max-width:none;gap:4px}.reelNav button{height:28px;padding:0 8px;font-size:10px}.heroCopy{left:18px;right:18px;bottom:118px;max-width:none;gap:10px}.hero h1{font-size:clamp(28px,8vw,40px)}.hero .card p{font-size:14px;line-height:1.48}.hero .go{left:18px;right:auto;bottom:56px;font-size:15px}.hud{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -179,18 +170,20 @@ footer{padding:clamp(56px,8vw,110px) max(4vw,16px) 28px;border-top:1px solid var
       <a class="brand" href="#top"><svg width="22" height="22" viewBox="0 0 30 30" aria-hidden="true"><path d="M2 24 L10 12 L15 18 L21 8 L28 24 Z" fill="none" stroke="#e0a43a" stroke-width="2.4" stroke-linejoin="round"/></svg>Slope <b>Walk</b></a>
       <nav class="nav" aria-label="Sections">
         <a href="#swell">Failure</a>
-        <a href="#lab">Lab</a>
+        <a href="#features">Features</a>
         <a href="#ter">Anatomy</a>
       </nav>
       <a class="pill acc" href="index.html">Open App →</a>
     </header>
-    <canvas id="heroGl" aria-label="Animated 3D showreel: pickup truck cab POV, Argo 8x8 panning, water level and SAA field readings, helicopter cockpit POV, LiDAR change detection sweep, and crew multiplayer"></canvas>
+    <canvas id="heroGl" aria-label="Animated 3D showreel modeled after the Frank Slide: pickup truck cab POV, Argo 8x8 panning, water level and SAA field readings, helicopter pilot and cockpit POV, LiDAR change detection sweep, and crew multiplayer"></canvas>
     <div id="heroTags" aria-hidden="true"></div>
     <div id="heroDip"></div><div class="scrim"></div>
-    <span class="mono tag"><i></i>Local 0.5 m LiDAR · Public HRDEM 1–2 m</span>
+    <span class="mono tag"><i></i>Frank Slide Demo · Local 0.5 m LiDAR &amp; Public HRDEM</span>
     <div class="hud mono" aria-hidden="true"><span class="dot"></span><span id="hShot">01 · Truck &amp; Cab POV</span><b id="hTele">42 km/h</b></div>
-    <h1 id="hero-t">Walk the slope before you walk the slope.</h1>
-    <p>Open your private LiDAR — or click anywhere in Canada for <b>public 1–2 m HRDEM</b>. Drive, fly, measure change, read instruments, and explore together in your browser.</p>
+    <div class="heroCopy">
+      <h1 id="hero-t">Walk the slope before you walk the slope.</h1>
+      <p>Open your private LiDAR — or click anywhere in Canada for <b>public 1–2 m HRDEM</b>. Drive, fly, measure change, read instruments, and explore together in your browser.</p>
+    </div>
     <div class="reelNav" id="reelNav" role="tablist" aria-label="Showreel chapters">
       <button type="button" class="playBtn" id="reelPlay" title="Pause / Play" aria-label="Pause showreel">❚❚</button>
     </div>
@@ -206,43 +199,101 @@ footer{padding:clamp(56px,8vw,110px) max(4vw,16px) 28px;border-top:1px solid var
   </div></div>
 </section>
 
-<section class="band" id="lab" aria-labelledby="lab-t">
-  <div class="eyebrow"><span class="mono">Movement lab</span><i></i></div>
-  <h2 id="lab-t">Tune how it feels to move over a slope.</h2>
-  <p class="lede">A small patch of the same demo slope. Drive it with the on-screen sticks, an Xbox controller or your keyboard, then change the numbers until the truck and the helicopter feel right.</p>
-  <div class="bench">
-    <div>
-      <div class="stage" id="stage"><canvas id="labCv" aria-label="Movement lab view"></canvas>
-        <div class="ctl">
-          <div class="modes" role="group" aria-label="Mode" id="modes"></div>
-          <button class="pill" type="button" id="tuneBtn" aria-expanded="false" aria-controls="tune">Tune</button>
-          <button class="pill lite" type="button" id="kbd" aria-pressed="false">Keyboard: off</button>
-        </div>
-        <div class="tune" id="tune" hidden>
-          <div class="params" id="params"></div>
-          <div class="row"><button class="pill" type="button" id="reset">Reset</button></div>
-        </div>
-        <span class="mono pad-state" id="padState"></span>
-        <span class="mono br" id="hint">drag to look · wheel zoom</span><span id="modeLbl" hidden></span></div>
-      <div class="pad" role="group" aria-label="Controller: drag the sticks">
-        <div class="well" id="stickL" aria-label="Left stick: move and turn"><div class="knob"></div></div>
-        <div class="padmid"><button type="button" id="boost" aria-pressed="false">BOOST</button><span class="mono">L · move<br>R · strafe / pitch</span></div>
-        <div class="well" id="stickR" aria-label="Right stick"><div class="knob"></div></div>
+<section class="band" id="features" aria-labelledby="feat-t">
+  <div class="eyebrow"><span class="mono">Built for geohazard fieldwork</span><i></i></div>
+  <h2 id="feat-t">Everything you need, zero installs.</h2>
+  <p class="lede">Runs natively in any modern browser on desktop or phone. Private GeoTIFF tiles stay strictly on your device; public Canadian HRDEM streams straight over HTTPS when you don't have local files handy.</p>
+  <div class="bento">
+    <article class="bcard wide dark">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-10 4 6 2-3 6 7z"/></svg></span>
+        <span class="btag">Zero-file or local</span>
       </div>
-    </div>
+      <h3>Private 0.5 m LiDAR + Public Canadian HRDEM</h3>
+      <p>Point Slope Walk at a local folder of hundreds of GeoTIFF tiles — indexed once and loaded only where you look, never uploaded. No hard drive plugged in? Click anywhere in Canada to stream NRCan's public 1–2 m HRDEM mosaic automatically.</p>
+      <div class="bchips"><span>GeoTIFF · 100% Local</span><span>NRCan HRDEM 1–2 m</span><span>Off-Thread Workers</span><span>Streaming Explore Mode</span></div>
+    </article>
+
+    <article class="bcard mid">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16M5 14l4-4 4 3 6-7"/></svg></span>
+        <span class="btag">Multi-year Δz</span>
+      </div>
+      <h3>2D &amp; 3D Change Detection</h3>
+      <p>Compare LiDAR epochs tile-by-tile with automatic co-registration, hydro-flattened water guards, live cursor Δz readouts, and cut/fill volume estimates.</p>
+      <div class="bviz"><span>−2 m loss</span><div class="ramp"></div><span>+2 m gain</span></div>
+    </article>
+
+    <article class="bcard">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l7-12 5 7 6-9"/><circle cx="10" cy="7" r="1.5"/><circle cx="15" cy="14" r="1.5"/></svg></span>
+        <span class="btag">2D LiDAR Map</span>
+      </div>
+      <h3>Profiles, Slope Angles &amp; Zoom Box</h3>
+      <p>Global Mapper–style 2D LiDAR with progressive native-resolution streaming, adjustable cross-section endpoints, interactive slope-angle lines, and live sun-angle hillshade.</p>
+      <div class="bchips"><span>Cross-Sections</span><span>Slope Angle</span><span>Zoom Box</span></div>
+    </article>
+
+    <article class="bcard">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M10 9h4M10 13h4M12 4V2"/></svg></span>
+        <span class="btag">Interactive Simulators</span>
+      </div>
+      <h3>SI, SAA &amp; Water Level Workflows</h3>
+      <p>Walk right up to field stations to open SAA solar enclosures (datalogger, solar controller, wiring), run two-pass Slope Inclinometer readings, and inspect piezometer standpipes.</p>
+      <div class="bchips"><span>SI 180° Pass</span><span>SAA Datalogger</span><span>Water Level</span></div>
+    </article>
+
+    <article class="bcard">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M12 5v3M6 11c0-1.7 2.7-3 6-3s5 1.5 5 4-2 4-5 4H8M17 12h4l1-2M6 19h12"/></svg></span>
+        <span class="btag">Field Perspective</span>
+      </div>
+      <h3>Truck, Argo 8×8 &amp; AS350 Helicopter</h3>
+      <p>Switch seamlessly between ground walk, F-250 cab POV with trailer, Argo 8×8 ATV handlebars, and AS350 helicopter cockpit with live glass instruments and cargo sling.</p>
+      <div class="bchips"><span>Cab &amp; Cockpit POV</span><span>Xbox / Touch</span><span>Live Weather</span></div>
+    </article>
+
+    <article class="bcard half">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></span>
+        <span class="btag">Site Management</span>
+      </div>
+      <h3>Universal CSV &amp; KMZ Site Editor</h3>
+      <p>Drop in any CSV, KML, or KMZ with coordinates — map columns automatically, edit or relocate pins right on the map, inspect GPS photo bubbles, and export clean CSV or KMZ back out.</p>
+    </article>
+
+    <article class="bcard half">
+      <div class="btop">
+        <span class="bico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.2"/><path d="M16 19a4.5 4.5 0 0 1 5-4.4"/></svg></span>
+        <span class="btag">Phone-Friendly Rooms</span>
+      </div>
+      <h3>Instant QR Multiplayer</h3>
+      <p>Host your current area with a 4-letter code or QR link so teammates join from their phones in seconds — with Follow-Me tours, off-screen teammate edge pills, 3D chat bubbles, and synced horns.</p>
+    </article>
   </div>
 </section>
 
 <section class="ter" id="ter" aria-labelledby="ter-t">
   <div class="frame"><div class="card">
     <canvas id="terCv" aria-hidden="true"></canvas>
-    <div class="head"><div class="eyebrow"><span class="mono">Reading the slope</span><i></i></div><h2 id="ter-t">What you'll be looking for.</h2></div>
+    <div class="head"><div class="eyebrow"><span class="mono">Reading the slope · Frank Slide</span><i></i></div><h2 id="ter-t">What you'll be looking for.</h2></div>
     <div id="hsWrap"></div>
   </div></div>
 </section>
 
-
 </main>
+
+<footer>
+  <div class="fr">
+    <h2 class="big">Slope <span>Walk</span></h2>
+    <a class="key" href="index.html" aria-label="Launch Slope Walk"><span class="sh"></span><span class="ed"></span><span class="fc">LAUNCH APP →</span></a>
+  </div>
+  <div class="fmeta">
+    <span>Built for geotechnical &amp; geohazard terrain inspection · Runs 100% in your browser.</span>
+    <span>Public elevation fallback: NRCan CanElevation Series (HRDEM / MRDEM-30), Open Government Licence – Canada.</span>
+  </div>
+</footer>
 
 
 
@@ -259,49 +310,57 @@ function fit(c) { const r = c.getBoundingClientRect(), w = Math.max(1, r.width),
   if (c._w !== w || c._h !== h) { c._w = w; c._h = h; c.width = Math.round(w * DPR); c.height = Math.round(h * DPR); }
   const x = c.getContext('2d'); x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, w, h); return [x, w, h]; }
 
-// ---------- the demo slope (same recipe as the intro): metres, x east, z south ----------
+// ---------- Frank Slide (Turtle Mountain, AB) shared terrain model: metres, x east, z south ----------
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
 const fbm = (x, y, o = 3) => { let s = 0, a = 0.5; for (let i = 0; i < o; i++) { s += a * vn(x, y); x *= 2.03; y *= 2.03; a *= 0.5; } return s; };
+
+function frankDelta(x, z) {
+  // 1) Concave limestone failure wedge carved out of Turtle Mountain's face (z = -200..-18)
+  const hw = lerp(88, 52, ss(-185, -25, z));
+  const sx = x + 7 * Math.sin(z * 0.025) + 8 * (fbm(x * 0.015, z * 0.015, 2) - 0.5);
+  const mx = 1 - ss(0.68, 1.06, Math.abs(sx) / hw);
+  const mz = ss(-212, -168, z) * (1 - ss(-46, 8, z));
+  const scarMask = mx * mz;
+  const scarLoss = -66 * scarMask * Math.pow(ss(-10, -165, z), 0.72);
+  const chutes = -3.2 * Math.sin(x * 0.21 + fbm(x * 0.02, z * 0.02, 2) * 2.4) * scarMask;
+
+  // 2) Massive splayed rock-avalanche boulder debris fan across Crowsnest Valley floor (z = -30..178)
+  const fw = 52 + 122 * ss(-28, 112, z) - 24 * ss(124, 182, z);
+  const uLat = (x - 8 * Math.sin(z * 0.016)) / fw;
+  const fanEnv = (1 - ss(0.76, 1.06, Math.abs(uLat))) * ss(-44, 10, z) * (1 - ss(132, 180, z));
+  const fanCore = 22 * fanEnv * (0.62 + 0.38 * ss(166, 18, z));
+  const levees = 6.2 * Math.exp(-(((Math.abs(uLat) - 0.78) / 0.11) ** 2)) * ss(-26, 26, z) * (1 - ss(126, 172, z));
+  const ridges = 2.6 * Math.sin(z * 0.23 - Math.abs(uLat) * 4.4 + fbm(x * 0.028, z * 0.028, 2) * 2.2) * fanEnv * ss(26, 92, z);
+  const hummocks = 5.4 * (fbm(x * 0.044 + 4, z * 0.044 + 1, 3) - 0.42) * fanEnv;
+  const gain = Math.max(0, fanCore + levees + ridges + hummocks);
+  return { scarMask, fanEnv, loss: scarLoss, gain, total: scarLoss + chutes + gain };
+}
 function H(x, z) {
-  let h = 64 * Math.pow(ss(130, -150, z), 1.25);
-  h += 20 * ss(-150, -172, z + 6 * Math.sin(x * 0.03));
-  h += fbm(x * 0.006 + 7, z * 0.006) * 16 - 8;
-  h -= 3.5 * Math.exp(-(((z - 175 + 9 * Math.sin(x * 0.025)) / 10) ** 2));
-  const wall = ss(90, 40, z) * ss(-160, -120, z);
-  const gx = x + 5 * Math.sin(z * 0.05) + 10 * (fbm(x * 0.01, z * 0.01, 2) - 0.5), gi = Math.floor(gx / 24), gr = hash(gi, 3);
-  const dg = (((gx % 24) + 24) % 24) - 12;
-  h -= (5 + 6 * gr) * Math.exp(-((dg / (3.2 + 2.5 * hash(gi, 9))) ** 2)) * wall * ss(-50, -95, x) * ss(-130 + 60 * gr, -95 + 60 * gr, -z);
-  const de = (((x * 0.7 + z * 0.3) % 40) + 40) % 40 - 20;
-  h -= 6 * Math.exp(-((de / 6) ** 2)) * wall * ss(110, 150, x);
-  const lx = (x - 30) / 78, lz = (z + 10) / 118, e = Math.hypot(lx * (1 + 0.25 * lz), lz) + 0.16 * (fbm(x * 0.018, z * 0.018) - 0.5);
-  const inside = 1 - (lz < 0 ? ss(0.9, 0.99, e) : ss(0.8, 1.25, e)), k = clamp((lz + 1) / 2);
-  h += inside * (-15 * Math.pow(1 - k, 1.6)) + 7 * ss(0.55, 0.95, k) * (1 - ss(0.7, 1.3, e)) * ss(0.2, 0.5, lz);
-  const blocks = Math.sin((e * 10 + 1.5 * fbm(x * 0.03, z * 0.03, 2)) * 3.1) * ss(0, -0.55, lz) * ss(0.35, 0.8, e);
-  h += inside * (2.2 * blocks + 7 * (fbm(x * 0.045 + 3, z * 0.045) - 0.5) * ss(0.25, 0.6, k) + 1.2 * Math.max(0, Math.sin(lz * 26 + 2.5 * Math.sin(lx * 3))) * ss(0.65, 0.9, k));
-  h += 0.7 * (fbm(x * 0.13, z * 0.13) - 0.5);
+  // Base Turtle Mountain limestone massif rising north + iconic North & South twin peaks
+  let h = 8 + 152 * Math.pow(ss(42, -210, z), 1.32);
+  h += 42 * Math.exp(-(((x + 124) / 78) ** 2 + ((z + 174) / 62) ** 2));                  // North Peak
+  h += 38 * Math.exp(-(((x - 128) / 82) ** 2 + ((z + 168) / 64) ** 2));                  // South Peak
+  h += fbm(x * 0.006 + 7, z * 0.006, 3) * 14 - 7;
+  // Paleozoic limestone bedding ledges along the steep upper cliff face
+  h += 2.2 * Math.sin(h * 0.32 + x * 0.02) * ss(28, 86, h);
+  // Steep flank gullies outside the scar
+  const wall = ss(30, -20, z) * ss(-205, -145, z);
+  const dg = (((x + 6 * Math.sin(z * 0.04)) % 28) + 28) % 28 - 14;
+  h -= 5.2 * Math.exp(-((dg / 4.2) ** 2)) * wall * ss(78, 120, Math.abs(x));
+  // Crowsnest River channel & gentle opposite valley margin
+  h -= 4.2 * Math.exp(-(((z - 196 + 11 * Math.sin(x * 0.018)) / 10) ** 2));
+  h += 26 * ss(208, 276, z);
+  // Apply Frank Slide failure wedge + splayed boulder debris apron
+  h += frankDelta(x, z).total;
+  h += 0.65 * (fbm(x * 0.13, z * 0.13, 3) - 0.5);
   return h;
 }
-window.SW_H = H;
-// baked copy of the lab patch: heights + hillshade on a 2 m grid, so the lab never calls H() per frame
-const GS = 2, GN = 261, G0 = -260, HG = new Float32Array(GN * GN), SG = new Uint8Array(GN * GN);
-let gridRow = 0;
-function bakeGrid(budget) { const t0 = performance.now();
-  while (gridRow < GN && performance.now() - t0 < budget) { const z = G0 + gridRow * GS; for (let i = 0; i < GN; i++) HG[gridRow * GN + i] = H(G0 + i * GS, z); gridRow++; }
-  if (gridRow >= GN && !SG[0]) for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-    const a = HG[j * GN + Math.max(0, i - 1)], b = HG[j * GN + Math.min(GN - 1, i + 1)], c = HG[Math.max(0, j - 1) * GN + i], d = HG[Math.min(GN - 1, j + 1) * GN + i];
-    const gx = (b - a) / (2 * GS), gz = (d - c) / (2 * GS), l = Math.hypot(-gx, 1, -gz);
-    SG[j * GN + i] = 1 + Math.round(254 * clamp((-gx * -0.5 / 1.0 + 0.707 - gz * -0.5) / l / 1.0)); }
-  return gridRow >= GN; }
-const Hq = (x, z) => { if (gridRow < GN) return H(x, z);                       // bilinear from the baked grid
-  const fx = clamp((x - G0) / GS, 0, GN - 1.001), fz = clamp((z - G0) / GS, 0, GN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * GN + i;
-  return (HG[k] * (1 - u) + HG[k + 1] * u) * (1 - v) + (HG[k + GN] * (1 - u) + HG[k + GN + 1] * u) * v; };
-const node = (X, Z) => { const i = clamp(Math.round((X - G0) / GS), 0, GN - 1), j = clamp(Math.round((Z - G0) / GS), 0, GN - 1); return j * GN + i; };
-const grad = (x, z) => { const e = 1; return [(H(x + e, z) - H(x - e, z)) / (2 * e), (H(x, z + e) - H(x, z - e)) / (2 * e)]; };
+window.SW_FRANK_H = H;
+window.SW_FRANK_DELTA = frankDelta;
+const grad = (x, z) => { const e = 1.2; return [(H(x + e, z) - H(x - e, z)) / (2 * e), (H(x, z + e) - H(x, z - e)) / (2 * e)]; };
 const slopeDeg = (x, z) => { const [gx, gz] = grad(x, z); return Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; };
-const LT = (() => { const v = [-0.5, 0.707, -0.5], l = Math.hypot(...v); return v.map(a => a / l); })();   // NW sun at 45°
-function shade(x, z) { const [gx, gz] = grad(x, z), l = Math.hypot(-gx, 1, -gz); return clamp((-gx * LT[0] + LT[1] - gz * LT[2]) / l); }
 
 // a small perspective camera: world → screen
 function cam(o) { const cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
@@ -314,235 +373,6 @@ function cam(o) { const cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.co
 const R = [], vis = new WeakMap();
 const io = new IntersectionObserver(es => es.forEach(e => vis.set(e.target, e.isIntersecting)), { rootMargin: '100px' });
 const reg = (el, fn) => { io.observe(el); R.push({ el, fn }); };
-
-// ---------- movement lab ----------
-const MODES = {
-  drive: { name: 'Truck', view: 'Truck · chase view', p: {
-    vmax: [70, 10, 120, 1, 'Top speed', 'km/h'], accel: [7, 1, 14, 0.5, 'Acceleration', 'm/s²'], steer: [35, 10, 60, 1, 'Steering lock', '°'], grade: [30, 10, 45, 1, 'Grade it can climb', '°'], boost: [1.6, 1, 2.5, 0.1, '4L boost', '×'] } },
-  heli:  { name: 'Heli',  view: 'Helicopter · chase view', p: {
-    vmax: [180, 30, 300, 5, 'Top speed', 'km/h'], climb: [10, 1, 20, 0.5, 'Climb rate', 'm/s'], yaw: [90, 15, 180, 5, 'Yaw rate', '°/s'], clear: [12, 3, 40, 1, 'Minimum clearance', 'm'], drift: [0.35, 0, 1, 0.05, 'Hover drift', ''] } },
-};
-const DEF = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, Object.fromEntries(Object.entries(m.p).map(([q, v]) => [q, v[0]]))]))));
-let P = JSON.parse(JSON.stringify(DEF));
-let mode = 'drive', kbd = false, hasPad = false;
-const st = { x: 20, z: 120, y: 0, yaw: 0.25, v: 0, vy: 0, vx: 0, steer: 0, alt: 18, trail: [] };
-function resetState() { Object.assign(st, { x: 20, z: 120, yaw: 0.25, v: 0, vy: 0, vx: 0, steer: 0, alt: 18, trail: [] }); st.y = Hq(st.x, st.z); }
-resetState();
-function renderModes() {
-  $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button type="button" data-m="${k}" aria-pressed="${k === mode}">${m.name}</button>`).join('');
-  $('params').innerHTML = Object.entries(MODES[mode].p).map(([q, v]) => `<div class="prm"><label for="p_${q}">${v[4]} <output id="o_${q}">${P[mode][q]}${v[5] ? ' ' + v[5] : ''}</output></label><input type="range" id="p_${q}" data-q="${q}" min="${v[1]}" max="${v[2]}" step="${v[3]}" value="${P[mode][q]}"></div>`).join('');
-  $('hint').textContent = (kbd ? (mode === 'heli' ? 'W/S climb · A/D yaw · arrows fly · ' : 'W/S throttle · A/D steer · Shift 4L · ') : '') + 'drag to look · wheel zoom';
-}
-renderModes();
-$('tuneBtn').onclick = e => { const t = $('tune'), open = t.hidden; t.hidden = !open; e.currentTarget.setAttribute('aria-expanded', open); e.currentTarget.classList.toggle('dark', open); };
-$('modes').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; renderModes(); st.v = st.vx = st.vy = 0; if (mode === 'heli') st.alt = 18; });
-$('params').addEventListener('input', e => { const q = e.target.dataset.q; if (!q) return; P[mode][q] = +e.target.value; const u = MODES[mode].p[q][5]; $('o_' + q).textContent = e.target.value + (u ? ' ' + u : ''); });
-$('reset').onclick = () => { P[mode] = { ...DEF[mode] }; renderModes(); resetState(); };
-
-// sticks, keys, gamepad
-const sticks = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } }, keys = {};
-let boost = false;
-function bindStick(el, S) { const knob = el.querySelector('.knob'); let id = null;
-  const upd = e => { const r = el.getBoundingClientRect(), rad = r.width * 0.33; let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy); if (d > rad) { dx *= rad / d; dy *= rad / d; }
-    S.x = dx / rad; S.y = -dy / rad; knob.style.transition = 'none'; knob.style.transform = `translate(${dx}px,${dy}px)`; };
-  el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); upd(e); e.preventDefault(); });
-  el.addEventListener('pointermove', e => { if (e.pointerId === id) upd(e); });
-  const end = e => { if (e.pointerId !== id) return; id = null; S.x = S.y = 0; knob.style.transition = 'transform .3s cubic-bezier(.34,1.56,.64,1)'; knob.style.transform = ''; };
-  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
-bindStick($('stickL'), sticks.L); bindStick($('stickR'), sticks.R);
-$('boost').onclick = e => { boost = !boost; e.currentTarget.setAttribute('aria-pressed', boost); };
-const labSec = $('lab');
-const labActive = () => { const r = labSec.getBoundingClientRect(); return r.top < innerHeight * 0.5 && r.bottom > innerHeight * 0.5; };
-const kbdBtn = $('kbd');
-$('stage').addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail) b.blur(); });   // mouse clicks don't leave a focus ring (and Space won't re-press the button)
-function padUI() { hasPad = !!(navigator.getGamepads && [...navigator.getGamepads()].some(g => g)); kbdBtn.hidden = hasPad; $('padState').textContent = hasPad ? 'Xbox controller connected' : ''; if (hasPad) kbd = false; }
-kbdBtn.onclick = () => { kbd = !kbd; kbdBtn.setAttribute('aria-pressed', kbd); kbdBtn.textContent = 'Keyboard: ' + (kbd ? 'on' : 'off'); renderModes(); for (const k in keys) keys[k] = 0; };
-addEventListener('gamepadconnected', padUI); addEventListener('gamepaddisconnected', padUI); padUI();
-addEventListener('keydown', e => { if (!kbd || hasPad || !labActive() || e.target.closest('input,textarea,select')) return; const k = e.key.toLowerCase(); keys[k] = 1;
-  if (k === 'r') resetState(); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; });
-function input() {
-  let lx = sticks.L.x + (keys.d || 0) - (keys.a || 0), ly = sticks.L.y + (keys.w || 0) - (keys.s || 0);
-  let rx = sticks.R.x + (keys.arrowright || 0) - (keys.arrowleft || 0), ry = sticks.R.y + (keys.arrowup || 0) - (keys.arrowdown || 0);
-  let b = boost || keys.shift;
-  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g) : null;
-  if (gp) { const dz = v => Math.abs(v) < 0.15 ? 0 : v; lx += dz(gp.axes[0]); ly -= dz(gp.axes[1]); rx += dz(gp.axes[2] || 0); ry -= dz(gp.axes[3] || 0); b = b || (gp.buttons[7] && gp.buttons[7].value > 0.3); }
-  return { lx: clamp(lx, -1, 1), ly: clamp(ly, -1, 1), rx: clamp(rx, -1, 1), ry: clamp(ry, -1, 1), b };
-}
-const D2R = Math.PI / 180;
-function step(dt) {
-  const I = input(), p = P[mode];
-  const fx = Math.sin(st.yaw), fz = -Math.cos(st.yaw);                     // forward (yaw 0 = north)
-  const gradAlong = (Hq(st.x + fx, st.z + fz) - Hq(st.x - fx, st.z - fz)) / 2;
-  const gradDeg = Math.atan(gradAlong) / D2R;
-  let warn = '';
-  if (mode === 'walk') {
-    st.yaw += I.lx * p.turn * D2R * dt;
-    let sp = (I.b ? p.sprint : p.speed);
-    const want = I.ly * sp, side = I.rx * sp * 0.7;
-    if (gradDeg > p.climb && want > 0) { warn = 'Too steep to climb'; st.v = lerp(st.v, 0, clamp(dt * 6)); } else st.v = lerp(st.v, want, clamp(dt * 8));
-    st.vx = lerp(st.vx, side, clamp(dt * 8));
-    st.x += (fx * st.v + Math.cos(st.yaw) * st.vx) * dt; st.z += (fz * st.v + Math.sin(st.yaw) * st.vx) * dt;
-    st.y = Hq(st.x, st.z);
-  } else if (mode === 'drive') {
-    const vmax = p.vmax / 3.6 * (I.b ? 1.15 : 1);
-    st.steer = lerp(st.steer, I.lx * p.steer * D2R / (1 + Math.abs(st.v) / 25), clamp(dt * 9));
-    let a = I.ly * p.accel * (I.b ? p.boost : 1) - 9.81 * Math.sin(Math.atan(gradAlong)) * 0.9;   // throttle minus the slope pulling back
-    if (Math.abs(gradDeg) > p.grade) { warn = gradDeg > 0 ? 'Wheels spinning: grade too steep' : 'Sliding: too steep downhill'; a -= Math.sign(gradDeg) * 3; }
-    if (!I.ly) a -= Math.sign(st.v) * Math.min(Math.abs(st.v) / dt, 2.5);                       // rolling resistance / engine braking
-    st.v = clamp(st.v + a * dt, -vmax * 0.4, vmax);
-    st.yaw += st.v / 3.4 * Math.tan(st.steer) * dt;                                              // bicycle model, 3.4 m wheelbase
-    st.x += fx * st.v * dt; st.z += fz * st.v * dt; st.y = Hq(st.x, st.z);
-  } else {
-    st.yaw += I.lx * p.yaw * D2R * dt;
-    const vmax = p.vmax / 3.6 * (I.b ? 1.3 : 1);
-    st.v = lerp(st.v, I.ry * vmax, clamp(dt * 2.2)); st.vx = lerp(st.vx, I.rx * vmax * 0.5, clamp(dt * 2.2));
-    st.alt += I.ly * p.climb * dt;
-    const drift = p.drift * (Math.sin(performance.now() / 900) * 0.6);
-    st.x += (fx * st.v + Math.cos(st.yaw) * (st.vx + drift)) * dt; st.z += (fz * st.v + Math.sin(st.yaw) * (st.vx + drift)) * dt;
-    const g = Hq(st.x, st.z); if (st.alt < p.clear) { st.alt = lerp(st.alt, p.clear, clamp(dt * 3)); warn = 'Holding minimum clearance'; }
-    st.alt = Math.min(st.alt, 150); st.y = g + st.alt;
-  }
-  // stay on the patch
-  if (Math.abs(st.x) > 250 || Math.abs(st.z) > 250) { st.x = clamp(st.x, -250, 250); st.z = clamp(st.z, -250, 250); st.v *= -0.2; }
-  return { gradDeg, warn, I };
-}
-// little shaded models: boxes and ellipsoids, faces sorted far → near, lit from the NW like the hillshade
-const LV = [-0.5, 0.75, -0.43];
-function hull(pts) { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], up = []; for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
-  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-  return lo.slice(0, -1).concat(up.slice(0, -1)); }
-const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(Math.min(255, c * k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
-function drawVehicle(x, C, t) {
-  const cy = Math.cos(st.yaw), sy = Math.sin(st.yaw), tilt = mode === 'heli' ? -Math.min(0.25, st.v / 120) : 0;
-  const rot = (lx, ly, lz) => { const ly2 = ly * Math.cos(tilt) - lz * Math.sin(tilt), lz2 = ly * Math.sin(tilt) + lz * Math.cos(tilt); return [lx * cy - lz2 * sy, ly2, lx * sy + lz2 * cy]; };
-  const W = (lx, ly, lz) => { const r = rot(lx, ly, lz); return C(st.x + r[0], st.y + r[1], st.z + r[2]); };
-  const faces = [];
-  const box = (x0, x1, y0, y1, z0, z1, col) => {
-    const P = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].map(p => W(...p));
-    for (const [f, n] of [[[0, 1, 2, 3], [0, 0, -1]], [[5, 4, 7, 6], [0, 0, 1]], [[4, 0, 3, 7], [-1, 0, 0]], [[1, 5, 6, 2], [1, 0, 0]], [[3, 2, 6, 7], [0, 1, 0]], [[4, 5, 1, 0], [0, -1, 0]]]) {
-      const q = f.map(k => P[k]); const a = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
-      if (a >= 0) continue;                                              // facing away
-      const wn = rot(...n), l = Math.max(0, wn[0] * LV[0] + wn[1] * LV[1] + wn[2] * LV[2]);
-      faces.push([q.reduce((s, p) => s + p[2], 0) / 4, q, tint(col, 0.62 + 0.5 * l)]); } };
-  const poly = (V, F, col, c0) => {                                       // convex solid from local verts + faces; normals point away from c0
-    const P = V.map(p => W(...p));
-    for (const f of F) { const a0 = V[f[0]], a1 = V[f[1]], a2 = V[f[2]], u = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]], v = [a2[0] - a0[0], a2[1] - a0[1], a2[2] - a0[2]];
-      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const m = Math.hypot(...n) || 1; n = n.map(q => q / m);
-      const fc = [0, 1, 2].map(k => f.reduce((s, i) => s + V[i][k], 0) / f.length);
-      if (n[0] * (fc[0] - c0[0]) + n[1] * (fc[1] - c0[1]) + n[2] * (fc[2] - c0[2]) < 0) n = n.map(q => -q);
-      const wn = rot(...n), cam = W(...fc), ep = W(fc[0] + n[0] * 0.05, fc[1] + n[1] * 0.05, fc[2] + n[2] * 0.05);
-      if (ep[2] >= cam[2]) continue;                                     // facing away from the camera
-      const l = Math.max(0, wn[0] * LV[0] + wn[1] * LV[1] + wn[2] * LV[2]);
-      faces.push([cam[2], f.map(i => P[i]), tint(col, 0.62 + 0.5 * l)]); } };
-  const wheel = (wx, wz, r, hw, side) => {                               // tyre: 14-sided cylinder along x, plus a grey hub on the outside
-    const N = 14, V = [], F = [], o = [];
-    for (let k = 0; k < N; k++) { const a = k / N * 6.283; V.push([wx - hw, r + r * Math.sin(a), wz + r * Math.cos(a)], [wx + hw, r + r * Math.sin(a), wz + r * Math.cos(a)]); }
-    for (let k = 0; k < N; k++) F.push([2 * k, 2 * k + 1, 2 * ((k + 1) % N) + 1, 2 * ((k + 1) % N)]);
-    F.push([...Array(N).keys()].map(k => 2 * k), [...Array(N).keys()].map(k => 2 * k + 1));
-    poly(V, F, '#1c1f22', [wx, r, wz]);
-    const hx = wx + side * (hw + 0.01), H2 = []; for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; H2.push([hx, r + r * 0.55 * Math.sin(a), wz + r * 0.55 * Math.cos(a)]); }
-    const hp = H2.map(p => W(...p)), hc = W(hx + side * 0.1, r, wz), h0 = W(hx, r, wz);
-    if (hc[2] < h0[2]) faces.push([h0[2] - 0.01, hp, '#9aa3a8']); };
-  const blob = (cx, cy0, cz, rx, ry, rz, col, keep) => {                  // ellipsoid: 2D hull of projected samples, shaded toward the light
-    const pts = []; for (let i = 0; i < 10; i++) for (let j = 0; j <= 6; j++) { const a = i / 10 * 6.283, b = j / 6 * Math.PI - Math.PI / 2;
-      if (keep && !keep(Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a))) continue;
-      pts.push(W(cx + rx * Math.cos(b) * Math.cos(a), cy0 + ry * Math.sin(b), cz + rz * Math.cos(b) * Math.sin(a))); }
-    const c = W(cx, cy0, cz), lit = W(cx - rx * 0.4, cy0 + ry * 0.5, cz - rz * 0.2);
-    faces.push([c[2], hull(pts), col, lit]); };
-  if (mode === 'drive') {
-    // pickup, front toward -z: round tyres, low hood, raked windshield, open bed with walls
-    for (const [wx, wz, sd] of [[-0.86, -1.72, -1], [0.86, -1.72, 1], [-0.86, 1.78, -1], [0.86, 1.78, 1]]) wheel(wx, wz, 0.43, 0.15, sd);
-    box(-0.8, 0.8, 0.36, 0.56, -2.6, 2.7, '#2a2f33');                      // frame
-    box(-1.0, 1.0, 0.42, 0.68, -2.95, -2.72, '#2f3438');                   // front bumper
-    box(-1.0, 1.0, 0.45, 0.66, 2.78, 2.95, '#2f3438');                     // rear bumper
-    box(-0.98, 0.98, 0.62, 1.22, -2.75, -1.05, '#ecece7');                 // hood + fenders
-    box(-0.7, 0.7, 0.72, 1.12, -2.77, -2.74, '#30383d');                   // grille
-    box(-0.98, 0.98, 0.62, 1.32, -1.05, 0.62, '#ecece7');                  // cab lower
-    poly([[-0.95, 1.32, -1.05], [0.95, 1.32, -1.05], [0.95, 1.32, 0.6], [-0.95, 1.32, 0.6], [-0.86, 1.96, -0.42], [0.86, 1.96, -0.42], [0.86, 1.96, 0.56], [-0.86, 1.96, 0.56]],
-      [[0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], '#25313a', [0, 1.6, -0.2]);     // glasshouse (front + rear + side windows)
-    box(-0.87, 0.87, 1.96, 2.04, -0.45, 0.58, '#f3f3ee');                  // roof
-    box(-0.98, -0.88, 0.62, 1.34, 0.66, 2.82, '#ecece7');                  // bed walls
-    box(0.88, 0.98, 0.62, 1.34, 0.66, 2.82, '#ecece7');
-    box(-0.88, 0.88, 0.62, 1.34, 2.72, 2.82, '#ecece7');                   // tailgate
-    box(-0.88, 0.88, 0.62, 0.74, 0.66, 2.72, '#3a4248');                   // bed floor
-    const decal = (V, col) => poly(V, [[0, 1, 2, 3]], col, [0, 1, 0]);     // flat panels on the outside of the body, culled when facing away
-    for (const sx of [-0.985, 0.985]) decal([[sx, 0.86, -2.76], [sx, 0.86, 2.83], [sx, 0.93, 2.83], [sx, 0.93, -2.76]], '#e0a43a');   // side stripes
-    for (const hx of [-0.74, 0.74]) decal([[hx - 0.18, 0.98, -2.77], [hx + 0.18, 0.98, -2.77], [hx + 0.18, 1.1, -2.77], [hx - 0.18, 1.1, -2.77]], '#fff4d6');   // headlights
-    box(-1.12, -0.98, 1.36, 1.5, -1.0, -0.88, '#2f3438'); box(0.98, 1.12, 1.36, 1.5, -1.0, -0.88, '#2f3438');   // mirrors
-    box(-0.98, -0.88, 0.98, 1.08, 2.83, 2.86, '#c0392b'); box(0.88, 0.98, 0.98, 1.08, 2.83, 2.86, '#c0392b');   // tail lights
-    box(-0.6, 0.6, 2.04, 2.12, -0.3, 0.1, '#e0a43a');                      // light bar
-  } else if (mode === 'heli') {
-    const g = C(st.x, Hq(st.x, st.z), st.z); x.fillStyle = 'rgba(29,42,49,.16)'; x.beginPath(); x.ellipse(g[0], g[1], g[3] * 4, g[3] * 1.6, 0, 0, 7); x.fill();
-    x.strokeStyle = 'rgba(29,42,49,.25)'; x.setLineDash([2, 4]); x.beginPath(); const b0 = W(0, -1.3, 0); x.moveTo(b0[0], b0[1]); x.lineTo(g[0], g[1]); x.stroke(); x.setLineDash([]);
-    for (const s of [-1, 1]) { box(s * 0.98, s * 0.98 + s * 0.08, -1.35, -1.27, -1.6, 1.8, '#2b3035'); box(s * 0.85, s * 0.85 + s * 0.07, -1.3, -0.6, -0.7, -0.6, '#2b3035'); box(s * 0.85, s * 0.85 + s * 0.07, -1.3, -0.6, 0.9, 1, '#2b3035'); }
-    box(-0.16, 0.16, 0.2, 0.55, 1.4, 6.8, '#e0a43a');                       // tail boom
-    box(-0.05, 0.05, 0.3, 1.6, 6.5, 7.2, '#d2952f');                        // fin
-    box(-0.85, 0.85, 0.36, 0.42, 6.0, 6.4, '#f1f1ec');                      // stabiliser
-    blob(0, 0.1, 0.2, 1.05, 1.0, 1.95, '#e0a43a');                          // cabin
-    blob(0, 0.32, -0.7, 0.88, 0.7, 1.1, '#24313a', (a, b, c) => c < 0.1 && b > -0.3);   // canopy
-    box(-0.45, 0.45, 0.9, 1.35, -0.3, 1.3, '#f1f1ec');                      // engine cowl
-  } else {
-    box(-0.2, -0.04, 0, 0.88, -0.11, 0.11, '#2b3035'); box(0.04, 0.2, 0, 0.88, -0.11, 0.11, '#2b3035');   // legs
-    box(-0.27, 0.27, 0.88, 1.5, -0.16, 0.16, '#e0a43a');                    // vest
-    box(-0.38, -0.27, 0.9, 1.46, -0.07, 0.07, '#e0a43a'); box(0.27, 0.38, 0.9, 1.46, -0.07, 0.07, '#e0a43a');
-    blob(0, 1.66, 0, 0.13, 0.15, 0.13, '#d9b38c');                          // head
-    blob(0, 1.78, 0, 0.19, 0.09, 0.2, '#f6f6f0', (a, b) => b > -0.1);       // hard hat
-  }
-  faces.sort((a, b) => b[0] - a[0]);
-  for (const f of faces) {
-    x.beginPath(); f[1].forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
-    if (f[3]) { const g = x.createRadialGradient(f[3][0], f[3][1], 0, f[3][0], f[3][1], Math.max(4, f[3][3] * 2.4)); g.addColorStop(0, tint(f[2], 1.25)); g.addColorStop(1, tint(f[2], 0.7)); x.fillStyle = g; }
-    else x.fillStyle = f[2];
-    x.strokeStyle = 'rgba(29,42,49,.5)'; x.lineWidth = 0.8; x.fill(); x.stroke(); }
-  if (mode === 'heli') {                                                     // rotor on top
-    const r = W(0, 1.8, 0.3), ang = t * 40; x.fillStyle = 'rgba(29,42,49,.07)'; x.beginPath();
-    for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.283, q = W(Math.cos(a) * 5.1, 1.8, 0.3 + Math.sin(a) * 5.1); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); } x.fill();
-    x.strokeStyle = 'rgba(29,42,49,.75)'; x.lineWidth = Math.max(1.2, r[3] * 0.18); x.lineCap = 'round';
-    for (const o of [0, Math.PI / 2]) { const a = W(Math.cos(ang + o) * 5.1, 1.8, 0.3 + Math.sin(ang + o) * 5.1), c = W(-Math.cos(ang + o) * 5.1, 1.8, 0.3 - Math.sin(ang + o) * 5.1); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(c[0], c[1]); x.stroke(); }
-  }
-}
-const labCv = $('labCv');
-let camYaw = st.yaw, lastT = 0;
-const look = { yaw: 0, pitch: 0, zoom: 1, drag: null };                    // mouse: drag to orbit, wheel to zoom, double-click to reset
-labCv.addEventListener('pointerdown', e => { look.drag = { x: e.clientX, y: e.clientY }; labCv.setPointerCapture(e.pointerId); labCv.style.cursor = 'grabbing'; });
-labCv.addEventListener('pointermove', e => { if (!look.drag) return; look.yaw -= (e.clientX - look.drag.x) * 0.008; look.pitch = clamp(look.pitch + (e.clientY - look.drag.y) * 0.004, -0.3, 0.9); look.drag = { x: e.clientX, y: e.clientY }; });
-const endLook = () => { look.drag = null; labCv.style.cursor = 'grab'; };
-labCv.addEventListener('pointerup', endLook); labCv.addEventListener('pointercancel', endLook);
-labCv.addEventListener('wheel', e => { e.preventDefault(); look.zoom = clamp(look.zoom * Math.exp(e.deltaY * 0.0012), 0.35, 3); }, { passive: false });
-labCv.addEventListener('dblclick', () => { look.yaw = look.pitch = 0; look.zoom = 1; });
-labCv.style.cursor = 'grab';
-const GREY = Array.from({ length: 256 }, (_, g) => `rgb(${g},${g},${Math.max(0, g - 4)})`);
-reg(labCv, (t, dt) => {
-  const S = step(dt);
-  const [x, w, h] = fit(labCv);
-  camYaw += (((st.yaw - camYaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * clamp(dt * 3);
-  const pitch = (mode === 'heli' ? 0.42 : 0.38) + look.pitch, cyaw = camYaw + look.yaw, base = (mode === 'heli' ? 60 : mode === 'drive' ? 36 : 18) * look.zoom;
-  const back = base * Math.cos(pitch), up = base * Math.sin(pitch);
-  const o = { x: st.x - Math.sin(cyaw) * back, z: st.z + Math.cos(cyaw) * back, y: st.y + up, yaw: cyaw, pitch, f: Math.min(w, h * 1.6) * 0.9, cx: w / 2, cy: h * 0.45 };
-  const C = cam(o);
-  // terrain patch: hillshaded quads, far to near, snapped to the grid so it doesn't swim
-  if (gridRow < GN) bakeGrid(8);
-  const baked = gridRow >= GN, N = w < 600 ? 44 : 60, sp = baked ? (mode === 'heli' ? 4 : 2) : 4;
-  const cxg = Math.round(st.x / sp) * sp, czg = Math.round(st.z / sp) * sp;
-  const fx = Math.sin(cyaw), fz = -Math.cos(cyaw);
-  const cells = [];
-  for (let i = -N / 2; i < N / 2; i++) for (let j = -N / 2; j < N / 2; j++) { const X = cxg + i * sp, Z = czg + j * sp; cells.push([X, Z, (X - o.x) * fx + (Z - o.z) * fz]); }
-  cells.sort((a, b) => b[2] - a[2]);
-  const hc = new Map(); const hv = baked ? (X, Z) => HG[node(X, Z)] : (X, Z) => { const k = X * 1e4 + Z; let v = hc.get(k); if (v === undefined) { v = H(X, Z); hc.set(k, v); } return v; };
-  for (const [X, Z, d] of cells) {
-    if (d < 2) continue;
-    const a = C(X, hv(X, Z), Z), b = C(X + sp, hv(X + sp, Z), Z), c = C(X + sp, hv(X + sp, Z + sp), Z + sp), e = C(X, hv(X, Z + sp), Z + sp);
-    const s = baked ? (SG[node(X + sp / 2, Z + sp / 2)] - 1) / 254 : shade(X + sp / 2, Z + sp / 2), fade = clamp(1 - (d - 60) / (N * sp * 0.6)), k = 0.35 + 0.65 * fade;
-    const g = Math.round((70 + 170 * s) * k + 226 * (1 - k));                    // fade toward the stage colour, opaque so the seams don't show
-    x.fillStyle = x.strokeStyle = GREY[g];
-    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(c[0], c[1]); x.lineTo(e[0], e[1]); x.closePath(); x.fill(); x.stroke();
-  }
-  drawVehicle(x, C, t);
-  if (S.warn) { x.font = '500 12px "JetBrains Mono", monospace'; x.fillStyle = '#b4471f'; x.fillText(S.warn.toUpperCase(), 14, h - 34); }
-
-});
 
 // ---------- failure: side profile of a cliff letting go, scrubbed by scroll ----------
 // Everything is a pure function of scroll progress p, so scrolling back rewinds it.
@@ -656,29 +486,30 @@ reg(swCv, t => {
 const terSec = $('ter'), terCv = $('terCv'), hsWrap = $('hsWrap');
 const relief = (x0, z0, r) => { let lo = 1e9, hi = -1e9; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const v = H(x0 + i * r / 4, z0 + j * r / 4); lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
 const HS = [
-  { n: 'Head scarp', x: 30, z: -124, why: 'Fresh, steep, arcuate drop at the crown' },
-  { n: 'Flank scarp', x: -46, z: -60, why: 'Side wall where the slide sheared past the slope' },
-  { n: 'Hummocky body', x: 22, z: 10, why: 'Lumpy ground, ponding in the hollows' },
-  { n: 'Toe bulge', x: 34, z: 92, why: 'Debris pushing out onto the valley floor' },
-  { n: 'Ribbed gullies', x: -150, z: -40, why: 'Parallel chutes cut into the valley wall' },
+  { n: 'Turtle Mountain scar', x: 0, z: -135, why: 'Wedge-shaped limestone headwall released in 1903' },
+  { n: 'North Peak', x: -120, z: -170, why: 'Intact Paleozoic limestone ridge flanking the scar' },
+  { n: 'Lateral levee', x: -72, z: 36, why: 'Raised boulder bank confining the avalanche track' },
+  { n: 'Boulder debris fan', x: 16, z: 76, why: 'Splayed limestone hummocks & transverse ridges' },
+  { n: 'Crowsnest valley toe', x: 38, z: 146, why: 'Distal runout apron reaching across the valley floor' },
 ];
 HS.forEach(s => { s.slope = slopeDeg(s.x, s.z); s.rel = relief(s.x, s.z, 30);
   const el = document.createElement('div'); el.className = 'hs';
   el.innerHTML = `<span class="dot"></span><div class="lbl"><strong></strong><span></span><dl><dt>Slope</dt><dd>${s.slope.toFixed(0)}°</dd><dt>Relief in 30 m</dt><dd>${s.rel.toFixed(1)} m</dd></dl></div>`;
   el.querySelector('strong').textContent = s.n; el.querySelector('.lbl span').textContent = s.why; hsWrap.appendChild(el); s.el = el; });
 const prog = sec => { const r = sec.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); };
+const VE_TER = 1.15;
 reg(terCv, t => {
   const [x, w, h] = fit(terCv), p = prog(terSec);
-  const o = { x: 10 + p * 30, y: 400 - p * 40, z: 480 - p * 60, yaw: -0.04 + p * 0.07, pitch: 0.56, f: Math.min(w * 1.3, h * 2.0), cx: w * 0.55, cy: h * 0.47 };
+  const o = { x: 20 + p * 35, y: 420 - p * 40, z: 540 - p * 65, yaw: -0.05 + p * 0.08, pitch: 0.56, f: Math.min(w * 1.25, h * 1.9), cx: w * 0.54, cy: h * 0.49 };
   const C = cam(o), rows = w < 700 ? 70 : 110, cols = w < 700 ? 90 : 150;
   const shown = Math.ceil(clamp(p / 0.55) * rows);
   for (let r = 0; r < shown; r++) {
-    const z = -210 + r * (370 / rows); x.beginPath();
-    for (let c = 0; c <= cols; c++) { const X = -170 + c * (400 / cols), q = C(X, H(X, z) * VE, z); c ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); }
+    const z = -225 + r * (410 / rows); x.beginPath();
+    for (let c = 0; c <= cols; c++) { const X = -210 + c * (420 / cols), q = C(X, H(X, z) * VE_TER, z); c ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); }
     x.strokeStyle = r === shown - 1 && shown < rows ? '#c98b22' : `rgba(29,42,49,${0.2 + 0.45 * r / rows})`; x.lineWidth = r === shown - 1 && shown < rows ? 2 : 1; x.stroke();
   }
-  HS.forEach((s, i) => { const q = C(s.x, H(s.x, s.z) * VE, s.z); s.el.style.transform = `translate(${q[0]}px,${q[1]}px)`; s.el.dataset.side = q[0] > w * 0.62 ? 'l' : 'r'; s.el.dataset.v = q[1] < h * 0.3 ? 'b' : q[1] > h - 150 ? 'a' : 't';
-    s.el.classList.toggle('show', p > 0.45 + i * 0.08 || (p > 0.5 && s.z < -210 + shown * (370 / rows))); });
+  HS.forEach((s, i) => { const q = C(s.x, H(s.x, s.z) * VE_TER, s.z); s.el.style.transform = `translate(${q[0]}px,${q[1]}px)`; s.el.dataset.side = q[0] > w * 0.62 ? 'l' : 'r'; s.el.dataset.v = q[1] < h * 0.3 ? 'b' : q[1] > h - 150 ? 'a' : 't';
+    s.el.classList.toggle('show', p > 0.45 + i * 0.08 || (p > 0.5 && s.z < -225 + shown * (410 / rows))); });
 });
 
 // ---------- loop ----------
@@ -714,8 +545,8 @@ const SHOTS = [
   { id: 'drive',  num: '01', short: 'Drive',    title: '01 · Truck & Cab POV',      dur: 6.5 },
   { id: 'argo',   num: '02', short: 'Argo',     title: '02 · Argo 8×8 Pan',         dur: 5.5 },
   { id: 'field',  num: '03', short: 'Readings', title: '03 · Water Level & SAA',    dur: 6.5 },
-  { id: 'heli',   num: '04', short: 'Heli POV', title: '04 · Helicopter Cockpit',   dur: 6.5 },
-  { id: 'change', num: '05', short: 'Change',   title: '05 · LiDAR Change Sweep',   dur: 5.5 },
+  { id: 'heli',   num: '04', short: 'Heli POV', title: '04 · Pilot & Cockpit POV',  dur: 7.0 },
+  { id: 'change', num: '05', short: 'Change',   title: '05 · Frank Slide Change',   dur: 5.5 },
   { id: 'crew',   num: '06', short: 'Crew',     title: '06 · Multiplayer Crew',     dur: 5.5 },
 ];
 const CUTS = [];
@@ -747,42 +578,10 @@ scene.fog = new THREE.Fog(0x162230, 260, 960);
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 3000);
 scene.add(camera);
 
-// ---------- landslide terrain (high-res smooth hillshade + Cambio-style change detection) ----------
+// ---------- Frank Slide (Turtle Mountain) terrain shared with Anatomy section ----------
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-const vn = (x, y) => {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-};
-const fbm = (x, y, o = 4) => { let s = 0, a = 0.5; for (let i = 0; i < o; i++) { s += a * vn(x, y); x *= 2.03; y *= 2.03; a *= 0.5; } return s; };
-
-function slideDelta(x, z) {
-  const lx = (x - 30) / 78, lz = (z + 10) / 118;
-  const e = Math.hypot(lx * (1 + 0.25 * lz), lz) + 0.16 * (fbm(x * 0.018, z * 0.018, 3) - 0.5);
-  const inside = 1 - (lz < 0 ? ss(0.9, 0.99, e) : ss(0.8, 1.25, e));
-  const k = clamp((lz + 1) / 2);
-  const loss = inside * (-15 * Math.pow(1 - k, 1.6));
-  const gain = 7 * ss(0.55, 0.95, k) * (1 - ss(0.7, 1.3, e)) * ss(0.2, 0.5, lz);
-  const blocks = Math.sin((e * 10 + 1.5 * fbm(x * 0.03, z * 0.03, 2)) * 3.1) * ss(0, -0.55, lz) * ss(0.35, 0.8, e);
-  const rough = inside * (2.2 * blocks + 7 * (fbm(x * 0.045 + 3, z * 0.045, 3) - 0.5) * ss(0.25, 0.6, k) + 1.2 * Math.max(0, Math.sin(lz * 26 + 2.5 * Math.sin(lx * 3))) * ss(0.65, 0.9, k));
-  return { inside, loss, gain, total: loss + gain + rough };
-}
-function H(x, z) {
-  let h = 64 * Math.pow(ss(130, -150, z), 1.25);
-  h += 20 * ss(-150, -172, z + 6 * Math.sin(x * 0.03));
-  h += fbm(x * 0.006 + 7, z * 0.006, 3) * 16 - 8;
-  h -= 3.5 * Math.exp(-(((z - 175 + 9 * Math.sin(x * 0.025)) / 10) ** 2));
-  const wall = ss(90, 40, z) * ss(-160, -120, z);
-  const gx = x + 5 * Math.sin(z * 0.05) + 10 * (fbm(x * 0.01, z * 0.01, 2) - 0.5), gi = Math.floor(gx / 24);
-  const dg = (((gx % 24) + 24) % 24) - 12, gr = hash(gi, 3);
-  h -= (5 + 6 * gr) * Math.exp(-((dg / (3.2 + 2.5 * hash(gi, 9))) ** 2)) * wall * ss(-50, -95, x) * ss(-130 + 60 * gr, -95 + 60 * gr, -z);
-  const de = (((x * 0.7 + z * 0.3) % 40) + 40) % 40 - 20;
-  h -= 6 * Math.exp(-((de / 6) ** 2)) * wall * ss(110, 150, x);
-  h += slideDelta(x, z).total;
-  h += 0.65 * (fbm(x * 0.13, z * 0.13, 3) - 0.5);
-  return h;
-}
+const H = window.SW_FRANK_H;
+const frankDelta = window.SW_FRANK_DELTA;
 
 const SIZE = 560, CELLS = 240, CELL = SIZE / CELLS, TN = CELLS + 1;
 const HG = new Float32Array(TN * TN);
@@ -802,7 +601,7 @@ const P = tg.attributes.position;
 for (let i = 0; i < P.count; i++) P.setY(i, hAt(P.getX(i), P.getZ(i)));
 tg.computeVertexNormals();
 
-// Bake crisp 512x512 smooth LiDAR hillshade + Cambio-style Change Detection DataTextures
+// Bake crisp 512x512 smooth LiDAR hillshade + Frank Slide Pre/Post Change Detection DataTextures
 const TEX_N = 512;
 const { hillTex, chgTex } = (() => {
   const hPx = new Uint8Array(TEX_N * TEX_N * 4);
@@ -819,23 +618,24 @@ const { hillTex, chgTex } = (() => {
       const gz = (hAt(x, z + 1.2) - hAt(x, z - 1.2)) / 2.4;
       const inv = 1 / Math.hypot(-gx, 1, -gz);
       const sh = clamp((-gx * lx + ly - gz * lz) * inv);
-      const v = 76 + 172 * sh;
+      const sd = frankDelta(x, z);
+      const rock = clamp(sd.scarMask * 1.15 + sd.fanEnv * 0.95);
+      // Pale limestone contrast on the scar & boulder fan over crisp survey hillshade
+      const v = (72 + 174 * sh) * (0.94 + 0.14 * rock);
       const o = (j * TEX_N + i) * 4;
-      // Subtle cool-warm survey hillshade
-      hPx[o] = Math.min(255, v * 0.99);
-      hPx[o + 1] = Math.min(255, v);
-      hPx[o + 2] = Math.min(255, v * 0.97);
+      hPx[o] = Math.min(255, v * (0.96 + 0.04 * rock));
+      hPx[o + 1] = Math.min(255, v * (0.99 + 0.01 * rock));
+      hPx[o + 2] = Math.min(255, v * (0.95 + 0.04 * rock));
       hPx[o + 3] = 255;
 
-      // Change detection texture: blue scarp depletion + red toe accumulation over pale hillshade
-      const sd = slideDelta(x, z);
-      const dz = sd.loss * 0.24 + sd.gain * 0.42;
-      let r = v * 0.96, g = v * 0.96, b = v * 0.95;
+      // Change detection texture: deep blue Turtle Mountain failure wedge + red/amber splayed debris apron
+      const dz = sd.loss * 0.095 + sd.gain * 0.14;
+      let r = v * 0.94, g = v * 0.94, b = v * 0.93;
       const ad = Math.abs(dz);
-      if (ad > 0.22) {
-        const cls = Math.min(5, Math.floor((ad - 0.22) / 0.36));
+      if (ad > 0.25) {
+        const cls = Math.min(5, Math.floor((ad - 0.25) / 0.42));
         const pal = (dz < 0 ? lossRGB : gainRGB)[cls];
-        const f = 0.80 + 0.28 * sh, op = clamp((ad - 0.22) / 0.35) * 0.92;
+        const f = 0.78 + 0.30 * sh, op = clamp((ad - 0.25) / 0.42) * 0.92;
         r += (pal[0] * f - r) * op; g += (pal[1] * f - g) * op; b += (pal[2] * f - b) * op;
       }
       cPx[o] = Math.min(255, r); cPx[o + 1] = Math.min(255, g); cPx[o + 2] = Math.min(255, b); cPx[o + 3] = 255;
@@ -875,19 +675,47 @@ terrainMat.onBeforeCompile = sh => {
 const terrain = new THREE.Mesh(tg, terrainMat);
 scene.add(terrain);
 
-// Lightweight foothills conifers (2 instanced draw calls, placed outside the road & slide body)
+// Iconic Frank Slide angular limestone boulders scattered across the splayed debris fan (1 instanced draw call)
+{
+  const bPts = [];
+  for (let i = 0; i < 950 && bPts.length < 230; i++) {
+    const x = (hash(i * 3.1, 4.7) - 0.5) * 340, z = -22 + hash(i * 2.9, 9.3) * 195;
+    const sd = frankDelta(x, z);
+    if (sd.fanEnv < 0.28) continue;
+    if (Math.hypot(x - 104, z - 132) < 16) continue;                  // clear of monitoring bench
+    if (Math.hypot(x - 60, z - 90) < 14) continue;                    // clear of Argo climb track
+    const s = 0.9 + Math.pow(hash(i, 21), 2.2) * 4.2;                 // mix of cobbles & house-sized limestone blocks
+    bPts.push([x, hAt(x, z), z, s, hash(i, 31) * 6.28, hash(i, 37) * 6.28]);
+  }
+  const bGeo = new THREE.DodecahedronGeometry(1, 0);
+  const bMat = new THREE.MeshLambertMaterial({ color: 0xc9cdd0, flatShading: true });
+  const bMesh = new THREE.InstancedMesh(bGeo, bMat, bPts.length);
+  const dm = new THREE.Object3D();
+  bPts.forEach(([x, y, z, s, rx, ry], i) => {
+    dm.position.set(x, y + s * 0.28, z);
+    dm.scale.set(s * 1.15, s * 0.72, s * 0.95);
+    dm.rotation.set(rx, ry, rx * 0.5);
+    dm.updateMatrix();
+    bMesh.setMatrixAt(i, dm.matrix);
+  });
+  scene.add(bMesh);
+}
+
+// Foothills conifers framing the untouched flanks & valley margins (leaving the Frank Slide scar & boulder fan bare)
 {
   const pts = [];
-  for (let i = 0; i < 420 && pts.length < 135; i++) {
-    const x = (hash(i * 1.7, 3.1) - 0.5) * 460, z = (hash(i * 2.3, 8.9) - 0.5) * 440;
-    if (Math.hypot(x - 18, z - 82) < 16) continue;                     // keep monitoring bench clear
-    if (Math.hypot(x - 32, z - 45) < 42) continue;                     // keep Argo & road corridor clear
-    const sd = slideDelta(x, z); if (sd.inside > 0.15) continue;       // bare slide body
-    const n = normalAt(x, z); if (n.y < 0.84) continue;                // gentle benches & upland
-    pts.push([x, hAt(x, z), z, 0.75 + hash(i, 19) * 0.75]);
+  for (let i = 0; i < 620 && pts.length < 155; i++) {
+    const x = (hash(i * 1.7, 3.1) - 0.5) * 500, z = (hash(i * 2.3, 8.9) - 0.5) * 480;
+    if (Math.hypot(x - 104, z - 132) < 18) continue;
+    if (z > 145 && z < 192 && x > -120 && x < 165) continue;          // keep valley highway corridor clear
+    const sd = frankDelta(x, z);
+    if (sd.scarMask > 0.08 || sd.fanEnv > 0.08) continue;             // rock avalanche path stays bare limestone
+    const y = hAt(x, z); if (y > 125) continue;                       // below alpine limestone treeline
+    const n = normalAt(x, z); if (n.y < 0.78) continue;
+    pts.push([x, y, z, 0.75 + hash(i, 19) * 0.8]);
   }
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x4b3d30 }), pts.length);
-  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 6.4, 7), new THREE.MeshLambertMaterial({ color: 0x3b5342 }), pts.length);
+  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 6.4, 7), new THREE.MeshLambertMaterial({ color: 0x385240 }), pts.length);
   const dm = new THREE.Object3D();
   pts.forEach(([x, y, z, s], i) => {
     dm.position.set(x, y + 1.1 * s, z); dm.scale.setScalar(s); dm.rotation.set(0, i * 1.7, 0); dm.updateMatrix(); trunk.setMatrixAt(i, dm.matrix);
@@ -944,8 +772,8 @@ const heliCo = CREW.makeCharacter({ hat: '#4fd1c5', seed: 17, body: 'f' });
 heli.root.add(heliCo.root);
 { const P1 = CREW.boardPose(heli, 1, 1); heliCo.root.position.set(P1.x, P1.y, P1.z); heliCo.root.rotation.set(0, P1.yaw, 0); heliCo.update(0.016, { action: 'sit', sit: 1, ride: 'heli', role: 'ride' }); }
 
-// 4) Geotechnical Field Bench (Water Level standpipe + Solinst reel + SAA Solar Station + SI Casing + 2 Crew)
-const BENCH_X = 18, BENCH_Z = 82, BENCH_Y = hAt(BENCH_X, BENCH_Z);
+// 4) Geotechnical Field Bench on the east toe margin overlooking Turtle Mountain & the Frank Slide boulder fan
+const BENCH_X = 104, BENCH_Z = 132, BENCH_Y = hAt(BENCH_X, BENCH_Z);
 const bench = new THREE.Group();
 bench.position.set(BENCH_X, BENCH_Y, BENCH_Z);
 scene.add(bench);
@@ -1009,11 +837,14 @@ engMP.root.position.set(2.45, hAt(BENCH_X + 2.45, BENCH_Z + 1.45) - BENCH_Y, 1.4
 engMP.root.rotation.y = -0.6;
 bench.add(engMP.root);
 
-// ---------- paths ----------
+// ---------- paths staged around Frank Slide / Turtle Mountain ----------
 const V3 = (x, z) => new THREE.Vector3(x, 0, z);
-const road = new THREE.CatmullRomCurve3([[-68, 174], [-22, 152], [18, 128], [46, 98], [44, 64], [30, 34], [38, 4]].map(([x, z]) => V3(x, z)));
-const argoPath = new THREE.CatmullRomCurve3([[52, 92], [38, 72], [28, 52], [24, 30], [32, 12]].map(([x, z]) => V3(x, z)));
-const heliPath = new THREE.CatmullRomCurve3([[-85, 60], [-10, -25], [95, -65], [140, -145], [35, -195], [-85, -140], [-130, -30]].map(([x, z]) => V3(x, z)), true);
+// Valley access highway sweeping northwest straight toward Turtle Mountain's scarred face
+const road = new THREE.CatmullRomCurve3([[152, 178], [108, 168], [62, 162], [18, 158], [-22, 146], [-54, 126]].map(([x, z]) => V3(x, z)));
+// Argo 8x8 climbing the hummocky east boulder lobe toward the scar mouth
+const argoPath = new THREE.CatmullRomCurve3([[88, 118], [68, 96], [48, 74], [30, 52], [14, 34]].map(([x, z]) => V3(x, z)));
+// AS350 Helicopter flight path banking past Turtle Mountain's wedge scar and sweeping over the debris fan
+const heliPath = new THREE.CatmullRomCurve3([[-95, 78], [-22, 12], [68, -42], [118, -118], [24, -158], [-92, -118], [-128, -18]].map(([x, z]) => V3(x, z)), true);
 
 const _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _fwd = new THREE.Vector3(), _up = new THREE.Vector3(), _rt = new THREE.Vector3(), _m4 = new THREE.Matrix4();
 const _hitch = new THREE.Vector3(0, -0.32, 3.32), _hw = new THREE.Vector3(), _hf = new THREE.Vector3();
@@ -1106,46 +937,59 @@ function frame(t, dt) {
   const localT = t - CUTS[idx];
   const u = clamp(localT / SHOTS[idx].dur);
 
+  // Clean per-shot staging: no distracting heli or unrelated vehicles photobombing other previews
+  const showTruck = idx === 0 || idx === 5;
+  const showArgo = idx === 1 || idx === 5;
+  const showHeli = idx === 3 || idx === 5;
+  truck.root.visible = trailer.root.visible = showTruck;
+  argo.root.visible = showArgo;
+  heli.root.visible = showHeli;
+
   // Move vehicles along their paths
-  const truckU = idx === 0 ? 0.06 + 0.36 * u : 0.46;
+  const truckU = idx === 0 ? 0.04 + 0.44 * u : 0.24;
   const trkInfo = poseOnGround(truck.root, road, truckU, CREW.TRK_D.cgH);
-  const inTruckCab = idx === 0 && u >= 0.43;
+  const inTruckCab = idx === 0 && u >= 0.44;
   truck.parts.glass.opacity = inTruckCab ? 0.06 : 0.30;
   truckDrv.root.visible = !inTruckCab;
-  truck.update(dt, {
-    speed: idx === 0 ? 11.5 : 0, steer: idx === 0 ? Math.sin(u * Math.PI * 2) * 0.28 : 0,
-    hdg: trkInfo.hdg, E: 472400 + trkInfo.x, N: 6288100 - trkInfo.z, alt: 612 + trkInfo.y,
-    towing: true, inCab: inTruckCab, wheels: true,
-    radio: { name: '100.3 The Bear', freq: '100.3 FM' },
-  });
-  // Keep trailer hitched smoothly behind the truck
-  truck.root.updateMatrixWorld(true);
-  _hw.copy(_hitch); truck.root.localToWorld(_hw);
-  _hf.set(0, 0, -1).transformDirection(truck.root.matrixWorld);
-  towSt = CREW.towStep(towSt, _hw, _hf);
-  const px = -towSt.dz, pz = towSt.dx, Rw = CREW.TRAILER_D.half;
-  CREW.poseTrailer(trailer, towSt, _hw, hAt(towSt.x + px * Rw, towSt.z + pz * Rw), hAt(towSt.x - px * Rw, towSt.z - pz * Rw));
-  trailer.update(dt, { speed: idx === 0 ? 11.5 : 0 });
-
-  // Argo climbing the landslide toe
-  const argoU = idx === 1 ? 0.14 + 0.66 * u : 0.58;
-  const argoInfo = poseOnGround(argo.root, argoPath, argoU, CREW.ARGO_D.cgH);
-  argo.update(dt, { speed: idx === 1 ? 4.8 : 0, steer: idx === 1 ? Math.sin(u * 4.5) * 0.35 : 0, wheels: true });
-
-  // Helicopter orbiting the head scarp
-  const heliU = 0.06 + (t / LOOP) * 1.15;
-  const hInfo = placeHeli(heliU, idx === 3 ? 34 : 42);
-  const inHeliCab = idx === 3;
-  heli.parts.glass.opacity = inHeliCab ? 0.05 : 0.30;
-  heliPilot.root.visible = !inHeliCab;
-  heli.update(dt, { rotor: 1 });
-  if (inHeliCab && performance.now() - lastPanel > 85) {
-    lastPanel = performance.now();
-    heli.parts.panel.draw({
-      pitch: hInfo.pitch, roll: hInfo.roll, kt: 72 + Math.sin(t) * 3,
-      alt: 612 + hInfo.y, agl: hInfo.agl, hdg: hInfo.hdg, vs: Math.cos(t * 1.4) * 1.2,
-      nr: 100, tq: 68, E: 472400 + hInfo.x, N: 6288100 - hInfo.z, rpm: 1,
+  if (showTruck) {
+    truck.update(dt, {
+      speed: idx === 0 ? 11.5 : 0, steer: idx === 0 ? Math.sin(u * Math.PI * 2) * 0.24 : 0,
+      hdg: trkInfo.hdg, E: 688400 + trkInfo.x, N: 5496200 - trkInfo.z, alt: 1280 + trkInfo.y,
+      towing: true, inCab: inTruckCab, wheels: true,
+      radio: { name: '100.3 The Bear', freq: '100.3 FM' },
     });
+    truck.root.updateMatrixWorld(true);
+    _hw.copy(_hitch); truck.root.localToWorld(_hw);
+    _hf.set(0, 0, -1).transformDirection(truck.root.matrixWorld);
+    towSt = CREW.towStep(towSt, _hw, _hf);
+    const px = -towSt.dz, pz = towSt.dx, Rw = CREW.TRAILER_D.half;
+    CREW.poseTrailer(trailer, towSt, _hw, hAt(towSt.x + px * Rw, towSt.z + pz * Rw), hAt(towSt.x - px * Rw, towSt.z - pz * Rw));
+    trailer.update(dt, { speed: idx === 0 ? 11.5 : 0 });
+  }
+
+  // Argo climbing the Frank Slide east debris lobe
+  const argoU = idx === 1 ? 0.10 + 0.68 * u : 0.16;
+  const argoInfo = poseOnGround(argo.root, argoPath, argoU, CREW.ARGO_D.cgH);
+  if (showArgo) argo.update(dt, { speed: idx === 1 ? 4.8 : 0, steer: idx === 1 ? Math.sin(u * 4.5) * 0.35 : 0, wheels: true });
+
+  // Helicopter (visible ONLY in Shot 4 Pilot/Cockpit POV & Shot 6 Finale)
+  const inHeliPilot = idx === 3 && u < 0.48;
+  const inHeliCab = idx === 3 && u >= 0.48;
+  const heliU = idx === 3 ? (0.03 + 0.26 * u) : 0.12 + 0.08 * u;
+  const hInfo = placeHeli(heliU, idx === 3 ? 52 : 46);
+  heli.parts.glass.opacity = inHeliCab ? 0.05 : inHeliPilot ? 0.14 : 0.30;
+  heliPilot.root.visible = !inHeliCab;
+  heliCo.root.visible = !inHeliPilot;
+  if (showHeli) {
+    heli.update(dt, { rotor: 1 });
+    if (inHeliCab && performance.now() - lastPanel > 85) {
+      lastPanel = performance.now();
+      heli.parts.panel.draw({
+        pitch: hInfo.pitch, roll: hInfo.roll, kt: 74 + Math.sin(t) * 3,
+        alt: 1280 + hInfo.y, agl: hInfo.agl, hdg: hInfo.hdg, vs: Math.cos(t * 1.4) * 1.2,
+        nr: 100, tq: 70, E: 688400 + hInfo.x, N: 5496200 - hInfo.z, rpm: 1,
+      });
+    }
   }
 
   // Field bench animations (SAA door opens during Shot 3; water-level reel turns + contact LED blinks)
@@ -1219,31 +1063,46 @@ function frame(t, dt) {
     camera.fov = 44; camera.near = 0.08;
     teleTxt = u < 0.66 ? 'WL-04 · LOWERING PROBE' : 'SAA-01 · ENCLOSURE OPEN';
   } else if (idx === 3) {
-    // True AS350 Helicopter Cockpit POV looking past live glass instruments & chin bubble
     heli.root.updateMatrixWorld(true);
-    _cabEye.copy(_cockpitEye); heli.root.localToWorld(_cabEye);
-    const glance = Math.sin(u * Math.PI * 1.4) * 1.4;
-    _camTgt.set(0.30 + glance, 0.18, -14); heli.root.localToWorld(_camTgt);
-    camera.position.copy(_cabEye);
-    // Keep camera roll subtly coupled to heli bank for authentic flight feel
-    camera.up.set(0, 1, 0).applyQuaternion(heli.root.quaternion);
-    camera.lookAt(_camTgt);
-    camera.fov = 66; camera.near = 0.05;
-    teleTxt = `AS350 · 72 KT · AGL ${Math.round(hInfo.agl * 3.281)} FT`;
+    if (inHeliPilot) {
+      // Iconic Pilot Front-Windscreen view looking back at the voxel pilot + spinning rotor + Turtle Mountain behind
+      const k = u / 0.48;
+      const sway = lerp(-0.22, 0.24, ss(0, 1, k));
+      _camPos.set(sway, 0.72 + Math.sin(k * Math.PI) * 0.06, -3.55);
+      heli.root.localToWorld(_camPos);
+      _camTgt.set(0.24, 0.62, -0.58);
+      heli.root.localToWorld(_camTgt);
+      camera.position.copy(_camPos);
+      camera.up.set(0, 1, 0).applyQuaternion(heli.root.quaternion);
+      camera.lookAt(_camTgt);
+      camera.fov = 46; camera.near = 0.05;
+      teleTxt = 'PILOT CAM · AS350';
+    } else {
+      // True AS350 Helicopter Cockpit POV looking past live glass instruments & chin bubble over the Frank Slide scar
+      const k = (u - 0.48) / 0.52;
+      _cabEye.copy(_cockpitEye); heli.root.localToWorld(_cabEye);
+      const glance = Math.sin(k * Math.PI * 1.2) * 1.5;
+      _camTgt.set(0.25 + glance, 0.14, -14); heli.root.localToWorld(_camTgt);
+      camera.position.copy(_cabEye);
+      camera.up.set(0, 1, 0).applyQuaternion(heli.root.quaternion);
+      camera.lookAt(_camTgt);
+      camera.fov = 66; camera.near = 0.05;
+      teleTxt = `COCKPIT · 74 KT · AGL ${Math.round(hInfo.agl * 3.281)} FT`;
+    }
   } else if (idx === 4) {
-    // High aerial orbital view during LiDAR Change Detection scanline sweep
-    const ang = lerp(-0.32, 0.24, u);
-    const r = lerp(235, 205, u);
-    camera.position.set(30 + Math.sin(ang) * r, 165 - 15 * u, 20 + Math.cos(ang) * r);
-    camera.lookAt(26, 26, -18);
-    camera.fov = 46; camera.near = 0.5;
-    teleTxt = 'CHANGE · -2.4 m / +1.8 m';
+    // High aerial orbital view of Turtle Mountain + Frank Slide during LiDAR Change Detection scanline sweep
+    const ang = lerp(-0.24, 0.28, u);
+    const r = lerp(268, 240, u);
+    camera.position.set(Math.sin(ang) * r, 212 - 16 * u, 36 + Math.cos(ang) * r);
+    camera.lookAt(0, 34, -16);
+    camera.fov = 48; camera.near = 0.5;
+    teleTxt = 'FRANK SLIDE · -66 m / +22 m';
   } else {
-    // Sunlit wide multiplayer finale uniting crew, vehicles & helicopter
+    // Sunlit wide multiplayer finale uniting crew, bench, pickup + Argo & heli against Turtle Mountain
     const k = ss(0, 1, u);
-    camera.position.set(lerp(-18, 42, k), BENCH_Y + lerp(16, 36, k), BENCH_Z + lerp(32, 72, k));
-    camera.lookAt(lerp(BENCH_X, 24, k), BENCH_Y + lerp(4, 14, k), lerp(BENCH_Z - 6, 18, k));
-    camera.fov = 50; camera.near = 0.3;
+    camera.position.set(lerp(BENCH_X + 26, BENCH_X - 18, k), BENCH_Y + lerp(16, 42, k), BENCH_Z + lerp(36, 84, k));
+    camera.lookAt(lerp(BENCH_X - 12, 12, k), BENCH_Y + lerp(8, 24, k), lerp(BENCH_Z - 26, 22, k));
+    camera.fov = 52; camera.near = 0.3;
     teleTxt = 'MULTIPLAYER · 4 CREW LIVE';
   }
   camera.updateProjectionMatrix();
@@ -1253,11 +1112,12 @@ function frame(t, dt) {
   projectTag(tagSAA, new THREE.Vector3(BENCH_X + 0.45, BENCH_Y + 2.25, BENCH_Z), idx === 2 && u > 0.46 && u < 0.96);
   for (const mt of mpTags) projectTag(mt.el, mt.getPos(), idx === 5 && u > 0.12 && u < 0.92);
 
-  // Smooth cinematic dip on shot cuts & loop seam (also softer mini-dip on Truck → Cab POV transition)
+  // Smooth cinematic dip on shot cuts, loop seam, Truck → Cab POV, and Pilot → Cockpit POV
   let dip = 0;
   for (const c of CUTS) dip = Math.max(dip, 1 - Math.min(1, Math.abs(t - c) / 0.34));
   dip = Math.max(dip, ss(LOOP - 0.38, LOOP, t));
-  if (idx === 0) dip = Math.max(dip, (1 - Math.min(1, Math.abs(u - 0.43) / 0.04)) * 0.75);
+  if (idx === 0) dip = Math.max(dip, (1 - Math.min(1, Math.abs(u - 0.44) / 0.04)) * 0.75);
+  if (idx === 3) dip = Math.max(dip, (1 - Math.min(1, Math.abs(u - 0.48) / 0.04)) * 0.75);
   dipEl.style.opacity = dip.toFixed(3);
 
   // Update HUD & chapter progress bar
