@@ -87,6 +87,7 @@
       <div id="mpPlayers"></div>
       <div class="row" style="margin-top:6px">
         <button id="mpPing" title="Drop a beacon everyone sees (G)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg>Ping</button>
+        <button id="mpGps" title="Share your phone's live GPS location on the host's LiDAR (keeps screen awake)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Share GPS</span></button>
         <button id="mpSummon" class="hostOnly" title="Move every guest to where you are"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/><circle cx="12" cy="12" r="2.6"/></svg>Bring here</button>
         <button id="mpFollow" class="hostOnly" title="Everyone's camera follows you until you stop (or they tap Stop)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg><span>Follow me</span></button>
         <button id="mpShowQR" class="hostOnly" title="Show the join QR code"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>QR code</button>
@@ -5450,7 +5451,7 @@ const MP = (() => {
     document.body.classList.remove('mp', 'mp-host', 'mp-guest');
     $('mpStart').classList.remove('hidden'); $('mpLive').classList.add('hidden'); $('mpQR').classList.add('hidden');
     armPing(false); TOUCHUI.applyMode(mode);
-    stopFollow(); st.env = null; st.envSent = ''; st.followOn = false; document.body.classList.remove('mp-envlock');
+    stopFollow(); stopGps(true); st.env = null; st.envSent = ''; st.followOn = false; document.body.classList.remove('mp-envlock');
     $('mpFollow').classList.remove('on'); $('mpFollow').innerHTML = SVGI.eye + '<span>Follow me</span>';
     if (!quiet) toast('Left the room', 1500);
     if (typeof STREAM !== 'undefined') STREAM.onMPChange();
@@ -5610,6 +5611,7 @@ const MP = (() => {
     return { m: mode, E, N, z: (camera.position.y - EYE * vex) / vex + T.z0, y: yaw, p: pitch };
   }
   function sendState(now) {
+    if (gpsOn) return;
     if (!active() || !T || (!st.placed && st.role === 'guest')) return;
     if (!st.force && now - st.lastSend < 150) return;                 // avoid 60 Hz serialization/GC overhead on mobile
     if (now - st.lastHb > 2000) { st.force = true; st.lastHb = now; }
@@ -5687,10 +5689,73 @@ const MP = (() => {
     dropVeh(a); scene.remove(a.g); a.el.remove(); a.ring.material.dispose(); if (a.ch) a.ch.dispose();
     map.removeLayer(a.mk); avatars.delete(id);
   }
+  // ---------- live field GPS sharing (opt-in phone location → draped character on host LiDAR) ----------
+  let gpsOn = false, gpsWatch = null, gpsLastE = NaN, gpsLastN = NaN, gpsLastTx = 0, gpsWake = null, gpsHeading = 0;
+  function gpsBtnUI(on, acc) {
+    const b = $('mpGps'); if (!b) return;
+    b.classList.toggle('on', on);
+    const sp = b.querySelector('span');
+    if (sp) sp.textContent = on ? (acc > 0 ? `GPS ±${Math.round(acc)}m` : 'GPS on') : 'Share GPS';
+  }
+  async function keepAwake(want) {
+    try {
+      if (want && 'wakeLock' in navigator && !gpsWake) {
+        gpsWake = await navigator.wakeLock.request('screen');
+        gpsWake.addEventListener('release', () => { gpsWake = null; });
+      } else if (!want && gpsWake) { await gpsWake.release(); gpsWake = null; }
+    } catch (_) {}
+  }
+  function stopGps(quiet) {
+    if (gpsWatch != null) { try { navigator.geolocation.clearWatch(gpsWatch); } catch (_) {} gpsWatch = null; }
+    gpsOn = false; gpsLastE = gpsLastN = NaN; gpsLastTx = 0;
+    keepAwake(false);
+    gpsBtnUI(false, 0);
+    if (!quiet) toast('Stopped sharing GPS', 1400);
+  }
+  function startGps() {
+    if (!active()) return toast('Join or host a room first', 1800);
+    if (!navigator.geolocation) return toast('GPS unavailable in this browser', 2200);
+    if (gpsWatch != null) return;
+    gpsOn = true; gpsBtnUI(true, 0); keepAwake(true);
+    toast('Sharing live GPS…', 1600);
+    const toWork = proj4('EPSG:4326', 'EPSG:' + WORK_EPSG);
+    gpsWatch = navigator.geolocation.watchPosition(pos => {
+      if (!gpsOn || !active()) return;
+      const { latitude, longitude, accuracy, heading } = pos.coords;
+      const [E, N] = toWork.forward([longitude, latitude]);
+      if (!Number.isFinite(E) || !Number.isFinite(N)) return;
+      const now = performance.now();
+      const moved = !Number.isFinite(gpsLastE) || Math.hypot(E - gpsLastE, N - gpsLastN) >= 1.5;
+      if (!moved && now - gpsLastTx < 2500) return;
+      if (Number.isFinite(heading)) gpsHeading = heading * Math.PI / 180;
+      else if (Number.isFinite(gpsLastE) && Math.hypot(E - gpsLastE, N - gpsLastN) >= 1.5) gpsHeading = Math.atan2(E - gpsLastE, N - gpsLastN);
+      const r = v => Math.round(v * 100) / 100;
+      const acc = Math.round(accuracy || 0);
+      const prof = MYCREW.profile();
+      const withV = now - (st.lastV || 0) > 3000;
+      send({ t: 's', m: 'walk', E: r(E), N: r(N), z: 0, y: Math.round(gpsHeading * 1000) / 1000, gps: 1, acc, v: withV ? prof : undefined });
+      if (withV) st.lastV = now;
+      gpsLastE = E; gpsLastN = N; gpsLastTx = now; st.lastHb = now;
+      gpsBtnUI(true, acc);
+    }, err => {
+      const msg = err && err.code === 1 ? 'GPS permission denied' : 'GPS signal unavailable';
+      toast(msg, 2400);
+      stopGps(true);
+    }, { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && gpsOn) keepAwake(true); });
+
   function snap(id, s) {
     if (!st.players.has(id) || !Number.isFinite(s.E)) return;
     const a = avatars.get(id) || makeAvatar(id);
-    a.snaps.push({ t: performance.now(), E: s.E, N: s.N, z: s.z, y: s.y || 0, p: s.p || 0, r: s.r || 0, m: s.m || 'walk' });
+    // For live field GPS, ignore phone altitude and drape cleanly onto the viewer's LiDAR ground
+    const isGps = !!s.gps;
+    let z = s.z;
+    if (isGps && T) {
+      const gz = heightAt(s.E, s.N);
+      if (isFinite(gz)) z = gz;
+    }
+    a.snaps.push({ t: performance.now(), E: s.E, N: s.N, z, y: s.y || 0, p: s.p || 0, r: s.r || 0, m: isGps ? 'walk' : (s.m || 'walk'), gps: isGps ? 1 : 0, acc: isGps ? (s.acc || 0) : 0 });
     if (a.snaps.length > 8) a.snaps.shift();
     if (s.v && typeof s.v === 'object') {
       a.prof = s.v;
@@ -5773,12 +5838,19 @@ const MP = (() => {
       }
       a.wasVeh = inVeh;
       a.ring.visible = m !== 'heli';
+      if (s1.gps && s1.acc > 0) a.ring.scale.setScalar(Math.max(1, Math.min(18, s1.acc) / 0.6));
+      else a.ring.scale.setScalar(1);
       const distTxt = d >= 25 ? (d >= 1000 ? (d / 1000).toFixed(1) + 'km' : (d >= 50 ? Math.round(d / 5) * 5 : Math.round(d)) + 'm') : '';
-      const nm = `${ICON[m] && m !== 'walk' ? ICON[m] + ' ' : ''}${p ? p.name : '…'}`;
-      const lk = nm + '|' + distTxt + '|' + a.color;
+      let gpsTxt = '';
+      if (s1.gps) {
+        const ageS = Math.round((now - s1.t) / 1000);
+        gpsTxt = ageS >= 10 ? `GPS · ${ageS}s ago` : (s1.acc > 0 ? `GPS ±${s1.acc}m` : 'GPS');
+      }
+      const nm = `${s1.gps ? '📡 ' : (ICON[m] && m !== 'walk' ? ICON[m] + ' ' : '')}${p ? p.name : '…'}`;
+      const lk = nm + '|' + distTxt + '|' + gpsTxt + '|' + a.color;
       if (a.lblKey !== lk) {
         a.lblKey = lk;
-        a.el.innerHTML = `<i style="background:${esc(a.color)}"></i><span>${esc(nm)}</span>${distTxt ? `<span class="dist">· ${distTxt}</span>` : ''}`;
+        a.el.innerHTML = `<i style="background:${esc(a.color)}"></i><span>${esc(nm)}</span>${gpsTxt ? `<span class="dist">· ${gpsTxt}</span>` : ''}${distTxt ? `<span class="dist">· ${distTxt}</span>` : ''}`;
       }
       a.body.visible = (m === 'walk' || m === 'fly' || m === 'orbit') && !a.exit;
       if (now - lastMap > 300) { a.mk.setLatLng(ll(E, N)); if (!map.hasLayer(a.mk)) a.mk.addTo(map); }
@@ -6181,6 +6253,7 @@ const MP = (() => {
     send({ t: 'summon', E, N, z, y: s.y }); toast('Bringing everyone here…', 1500);
   };
   $('mpPing').onclick = e => { e.currentTarget.blur(); pingHere(); };
+  $('mpGps').onclick = e => { e.currentTarget.blur(); gpsOn ? stopGps(false) : startGps(); };
   $('pingBtn').onclick = e => { e.currentTarget.blur(); pingHere(); };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || !active()) return;
