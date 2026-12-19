@@ -748,7 +748,7 @@
   #mapWrap.mono .leaflet-tile-pane{filter:grayscale(.85) brightness(.82) contrast(1.08)}
   #mapWrap.mono::after{content:"";position:absolute;inset:0;z-index:401;pointer-events:none;background:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.3px) 0 0/7px 7px;mix-blend-mode:screen}
   .leaflet-control-zoom{display:none!important}
-  #mapOv .mapBtns{bottom:12px;left:12px;right:auto!important}
+  #mapOv .mapBtns{bottom:58px;left:14px;right:auto!important}
   .swPin{filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
   .leaflet-tooltip.swSel{background:rgba(16,22,27,.78);color:#e6ecef;border:1px solid rgba(79,209,197,.6);border-radius:999px;padding:4px 10px;font:600 12px system-ui,Segoe UI,sans-serif;box-shadow:0 8px 20px -10px #000}
   .leaflet-tooltip.swSel::before{display:none}
