@@ -1097,8 +1097,8 @@ engWL.root.rotation.y = 0.65;
 bench.add(engWL.root);
 
 const engSAA = CREW.makeCharacter({ hat: '#4fd1c5', seed: 57, body: 'f', gear: 'clipboard' });
-engSAA.root.position.set(SAA_X - 0.18, hAt(BENCH_X + SAA_X - 0.18, BENCH_Z + SAA_Z + 1.18) - BENCH_Y, SAA_Z + 1.18);
-engSAA.root.rotation.y = Math.PI - 0.18;
+engSAA.root.position.set(SAA_X + 0.42, hAt(BENCH_X + SAA_X + 0.42, BENCH_Z + SAA_Z + 0.68) - BENCH_Y, SAA_Z + 0.68);
+engSAA.root.rotation.y = Math.PI + 0.58;
 bench.add(engSAA.root);
 
 const engMP = CREW.makeCharacter({ hat: '#e8603c', seed: 83, body: 'm', gear: 'pack' });
@@ -1176,8 +1176,8 @@ const mkTag = (cls, html) => { const d = document.createElement('div'); d.classN
 const tagWL = mkTag('wl', '<small>WATER LEVEL · WL-04</small><b id="wlVal">14.32 m bgs</b>');
 const tagSAA = mkTag('wl', '<small id="saaLbl">SAA-01 · INSTALL</small><b id="saaVal">FEEDING ARRAY</b>');
 const _wlTagPos = new THREE.Vector3(BENCH_X + WX - 0.10, BENCH_Y + WY + 1.18, BENCH_Z + WZ);
-const _saaTagPos = new THREE.Vector3(BENCH_X + SAA_X + 0.15, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z);
-const _jordanTagPos = new THREE.Vector3(BENCH_X + SAA_X - 0.18, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z + 1.18);
+const _saaTagPos = new THREE.Vector3(BENCH_X + SAA_X - 0.50, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z + 0.10);
+const _jordanTagPos = new THREE.Vector3(BENCH_X + SAA_X + 0.42, BENCH_Y + SAA_Y + 2.25, BENCH_Z + SAA_Z + 0.68);
 const mpTags = [
   { el: mkTag('', '<i style="background:#d8453c"></i><span>Alex · Heli</span>'), getPos: out => out.copy(heli.root.position).setY(heli.root.position.y + 4.0) },
   { el: mkTag('', '<i style="background:#e0a43a"></i><span>Sam · Truck</span>'), getPos: out => out.copy(truck.root.position).setY(truck.root.position.y + 3.2) },
@@ -1408,20 +1408,20 @@ function frame(t, dt) {
     // Beat 2 (0.42..1.0): smooth dolly across sawhorse SAA feed → time-lapse station build → finished live SAA door open
     if (u < 0.42) {
       const k = ss(0.0, 1.0, u / 0.42);
-      camera.position.set(BENCH_X + WX + lerp(0.55, 0.25, k), BENCH_Y + WY + lerp(1.38, 1.24, k), BENCH_Z + WZ + lerp(2.35, 1.98, k));
-      camera.lookAt(BENCH_X + WX - 0.16, BENCH_Y + WY + lerp(0.76, 0.72, k), BENCH_Z + WZ - 0.06);
+      camera.position.set(BENCH_X + WX + lerp(0.55, 0.25, k), BENCH_Y + WY + lerp(1.32, 1.18, k), BENCH_Z + WZ + lerp(2.75, 2.25, k));
+      camera.lookAt(BENCH_X + WX - 0.16, BENCH_Y + WY + lerp(0.86, 0.80, k), BENCH_Z + WZ - 0.06);
       camera.fov = 44; camera.near = 0.08;
       teleTxt = u < 0.32 ? 'WL-04 · LOWERING TAPE' : 'WL-04 · 14.32 m · BEEP';
     } else {
       const kDolly = ss(0.42, 0.60, u);
       const kPull = ss(0.58, 0.78, u);
       const kClose = ss(0.78, 0.98, u);
-      const ox = lerp(WX + 0.25, SAA_X + 0.30, kDolly) + lerp(0, 0.55, kPull) - lerp(0, 0.50, kClose);
-      const oy = lerp(WY + 1.24, SAA_Y + 1.68, kDolly) + lerp(0, 0.52, kPull) - lerp(0, 0.42, kClose);
-      const oz = lerp(WZ + 1.98, SAA_Z + 3.05, kDolly) + lerp(0, 0.85, kPull) - lerp(0, 1.05, kClose);
-      const tx = lerp(WX - 0.16, SAA_X + 0.05, kDolly) + lerp(0, 0.25, kPull) - lerp(0, 0.10, kClose);
-      const ty = lerp(WY + 0.72, SAA_Y + 1.05, kDolly) + lerp(0, 0.55, kPull) - lerp(0, 0.15, kClose);
-      const tz = lerp(WZ - 0.06, SAA_Z + 0.02, kDolly);
+      const ox = lerp(WX + 0.25, SAA_X - 0.15, kDolly) + lerp(0, 0.15, kPull) - lerp(0, 0.15, kClose);
+      const oy = lerp(WY + 1.18, SAA_Y + 1.62, kDolly) + lerp(0, 0.48, kPull) - lerp(0, 0.36, kClose);
+      const oz = lerp(WZ + 2.25, SAA_Z + 3.15, kDolly) + lerp(0, 0.80, kPull) - lerp(0, 1.15, kClose);
+      const tx = lerp(WX - 0.16, SAA_X - 0.35, kDolly) - lerp(0, 0.18, kPull) + lerp(0, 0.05, kClose);
+      const ty = lerp(WY + 0.80, SAA_Y + 1.15, kDolly) + lerp(0, 0.48, kPull) - lerp(0, 0.22, kClose);
+      const tz = lerp(WZ - 0.06, SAA_Z + 0.05, kDolly);
       camera.position.set(BENCH_X + ox, BENCH_Y + oy, BENCH_Z + oz);
       camera.lookAt(BENCH_X + tx, BENCH_Y + ty, BENCH_Z + tz);
       camera.fov = 45; camera.near = 0.08;
